@@ -5,12 +5,12 @@ P="$(cd "$(dirname "$0")/../../packaging/ios6" && pwd)"; O="$WEBKIT6_ROOT/out"; 
 [ -f "$O/safari/webkit6/WebKit6Safari.dylib" ] || { echo "run scripts/ios6/build_safari.py first"; exit 1; }
 [ ! -e "$O/safari/webkit6/fonts/AppleColorEmoji.ttf" ] || { echo "apple's emoji font must not go into a package"; exit 1; }
 V=$(sed -n 's/^Version: //p' "$P/control"); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/DEBIAN" "$T/private/var/lib" "$T/Library/MobileSubstrate" "$T/Library/PreferenceLoader" "$T/Library/LaunchDaemons"
-cp "$P"/* "$T/DEBIAN/"; cp -R "$O/safari/webkit6" "$T/private/var/lib/"
+mkdir -p "$T/DEBIAN" "$T/var/lib" "$T/Library/MobileSubstrate" "$T/Library/PreferenceLoader" "$T/Library/LaunchDaemons"
+cp "$P"/* "$T/DEBIAN/"; cp -R "$O/safari/webkit6" "$T/var/lib/"
 cp -R "$O/safari/DynamicLibraries" "$T/Library/MobileSubstrate/"; cp -R "$O/safari/Preferences" "$T/Library/PreferenceLoader/"
-cp "$O/safari/relay/webkit6-relay" "$T/private/var/lib/webkit6/"; cp "$O/safari/relay/"*.plist "$T/Library/LaunchDaemons/"
+cp "$O/safari/relay/webkit6-relay" "$T/var/lib/webkit6/"; cp "$O/safari/relay/"*.plist "$T/Library/LaunchDaemons/"
 find "$T" -name .DS_Store -delete; find "$T" -type d -exec chmod 755 {} +; find "$T" -type f -exec chmod 644 {} +
-chmod 755 "$T"/DEBIAN/p* "$T/private/var/lib/webkit6/webkit6-relay" "$T/private/var/lib/webkit6/WebKit6Safari.dylib" "$T/Library/MobileSubstrate/DynamicLibraries/WebKit6Safari.dylib"
+chmod 755 "$T"/DEBIAN/p* "$T/var/lib/webkit6/webkit6-relay" "$T/var/lib/webkit6/WebKit6Safari.dylib" "$T/Library/MobileSubstrate/DynamicLibraries/WebKit6Safari.dylib"
 echo "Installed-Size: $(du -sk "$T" | cut -f1)" >> "$T/DEBIAN/control"
 F="com.aronsz26.webkit6_${V}_iphoneos-arm.deb"
 tar -C "$T" --no-xattrs -czf - . | ssh "$WEBKIT6_LD_HOST" 'd=$(mktemp -d); mkdir $d/p; tar xzf - -C $d/p; dpkg-deb --root-owner-group -Zgzip -z9 --uniform-compression -b $d/p $d/o.deb >&2; cat $d/o.deb; rm -rf $d' > "$O/$F"
