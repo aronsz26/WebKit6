@@ -91,6 +91,10 @@ scripts/ios6/build_deb.sh
 
 The package ends up in `out/`. Emoji are Google's Noto Color Emoji, because Apple's pictures may not be passed on.
 
+## AI disclosure
+
+The code WebKit6 adds to Yozora was written mostly with Claude Code, under my direction and tested on my own devices.
+
 ## Credits and license
 
 WebKit6 is a modified version of [Yozora](https://github.com/sqmrak/yozora) by sqmrak and contributors, who ported WebKit to old iOS. Without that work this would not exist. Changed in December 2026: built into Safari instead of a browser of its own, faster scrolling, script limits, page history and font fixes. Yozora's own readme is in [docs/yozora.md](docs/yozora.md).
