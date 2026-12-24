@@ -343,6 +343,10 @@ public:
     void dispatchViewportPropertiesDidChange(const ViewportArguments& arguments) const final { core_viewport_changed(m_core, yozora_zoom_viewport_width(static_cast<int>(m_core.width), arguments.width, arguments.zoom, arguments.minZoom, arguments.maxZoom)); }
     // a finger does not stay where it tapped, what moves under that place is not hovered
     bool shouldDispatchFakeMouseMoveEvents() const final { return false; }
+    // pages choose their touch layout with (pointer: coarse), the empty client has no pointer at all
+    std::optional<PointerCharacteristics> pointerCharacteristicsOfPrimaryPointingDevice() const final { return PointerCharacteristics::Coarse; }
+    OptionSet<PointerCharacteristics> pointerCharacteristicsOfAllAvailablePointingDevices() const final { return PointerCharacteristics::Coarse; }
+    bool isStandalone() const final { return standalone_pages; }
     bool supportsVideoFullscreen(HTMLMediaElementEnums::VideoFullscreenMode mode) final { return mode == HTMLMediaElementEnums::VideoFullscreenModeStandard; }
     bool canEnterVideoFullscreen(HTMLVideoElement& video, HTMLMediaElementEnums::VideoFullscreenMode) const final { return yozora_media_can_fullscreen(video); }
     void enterVideoFullscreenForVideoElement(HTMLVideoElement& video, HTMLMediaElementEnums::VideoFullscreenMode, bool) final

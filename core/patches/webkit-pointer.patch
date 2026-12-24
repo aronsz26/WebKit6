@@ -1,0 +1,137 @@
+--- a/Source/WebCore/Modules/modern-media-controls/controls/overflow-button.js
++++ b/Source/WebCore/Modules/modern-media-controls/controls/overflow-button.js
+@@ -53,7 +53,7 @@
+             return true;
+         }
+ 
+-        super.visible = flag && (!isEmpty(this._defaultContextMenuOptions) || !isEmpty(this._extraContextMenuOptions));
++        super.visible = flag && this.enabled && (!isEmpty(this._defaultContextMenuOptions) || !isEmpty(this._extraContextMenuOptions));
+     }
+ 
+     get contextMenuOptions()
+--- a/Source/WebCore/css/CSSValueKeywords.in
++++ b/Source/WebCore/css/CSSValueKeywords.in
+@@ -1746,10 +1746,10 @@
+ fallback
+ optional
+ 
+-fullscreen enable-if=ENABLE_APPLICATION_MANIFEST
+-standalone enable-if=ENABLE_APPLICATION_MANIFEST
+-minimal-ui enable-if=ENABLE_APPLICATION_MANIFEST
+-browser enable-if=ENABLE_APPLICATION_MANIFEST
++fullscreen
++standalone
++minimal-ui
++browser
+ 
+ // text-decoration-line
+ grammar-error
+--- a/Source/WebCore/css/query/MediaQueryFeatures.cpp
++++ b/Source/WebCore/css/query/MediaQueryFeatures.cpp
+@@ -736,7 +736,6 @@
+     return schema;
+ }
+ 
+-#if ENABLE(APPLICATION_MANIFEST)
+ static const IdentifierSchema& displayModeFeatureSchema()
+ {
+     static MainThreadNeverDestroyed<IdentifierSchema> schema {
+@@ -744,32 +743,14 @@
+         FixedVector { CSSValueFullscreen, CSSValueStandalone, CSSValueMinimalUi, CSSValueBrowser },
+         OptionSet<MediaQueryDynamicDependency>(),
+         [](auto& context) {
+-            auto identifier = [&] {
+-                Ref frame = *context.document->frame();
+-                auto manifest = frame->page() ? frame->page()->applicationManifest() : std::nullopt;
+-                if (!manifest)
+-                    return CSSValueBrowser;
+-
+-                switch (manifest->display) {
+-                case ApplicationManifest::Display::Fullscreen:
+-                    return CSSValueFullscreen;
+-                case ApplicationManifest::Display::Standalone:
+-                    return CSSValueStandalone;
+-                case ApplicationManifest::Display::MinimalUI:
+-                    return CSSValueMinimalUi;
+-                case ApplicationManifest::Display::Browser:
+-                    return CSSValueBrowser;
+-                }
+-                ASSERT_NOT_REACHED();
+-                return CSSValueBrowser;
+-            }();
+-
+-            return MatchingIdentifiers { identifier };
+-        }
+-    };
+-    return schema;
+-}
+-#endif
++            // a website opened from the home screen has no bars of a browser
++            RefPtr page = context.document->frame() ? context.document->frame()->page() : nullptr;
++            bool isStandalone = page && page->chrome().client().isStandalone();
++            return MatchingIdentifiers { isStandalone ? CSSValueStandalone : CSSValueBrowser };
++        }
++    };
++    return schema;
++}
+ 
+ static const IdentifierSchema& overflowBlockFeatureSchema()
+ {
+@@ -1013,12 +994,10 @@
+     return widthFeatureSchema();
+ }
+ 
+-#if ENABLE(APPLICATION_MANIFEST)
+ const FeatureSchema& displayMode()
+ {
+     return displayModeFeatureSchema();
+ }
+-#endif
+ 
+ const FeatureSchema& overflowBlock()
+ {
+@@ -1074,9 +1053,7 @@
+         &update(),
+         &videoPlayableInline(),
+         &width(),
+-#if ENABLE(APPLICATION_MANIFEST)
+         &displayMode(),
+-#endif
+ #if ENABLE(DARK_MODE_CSS)
+         &prefersColorScheme(),
+ #endif
+--- a/Source/WebCore/css/query/MediaQueryFeatures.h
++++ b/Source/WebCore/css/query/MediaQueryFeatures.h
+@@ -71,9 +71,7 @@
+ const FeatureSchema& update();
+ const FeatureSchema& videoPlayableInline();
+ const FeatureSchema& width();
+-#if ENABLE(APPLICATION_MANIFEST)
+ const FeatureSchema& displayMode();
+-#endif
+ #if ENABLE(DARK_MODE_CSS)
+ const FeatureSchema& prefersColorScheme();
+ #endif
+--- a/Source/WebCore/loader/EmptyClients.h
++++ b/Source/WebCore/loader/EmptyClients.h
+@@ -108,8 +108,8 @@
+     bool hasAccessoryMousePointingDevice() const final { return false; }
+     bool hoverSupportedByPrimaryPointingDevice() const final { return false; };
+     bool hoverSupportedByAnyAvailablePointingDevice() const final { return false; }
+-    std::optional<PointerCharacteristics> pointerCharacteristicsOfPrimaryPointingDevice() const final { return std::nullopt; };
+-    OptionSet<PointerCharacteristics> pointerCharacteristicsOfAllAvailablePointingDevices() const final { return { }; }
++    std::optional<PointerCharacteristics> pointerCharacteristicsOfPrimaryPointingDevice() const override { return std::nullopt; };
++    OptionSet<PointerCharacteristics> pointerCharacteristicsOfAllAvailablePointingDevices() const override { return { }; }
+ 
+     void invalidateRootView(const IntRect&) final { }
+     void invalidateContentsAndRootView(const IntRect&) override { }
+--- a/Source/WebCore/page/ChromeClient.h
++++ b/Source/WebCore/page/ChromeClient.h
+@@ -275,6 +275,7 @@
+     virtual KeyboardUIMode keyboardUIMode() = 0;
+ 
+     virtual bool hasAccessoryMousePointingDevice() const = 0;
++    virtual bool isStandalone() const { return false; }
+     virtual bool hoverSupportedByPrimaryPointingDevice() const = 0;
+     virtual bool hoverSupportedByAnyAvailablePointingDevice() const = 0;
+     virtual std::optional<PointerCharacteristics> pointerCharacteristicsOfPrimaryPointingDevice() const = 0;

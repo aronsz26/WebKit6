@@ -16,7 +16,11 @@ var available = typeof indexedDB === 'object' && typeof IDBKeyRange === 'functio
 requestAnimationFrame(function () {
     // sites feature-test Notification inside animation callbacks and event handlers
     var notifications = typeof Notification === 'function' && Notification.permission === 'default';
-    document.body.style.background = available && notifications ? '#0000ff' : '#ff0000';
+    // a finger is the only pointer of the phone, touch layouts ask for it. a page in Safari is not a home screen app
+    var is = function (query) { return matchMedia('(' + query + ')').matches; };
+    var pointer = is('pointer: coarse') && is('any-pointer: coarse') && !is('pointer: fine') && !is('hover: hover') && is('hover: none');
+    var display = is('display-mode: browser') && !is('display-mode: standalone');
+    document.body.style.background = available && notifications && pointer && display ? '#0000ff' : '#ff0000';
 });
 </script></body></html>"""
 
@@ -48,7 +52,7 @@ def main():
         pixel = bytes(rows[height // 2][width // 2 * 4:width // 2 * 4 + 4])
         assert pixel == bytes([0, 0, 255, 255]), pixel
     server.shutdown()
-    print("core apis: indexedDB opens, notifications require permission on a fresh origin")
+    print("core apis: indexedDB opens, notifications require permission on a fresh origin, the pointer is a finger")
 
 
 if __name__ == "__main__":

@@ -1097,5 +1097,37 @@
       "before": "fc7c52cafd6249ac2a663666cec5c765adc795ddc24af0584c93f779e4ed5241",
       "after": "2190603be38efcaf71e9e8978d84e2d9981f816d1def4863d299721791e8285f"
     }
+  ],
+  "webkit-pointer": [
+    {
+      "path": "Source/WebCore/Modules/modern-media-controls/controls/overflow-button.js",
+      "before": "e7b03fc24a0abf303e353b1abd1e4ddb3d98c0244e312a4a92e83e3d1361948d",
+      "after": "45fcd37083b4fe2037bf18cba151068dc7291497845896857a7b2140077b2537"
+    },
+    {
+      "path": "Source/WebCore/css/CSSValueKeywords.in",
+      "before": "41164eccb4304557b7ed8a1cff791fcf0527659f2d517740fd73dd69389bd424",
+      "after": "2fa53a529b21b29b75935cee43fa1bc5a6b56395df53bd0680f811ffd3f99ac2"
+    },
+    {
+      "path": "Source/WebCore/css/query/MediaQueryFeatures.cpp",
+      "before": "f20bfdeadd3ff0ef512c713dc38774c22f454e8e05e0318c89cb713c6c4363c1",
+      "after": "c575786ac278d9a2ce4f248da7561761264751c0819b3c541ace08b06e3556ff"
+    },
+    {
+      "path": "Source/WebCore/css/query/MediaQueryFeatures.h",
+      "before": "9e7fa13030b26e75dfb6b9ff7603d77a06599e61c336051a616c47196cb6360f",
+      "after": "7bcf7a73413a94d5f4d9935763082721deca48498be0117840b57b428eaa7068"
+    },
+    {
+      "path": "Source/WebCore/loader/EmptyClients.h",
+      "before": "a20d0c38b21121d40abe8cf1b00385f31ca70358012c679092029f8878e24294",
+      "after": "935baab3bcb4542f55663663d65ab419a21957d88d33464f06de101f7dc31cab"
+    },
+    {
+      "path": "Source/WebCore/page/ChromeClient.h",
+      "before": "7e41542990619dc552c0a4aa261ac9175ff18f5da0bd1970112942cfa1a77598",
+      "after": "7199b19954e90afe0c18c0e8dece3a9eccd0115c21730dd3dec9fbe7334c62f1"
+    }
   ]
 }
