@@ -10,6 +10,9 @@
 #include "Page.h"
 #include "RenderView.h"
 
+#include "AXObjectCacheInlines.h"
+#include "RenderElementStyleInlines.h"
+
 namespace WebCore {
 
 void AXObjectCache::attachWrapper(AccessibilityObject& object)
@@ -80,5 +83,9 @@ void AXObjectCache::platformPerformDeferredCacheUpdate()
     if (RefPtr root = rootWebArea())
         postPlatformNotification(*root, AXNotification::LayoutComplete);
 }
+
+// some headers declare these and leave the inline body to another one. a build that counts what pages run does not put them into each caller
+[[gnu::used]] static AccessibilityObject* (AXObjectCache::* const keptGetOrCreate)(Element&, AXObjectCache::IsPartOfRelation) = &AXObjectCache::getOrCreate;
+[[gnu::used]] static bool (* const keptCreatesGroup)(const Style::ComputedStyle&) = &RenderElement::createsGroupForStyle;
 
 }

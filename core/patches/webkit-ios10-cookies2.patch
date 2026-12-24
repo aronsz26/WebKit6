@@ -1,0 +1,17 @@
+--- a/Source/WebCore/platform/network/curl/CookieJarDB.h
++++ b/Source/WebCore/platform/network/curl/CookieJarDB.h
+@@ -104,6 +104,14 @@
+     bool checkCookieAcceptPolicy(const URL& firstParty, const URL&);
+     bool hasCookies(const URL&);
+ 
++    // yozora: the cookies a host may get as they are in the table, thrown away with every change
++    struct Row {
++        Cookie cookie;
++        int64_t expires { 0 };
++    };
++    HashMap<String, Vector<Row>> m_rowsOfHost;
++    bool m_rowsAreStale { false };
++
+     SQLiteDatabase m_database;
+     HashMap<String, std::unique_ptr<SQLiteStatement>> m_statements;
+ };

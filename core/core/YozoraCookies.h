@@ -8,6 +8,7 @@ namespace WebCore {
 class ResourceRequest;
 class CurlResponse;
 class NetworkStorageSession;
+struct Cookie;
 }
 
 namespace YozoraCookies {
@@ -22,6 +23,11 @@ String requestHeader(const WebCore::ResourceRequest&);
 String headerForURL(const URL&);
 // keeps the Set-Cookie lines of a response, a redirect hop included
 void receive(const WebCore::ResourceRequest&, const WebCore::CurlResponse&);
+// core thread only: what an app keeps outside is put in, and what a site sets for url is told to the app
+void put(const WebCore::Cookie&);
+void tellObserver(const URL&);
+// once the engine is up: takes in what an app gave before
+void start();
 // the database file, read when the store is first used
 void setStorePath(const std::string&);
 // forgets every cookie of the profile

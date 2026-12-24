@@ -143,12 +143,16 @@ typedef struct {
     _zoomBoundsSize = self.bounds.size;
     // the tiles are handed to layers as they are, so no drawRect copy sits on the scroll path
     self.contentScaleFactor = [[UIScreen mainScreen] scale];
+    // the second finger reaches the page only with this
+    self.multipleTouchEnabled = YES;
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(pan:)];
     // two fingers belong to the pinch
     pan.maximumNumberOfTouches = 1;
     [self addGestureRecognizer:pan];
     [pan release];
     UIPinchGestureRecognizer *pinch = [[UIPinchGestureRecognizer alloc] initWithTarget:self action:@selector(pinch:)];
+    // a page such as a map can keep the two fingers, it gets them as they are
+    pinch.cancelsTouchesInView = NO;
     [self addGestureRecognizer:pinch];
     [pinch release];
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tap:)];
@@ -194,7 +198,7 @@ typedef struct {
 - (float)zoomScale { return _zoom.scale; }
 
 - (BOOL)flinging {
-    return _flingVelocity != 0 || _flingVelocityX != 0;
+    return _flingVelocity != 0 || _flingVelocityX != 0 || _snaps[0].area || _snaps[1].area;
 }
 
 - (BOOL)active {
@@ -340,11 +344,183 @@ typedef struct {
     _flingRemainder = 0;
     _flingVelocityX = 0;
     _flingRemainderX = 0;
+    _snaps[0].area = _snaps[1].area = 0;
 }
 
 - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
+    // a finger that only holds a block on its way to rest lets it go on afterwards
+    _snapHeld = _snaps[0].area || _snaps[1].area;
+    // the last slow points of a way do not count, a tap then means the link
+    _touchStopped = _snapHeld || fabsf(_flingVelocity) >= YZFlingStartVelocity || fabsf(_flingVelocityX) >= YZFlingStartVelocity;
     [self stopFling];
     [super touchesBegan:touches withEvent:event];
+    if ([[event allTouches] count] > 1) {
+        [self secondTouch:touches];
+        return;
+    }
+    UITouch *touch = [touches anyObject];
+    _twoTouches = NO;
+    _firstTouch = touch;
+    _secondTouch = nil;
+    // a page finds out about the finger when it comes down, a button of a game is held. a finger that only stops the page is not for it
+    if (!_core || _touchStopped || [touch.view isKindOfClass:[YZSelectionHandle class]])
+        return;
+    CGPoint point = [self viewportPointForScreenPoint:[touch locationInView:self]];
+    _touchPoint = point;
+    _touchOpen = YES;
+    yozora_core_touch(_core, 0, (int)lroundf(point.x), (int)lroundf(point.y));
+}
+
+// a finger came down beside one that is there, or both at once
+- (void)secondTouch:(NSSet *)touches {
+    if (!_core || _touchStopped || _pressing || (_panning && !yozora_core_touch_claimed(_core)))
+        return;
+    for (UITouch *touch in touches) {
+        if ([touch.view isKindOfClass:[YZSelectionHandle class]])
+            continue;
+        CGPoint point = [self viewportPointForScreenPoint:[touch locationInView:self]];
+        if (!_touchOpen) {
+            _firstTouch = touch;
+            _touchPoint = point;
+            _touchOpen = YES;
+            [self sendTouch:0 second:_secondTouch ? 4 : -1];
+        } else if (!_secondTouch && touch != _firstTouch) {
+            _secondTouch = touch;
+            _secondPoint = point;
+            _twoTouches = YES;
+            [self sendTouch:4 second:0];
+        }
+    }
+}
+
+- (void)sendTouch:(int)phase second:(int)second {
+    yozora_core_two_touches(_core, phase, (int)lroundf(_touchPoint.x), (int)lroundf(_touchPoint.y), second, (int)lroundf(_secondPoint.x), (int)lroundf(_secondPoint.y));
+}
+
+- (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
+    [super touchesMoved:touches withEvent:event];
+    // one finger alone is told by the pan
+    if (!_twoTouches || !_core)
+        return;
+    BOOL first = _touchOpen && !_panning && [touches containsObject:_firstTouch];
+    BOOL second = _secondTouch && [touches containsObject:_secondTouch];
+    if (first)
+        _touchPoint = [self viewportPointForScreenPoint:[_firstTouch locationInView:self]];
+    if (second)
+        _secondPoint = [self viewportPointForScreenPoint:[_secondTouch locationInView:self]];
+    if (first || second)
+        [self sendTouch:first ? 1 : _touchOpen ? 4 : -1 second:second ? 1 : _secondTouch ? 4 : -1];
+}
+
+// of two fingers these left the glass
+- (void)leaveTouches:(NSSet *)touches phase:(int)phase {
+    BOOL first = _touchOpen && !_panning && [touches containsObject:_firstTouch];
+    BOOL second = _secondTouch && [touches containsObject:_secondTouch];
+    if (_core && (first || second))
+        [self sendTouch:first ? phase : _touchOpen ? 4 : -1 second:second ? phase : _secondTouch ? 4 : -1];
+    if (first)
+        _touchOpen = NO;
+    if (second)
+        _secondTouch = nil;
+}
+
+- (void)endTouchWithPhase:(int)phase {
+    if (_secondTouch) {
+        if (_core)
+            [self sendTouch:_touchOpen ? phase : -1 second:phase];
+        _secondTouch = nil;
+        _touchOpen = NO;
+        return;
+    }
+    if (_touchOpen && _core)
+        yozora_core_touch(_core, phase, (int)lroundf(_touchPoint.x), (int)lroundf(_touchPoint.y));
+    _touchOpen = NO;
+}
+
+// a recognizer that took the touch acts on it in the same turn or it is nobody's
+- (void)dropTouch {
+    if (!_panning && !_pressing && !_twoTouches)
+        [self endTouchWithPhase:3];
+}
+
+- (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
+    [super touchesEnded:touches withEvent:event];
+    if (_twoTouches)
+        [self leaveTouches:touches phase:2];
+    else if (!_panning && !_pressing) {
+        _touchPoint = [self viewportPointForScreenPoint:[[touches anyObject] locationInView:self]];
+        [self endTouchWithPhase:2];
+    }
+    [self resumeSnap];
+}
+
+// a recognizer took the touch. a pan stops the way again when it begins and finds the place itself at its end
+- (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
+    [super touchesCancelled:touches withEvent:event];
+    if (_twoTouches)
+        [self leaveTouches:touches phase:3];
+    [self performSelector:@selector(dropTouch) withObject:nil afterDelay:0 inModes:@[NSRunLoopCommonModes]];
+    if (!_pressing)
+        [self resumeSnap];
+}
+
+- (void)resumeSnap {
+    if (_snapHeld && !_panning && !_pinching) {
+        [self snapVertical:NO velocity:0];
+        [self snapVertical:YES velocity:0];
+        _flingTime = 0;
+    }
+    _snapHeld = NO;
+}
+
+// a page can name the places a block comes to rest at, such as the cards of a gallery. starts the way there
+- (BOOL)snapVertical:(BOOL)vertical velocity:(float)velocity {
+    if (!_core || _zoom.scale > 1.0f)
+        return NO;
+    int target = 0, x = 0, y = 0;
+    float glide = velocity / (-logf(YZFlingDecayPerMillisecond) * 1000.0f);
+    uint64_t area = yozora_core_snap_target(_core, (int)lroundf(_gesturePoint.x), (int)lroundf(_gesturePoint.y), vertical, glide, velocity, &target);
+    if (!area || !yozora_core_scroll_offset(_core, area, &x, &y))
+        return NO;
+    int from = vertical ? y : x;
+    if (from == target)
+        return YES;
+    YZSnap *snap = &_snaps[vertical ? 1 : 0];
+    snap->area = area;
+    snap->target = target;
+    snap->distance = from - target;
+    // it keeps the speed of the finger where that carries it there in good time and never runs past
+    float natural = velocity / (target - from);
+    snap->rate = MAX(6.0f, MIN(natural, 14.0f));
+    snap->push = natural > 0 ? (target - from) * MIN(natural, 14.0f) + snap->rate * snap->distance : snap->rate * snap->distance;
+    snap->time = 0;
+    snap->stuck = 0;
+    return YES;
+}
+
+- (void)advanceSnap:(YZSnap *)snap vertical:(BOOL)vertical elapsed:(float)elapsed {
+    int x = 0, y = 0;
+    if (!yozora_core_scroll_offset(_core, snap->area, &x, &y)) {
+        snap->area = 0;
+        return;
+    }
+    snap->time += elapsed;
+    float left = (snap->distance + snap->push * snap->time) * expf(-snap->rate * snap->time);
+    int from = vertical ? y : x;
+    int step = (fabsf(left) < 0.5f || snap->time > 2 ? snap->target : (int)lroundf(snap->target + left)) - from;
+    int usedX = 0, usedY = 0;
+    if (step) {
+        [self scrollByX:vertical ? 0 : step y:vertical ? step : 0 usedX:&usedX usedY:&usedY];
+        if (usedX || usedY) {
+            [self syncScrollOffset];
+            [_delegate pageViewDidScroll:self];
+        }
+    }
+    snap->stuck = step && !usedX && !usedY ? snap->stuck + 1 : 0;
+    if (from + step == snap->target ? snap->time > 0.1f && fabsf(left) < 0.5f : snap->time > 2.5f)
+        snap->area = 0;
+    if (snap->stuck > 2)
+        snap->area = 0;
 }
 
 // the bars over the page go before it on the way down and come back after it on the way up
@@ -417,19 +593,31 @@ typedef struct {
             yozora_view_zoom_to_viewport(&_zoom, origin.x, origin.y, &px, &py);
             origin = CGPointMake(px, py);
         }
-        yozora_core_touch(_core, 0, (int)lroundf(origin.x), (int)lroundf(origin.y));
+        if (!_touchOpen)
+            yozora_core_touch(_core, 0, (int)lroundf(origin.x), (int)lroundf(origin.y));
+        _touchOpen = YES;
         yozora_core_touch(_core, 1, (int)lroundf(point.x), (int)lroundf(point.y));
         break;
     }
     case UIGestureRecognizerStateChanged:
-        yozora_core_touch(_core, 1, (int)lroundf(point.x), (int)lroundf(point.y));
+        _touchPoint = point;
+        if (_secondTouch)
+            [self sendTouch:1 second:4];
+        else
+            yozora_core_touch(_core, 1, (int)lroundf(point.x), (int)lroundf(point.y));
         break;
     case UIGestureRecognizerStateEnded:
-        yozora_core_touch(_core, 2, (int)lroundf(point.x), (int)lroundf(point.y));
+        _touchPoint = point;
+        if (_secondTouch)
+            [self sendTouch:2 second:4];
+        else
+            yozora_core_touch(_core, 2, (int)lroundf(point.x), (int)lroundf(point.y));
+        _touchOpen = NO;
         break;
     case UIGestureRecognizerStateCancelled:
     case UIGestureRecognizerStateFailed:
         yozora_core_touch(_core, 3, (int)lroundf(point.x), (int)lroundf(point.y));
+        _touchOpen = NO;
         break;
     default:
         break;
@@ -483,6 +671,15 @@ typedef struct {
             _flingRemainderX = 0;
             _flingTime = 0;
         }
+        if (!yozora_core_touch_claimed(_core)) {
+            BOOL still = ![self flinging];
+            if ([self snapVertical:NO velocity:_flingVelocityX])
+                _flingVelocityX = 0;
+            if ([self snapVertical:YES velocity:_flingVelocity])
+                _flingVelocity = 0;
+            if (still)
+                _flingTime = 0;
+        }
     } else {
         _panning = NO;
     }
@@ -499,6 +696,12 @@ typedef struct {
     _flingTime = time;
     if (elapsed <= 0 || elapsed > 0.25f)
         elapsed = 1.0f / 60.0f;
+    for (int i = 0; i < 2; i++) {
+        if (_snaps[i].area)
+            [self advanceSnap:&_snaps[i] vertical:i == 1 elapsed:elapsed];
+    }
+    if (![self flinging])
+        return;
     _flingRemainder += _flingVelocity * elapsed;
     _flingRemainderX += _flingVelocityX * elapsed;
     int stepX = (int)_flingRemainderX;
@@ -628,9 +831,20 @@ typedef struct {
     if (!_core)
         return;
     CGPoint focal = [gesture locationInView:self];
+    if (gesture.state == UIGestureRecognizerStateBegan)
+        _pagePinch = _secondTouch && yozora_core_pinch_claimed(_core);
+    if (_pagePinch) {
+        // the page zooms what it shows itself, only its fingers are for it
+        if (gesture.state == UIGestureRecognizerStateBegan) {
+            [self stopFling];
+            [self hideSelection];
+        }
+        return;
+    }
     switch (gesture.state) {
     case UIGestureRecognizerStateBegan:
         [self stopFling];
+        [self endTouchWithPhase:3];
         [self hideSelection];
         _pinching = YES;
         _pinchStart = _zoom;
@@ -687,11 +901,19 @@ typedef struct {
 }
 
 - (void)tap:(UITapGestureRecognizer *)gesture {
+    if (_touchStopped) {
+        _touchStopped = NO;
+        [self endTouchWithPhase:3];
+        return;
+    }
     // a tap takes the selection away, it does not follow a link under it
     if (_selectionActive) {
+        [self endTouchWithPhase:3];
         [self clearSelection];
         return;
     }
+    // the tap ends the touch of the page itself
+    _touchOpen = NO;
     [_delegate pageView:self tappedAtPoint:[self viewportPointForScreenPoint:[gesture locationInView:self]]];
     _tapTime = CACurrentMediaTime();
     [self updateInput];
@@ -722,6 +944,9 @@ typedef struct {
 - (void)longPress:(UILongPressGestureRecognizer *)gesture {
     if (!_core)
         return;
+    _pressing = gesture.state == UIGestureRecognizerStateBegan || gesture.state == UIGestureRecognizerStateChanged;
+    if (!_pressing)
+        [self resumeSnap];
     CGPoint point = [self viewportPointForScreenPoint:[gesture locationInView:self]];
     if (gesture.state == UIGestureRecognizerStateBegan) {
         [self stopFling];
@@ -732,13 +957,21 @@ typedef struct {
         // a link or an image under the finger opens its own sheet, other text is selected by the core
         yozora_core_long_press(_core, (int)lroundf(point.x), (int)lroundf(point.y));
     } else if (gesture.state == UIGestureRecognizerStateChanged) {
-        // the finger keeps going: the selection runs from the word it started on to the word under it
+        // a page that still has the finger follows it, else the selection runs from the word it started on to the word under it
+        if (_touchOpen)
+            yozora_core_touch(_core, 1, (int)lroundf(point.x), (int)lroundf(point.y));
         yozora_core_select_range(_core, (int)lroundf(_selectionAnchor.x), (int)lroundf(_selectionAnchor.y), (int)lroundf(point.x), (int)lroundf(point.y));
     } else if (gesture.state == UIGestureRecognizerStateEnded) {
+        _touchOpen = NO;
         _tapTime = CACurrentMediaTime();
         _selectionMenuWanted = YES;
         // a finger held on a checkbox or a button is a slow tap: nothing was selected, so the release clicks it, as Safari does
         yozora_core_long_press_release(_core, (int)lroundf(_selectionAnchor.x), (int)lroundf(_selectionAnchor.y));
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(offerPaste) object:nil];
+        [self performSelector:@selector(offerPaste) withObject:nil afterDelay:0.3];
+    } else {
+        _touchPoint = point;
+        [self endTouchWithPhase:3];
     }
 }
 
@@ -794,7 +1027,13 @@ typedef struct {
 }
 
 - (BOOL)canPerformAction:(SEL)action withSender:(id)sender {
-    if (action == @selector(copy:) || action == @selector(selectAll:) || action == @selector(shareSelection:))
+    if (action == @selector(paste:))
+        return [self isFirstResponder] && [[UIPasteboard generalPasteboard] containsPasteboardTypes:UIPasteboardTypeListString];
+    if (action == @selector(cut:))
+        return _selectionActive && [self isFirstResponder];
+    if (action == @selector(selectAll:))
+        return _selectionActive || [self isFirstResponder];
+    if (action == @selector(copy:) || action == @selector(shareSelection:))
         return _selectionActive;
     return [super canPerformAction:action withSender:sender];
 }
@@ -802,6 +1041,34 @@ typedef struct {
 - (void)copy:(id)sender { (void)sender; [self copySelection]; }
 - (void)selectAll:(id)sender { (void)sender; [self selectEverything]; }
 - (void)shareSelection:(id)sender { (void)sender; [self shareSelection]; }
+
+// the text goes in at the caret or in place of what is selected, as if it was typed
+- (void)paste:(id)sender {
+    (void)sender;
+    NSString *text = [UIPasteboard generalPasteboard].string;
+    [self hideSelection];
+    [self insertText:text];
+}
+- (void)cut:(id)sender {
+    (void)sender;
+    if (!_core || !_selectionText[0])
+        return;
+    [UIPasteboard generalPasteboard].string = [NSString stringWithUTF8String:_selectionText];
+    [self hideSelection];
+    yozora_core_delete_backward(_core);
+}
+
+// a finger held in a field where no word lies under it: the menu comes at the finger, for the paste
+- (void)offerPaste {
+    if (_selectionActive || ![self isFirstResponder] || !_core || yozora_core_input_kind(_core) == YOZORA_INPUT_NONE)
+        return;
+    _selectionMenuWanted = NO;
+    CGPoint place = [self screenPointForViewportPoint:_selectionAnchor];
+    UIMenuController *menu = [UIMenuController sharedMenuController];
+    menu.menuItems = nil;
+    [menu setTargetRect:CGRectMake(place.x - 20, place.y - 14, 40, 28) inView:self];
+    [menu setMenuVisible:YES animated:YES];
+}
 
 - (void)copySelection {
     if (_selectionText[0])

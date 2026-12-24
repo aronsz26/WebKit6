@@ -1,0 +1,155 @@
+--- a/Source/WebCore/platform/network/curl/CookieJarDB.cpp
++++ b/Source/WebCore/platform/network/curl/CookieJarDB.cpp
+@@ -184,6 +184,7 @@
+ 
+ void CookieJarDB::closeDatabase()
+ {
++    m_rowsOfHost.clear();
+     if (m_database.isOpen()) {
+         m_statements.clear();
+         m_database.close();
+@@ -385,45 +386,55 @@
+ 
+     RegistrableDomain registrableDomain { requestUrl };
+ 
+-    auto pstmt = m_database.prepareStatement("SELECT name, value, domain, path, expires, httponly, secure, session FROM Cookie WHERE "\
+-        "(NOT ((session = 0) AND (expires < ?)))"
+-        "AND (httponly = COALESCE(NULLIF(?, -1), httponly)) "\
+-        "AND (secure = COALESCE(NULLIF(?, -1), secure)) "\
+-        "AND (session = COALESCE(NULLIF(?, -1), session)) "\
+-        "AND ((domain = ?) OR (domain GLOB ?)) "\
+-        "ORDER BY length(path) DESC, lastupdated"_s);
+-    if (!pstmt)
+-        return std::nullopt;
+-
+-    pstmt->bindInt64(1, WallTime::now().secondsSinceEpoch().milliseconds());
+-    pstmt->bindInt(2, httpOnly ? *httpOnly : -1);
+-    pstmt->bindInt(3, secure ? *secure : -1);
+-    pstmt->bindInt(4, session ? *session : -1);
+-    pstmt->bindText(5, requestHost);
+-
+-    if (CookieUtil::isIPAddress(requestHost) || !requestHost.contains('.') || registrableDomain.isEmpty())
+-        pstmt->bindNull(6);
+-    else
+-        pstmt->bindText(6, makeString("*."_s, registrableDomain.string()));
++    // yozora: the query reads the whole table, for every file of a page and every look at document.cookie, on the thread of the page. the rows of a
++    // host stay here until a cookie changes, what depends on the request is checked below
++    auto rows = m_rowsOfHost.find(requestHost);
++    if (rows == m_rowsOfHost.end()) {
++        auto pstmt = m_database.prepareStatement("SELECT name, value, domain, path, expires, httponly, secure, session FROM Cookie WHERE "\
++            "((domain = ?) OR (domain GLOB ?)) "\
++            "ORDER BY length(path) DESC, lastupdated"_s);
++        if (!pstmt)
++            return std::nullopt;
++        pstmt->bindText(1, requestHost);
++        if (CookieUtil::isIPAddress(requestHost) || !requestHost.contains('.') || registrableDomain.isEmpty())
++            pstmt->bindNull(2);
++        else
++            pstmt->bindText(2, makeString("*."_s, registrableDomain.string()));
++        Vector<Row> found;
++        int step;
++        while ((step = pstmt->step()) == SQLITE_ROW) {
++            Row row;
++            row.cookie.name = pstmt->columnText(0);
++            row.cookie.value = pstmt->columnText(1);
++            row.cookie.domain = pstmt->columnText(2).convertToASCIILowercase();
++            row.cookie.path = pstmt->columnText(3);
++            row.expires = pstmt->columnInt64(4);
++            row.cookie.httpOnly = pstmt->columnInt(5) == 1;
++            row.cookie.secure = pstmt->columnInt(6) == 1;
++            row.cookie.session = pstmt->columnInt(7) == 1;
++            if (CookieUtil::domainMatch(row.cookie.domain, requestHost))
++                found.append(WTF::move(row));
++        }
++        if (m_rowsOfHost.size() >= 64)
++            m_rowsOfHost.clear();
++        rows = m_rowsOfHost.set(requestHost, WTF::move(found)).iterator;
++        // a read that failed is not kept
++        if (step != SQLITE_DONE)
++            m_rowsAreStale = true;
++    }
+ 
+     Vector<Cookie> results;
+-
+-    while (pstmt->step() == SQLITE_ROW) {
++    int64_t now = WallTime::now().secondsSinceEpoch().milliseconds();
++
++    for (auto& row : rows->value) {
+ 
+         if (results.size() > MAX_COOKIE_PER_DOMAIN)
+             break;
+ 
+-        String cookieName = pstmt->columnText(0);
+-        String cookieValue = pstmt->columnText(1);
+-        String cookieDomain = pstmt->columnText(2).convertToASCIILowercase();
+-        String cookiePath = pstmt->columnText(3);
+-        double cookieExpires = (double)pstmt->columnInt64(4);
+-        bool cookieHttpOnly = (pstmt->columnInt(5) == 1);
+-        bool cookieSecure = (pstmt->columnInt(6) == 1);
+-        bool cookieSession = (pstmt->columnInt(7) == 1);
+-
+-        if (!CookieUtil::domainMatch(cookieDomain, requestHost))
++        if ((!row.cookie.session && row.expires < now) || (httpOnly && row.cookie.httpOnly != *httpOnly) || (secure && row.cookie.secure != *secure) || (session && row.cookie.session != *session))
+             continue;
++
++        auto& cookiePath = row.cookie.path;
+ 
+         // https://tools.ietf.org/html/rfc6265#section-5.1.4 "Paths and Path-Match"
+         bool isPathMatched = cookiePath == requestPath
+@@ -433,19 +444,14 @@
+         if (!isPathMatched)
+             continue;
+ 
+-        Cookie cookie;
+-        cookie.name = cookieName;
+-        cookie.value = cookieValue;
+-        cookie.domain = cookieDomain;
+-        cookie.path = cookiePath;
+-        if (cookieExpires)
+-            cookie.expires = cookieExpires;
+-        cookie.httpOnly = cookieHttpOnly;
+-        cookie.secure = cookieSecure;
+-        cookie.session = cookieSession;
++        Cookie cookie = row.cookie;
++        if (row.expires)
++            cookie.expires = static_cast<double>(row.expires);
+         results.append(WTF::move(cookie));
+     }
+ 
++    if (std::exchange(m_rowsAreStale, false))
++        m_rowsOfHost.clear();
+     return results;
+ }
+ 
+@@ -519,6 +525,7 @@
+ 
+ bool CookieJarDB::setCookie(const Cookie& cookie)
+ {
++    m_rowsOfHost.clear();
+     auto expires = cookie.expires.value_or(0.0);
+     if (!cookie.session && MonotonicTime::fromRawSeconds(expires / msPerSecond) <= MonotonicTime::now())
+         return deleteCookieInternal(cookie.name, cookie.domain, cookie.path);
+@@ -607,6 +614,7 @@
+ 
+ bool CookieJarDB::deleteCookieInternal(const String& name, const String& domain, const String& path)
+ {
++    m_rowsOfHost.clear();
+     auto& statement = preparedStatement(path.isEmpty() ? DELETE_COOKIE_BY_NAME_DOMAIN_SQL : DELETE_COOKIE_BY_NAME_DOMAIN_PATH_SQL);
+     statement.bindText(1, name);
+     statement.bindText(2, domain);
+@@ -624,6 +632,7 @@
+ 
+ bool CookieJarDB::deleteCookiesForHostname(const String& hostname, IncludeHttpOnlyCookies includeHttpOnlyCookies)
+ {
++    m_rowsOfHost.clear();
+     auto& statement = preparedStatement(includeHttpOnlyCookies == IncludeHttpOnlyCookies::Yes ? DELETE_COOKIES_BY_DOMAIN_SQL : DELETE_COOKIES_BY_DOMAIN_EXCEPT_HTTP_ONLY_SQL);
+     statement.bindText(1, hostname);
+     return checkSQLiteReturnCode(statement.step());
+@@ -631,6 +640,7 @@
+ 
+ bool CookieJarDB::deleteAllCookies()
+ {
++    m_rowsOfHost.clear();
+     if (!isEnabled() || !m_database.isOpen())
+         return false;
+ 

@@ -753,7 +753,11 @@ static NSString *YZAdblockRulesPath(void) {
     options.reduce_motion = [self reduceMotion] ? 1 : 0;
     options.web_fonts = [self webFonts] ? 1 : 0;
     // no WebGL: the engine is built without it, a page of 3D models is nothing for these phones
+#ifdef __LP64__
+    options.webgl = 1;
+#else
     options.webgl = 0;
+#endif
     // links to other apps are always offered, there is no setting for it
     options.external_links = 1;
     // sites follow the dark themes of the browser when they have a dark design

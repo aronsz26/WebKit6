@@ -1,0 +1,12 @@
+--- a/Source/JavaScriptCore/llint/LowLevelInterpreter.cpp
++++ b/Source/JavaScriptCore/llint/LowLevelInterpreter.cpp
+@@ -558,7 +558,8 @@
+ #endif
+ 
+ #if OS(DARWIN) && !(PLATFORM(YOZORA) && CPU(ARM_THUMB2))
+-#define OFFLINE_ASM_TEXT_SECTION ".section __TEXT,__jsc_int,regular,pure_instructions\n"
++// the tables of the wasm interpreter are read by distance: a linker that strips the instructions nothing names moves the rest and every table after them
++#define OFFLINE_ASM_TEXT_SECTION ".section __TEXT,__jsc_int,regular,pure_instructions+no_dead_strip\n"
+ #else
+ #define OFFLINE_ASM_TEXT_SECTION ".text\n"
+ #endif

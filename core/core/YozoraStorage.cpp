@@ -12,6 +12,8 @@
 #include <string>
 #include <unistd.h>
 #include <pal/SessionID.h>
+#include <algorithm>
+#include <wtf/WorkQueue.h>
 #include <wtf/HashMap.h>
 #include <wtf/RunLoop.h>
 #include <wtf/text/MakeString.h>
@@ -138,50 +140,37 @@ public:
         m_scheduled = true;
         RunLoop::currentSingleton().dispatchAfter(write_delay, [this] {
             m_scheduled = false;
-            write();
+            write(false);
         });
     }
-    void write();
+    // waits for the file when the app may end next
+    void write(bool wait);
     void clear()
     {
         if (m_local) {
             for (auto& entry : m_local->areas())
                 entry.value->wipe();
         }
+        // one that is being written must not come back after this
+        m_writer->dispatchSync([] { });
         if (!m_path.empty())
             unlink(m_path.c_str());
     }
 
 private:
-    static String escape(const String& text)
-    {
-        StringBuilder out;
-        for (auto character : StringView(text).codeUnits()) {
-            if (character == '%' || character == '\t' || character == '\n' || character == '\r')
-                out.append('%', hex(character, 2));
-            else
-                out.append(character);
-        }
-        return out.toString();
-    }
-    static String unescape(StringView text)
-    {
-        StringBuilder out;
-        for (size_t i = 0; i < text.length(); ++i) {
-            if (text[i] == '%' && i + 2 < text.length() && isASCIIHexDigit(text[i + 1]) && isASCIIHexDigit(text[i + 2])) {
-                out.append(static_cast<char16_t>(toASCIIHexValue(text[i + 1], text[i + 2])));
-                i += 2;
-            } else
-                out.append(text[i]);
-        }
-        return out.toString();
-    }
+    using Items = Vector<std::pair<String, String>>;
+    static void escape(const String&, std::string& out);
+    static bool put(const String&, FILE*);
+    static String unescape(std::span<const char>);
+    static void save(const std::string& path, const Vector<std::pair<String, Items>>&);
     void read();
 
     RefPtr<Namespace> m_local;
     RefPtr<Namespace> m_private;
     std::string m_path;
     bool m_scheduled { false };
+    // the file is made and written there. a page that keeps megabytes stood still with each change of them
+    const Ref<WorkQueue> m_writer { WorkQueue::create("yozora local storage"_s) };
 };
 
 Persistence& persistence()
@@ -247,27 +236,101 @@ void Area::clear(LocalFrame&)
 }
 
 // one line for each entry: origin, key and value, tab separated, with tabs, newlines and percent signs escaped
-void Persistence::write()
+void Persistence::write(bool wait)
 {
     if (m_path.empty() || !m_local)
         return;
-    StringBuilder text;
+    // strings are not shared between threads
+    Vector<std::pair<String, Items>> areas;
     for (auto& entry : m_local->areas()) {
-        for (auto& item : entry.value->items())
-            text.append(escape(entry.value->origin()), '\t', escape(item.first), '\t', escape(item.second), '\n');
+        auto& items = entry.value->items();
+        if (!items.isEmpty())
+            areas.append({ entry.value->origin().isolatedCopy(), WTF::map(items, [](auto& item) { return std::pair { item.first.isolatedCopy(), item.second.isolatedCopy() }; }) });
     }
-    auto utf8 = text.toString().utf8();
-    std::string temporary = m_path + ".tmp";
+    auto work = [path = m_path, areas = WTF::move(areas)] { save(path, areas); };
+    if (wait)
+        m_writer->dispatchSync(WTF::move(work));
+    else
+        m_writer->dispatch(WTF::move(work));
+}
+
+void Persistence::escape(const String& text, std::string& out)
+{
+    auto utf8 = text.utf8();
+    auto bytes = utf8.span();
+    size_t from = 0;
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        const char* code = bytes[i] == '%' ? "%25" : bytes[i] == '\t' ? "%09" : bytes[i] == '\n' ? "%0A" : bytes[i] == '\r' ? "%0D" : nullptr;
+        if (!code)
+            continue;
+        out.append(bytes.data() + from, i - from);
+        out.append(code);
+        from = i + 1;
+    }
+    out.append(bytes.data() + from, bytes.size() - from);
+}
+
+// long values go out in parts, an emoji of two halves stays whole
+bool Persistence::put(const String& text, FILE* file)
+{
+    constexpr unsigned part = 32 * 1024;
+    std::string bytes;
+    for (unsigned from = 0; from < text.length();) {
+        unsigned count = std::min(part, text.length() - from);
+        if (from + count < text.length() && U16_IS_LEAD(text[from + count - 1]))
+            ++count;
+        bytes.clear();
+        escape(text.substring(from, count), bytes);
+        if (std::fwrite(bytes.data(), 1, bytes.size(), file) != bytes.size())
+            return false;
+        from += count;
+    }
+    return true;
+}
+
+String Persistence::unescape(std::span<const char> text)
+{
+    std::string out;
+    if (memchr(text.data(), '%', text.size())) {
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (text[i] == '%' && i + 2 < text.size() && isASCIIHexDigit(text[i + 1]) && isASCIIHexDigit(text[i + 2])) {
+                out.push_back(static_cast<char>(toASCIIHexValue(text[i + 1], text[i + 2])));
+                i += 2;
+            } else
+                out.push_back(text[i]);
+        }
+        text = std::span { out.data(), out.size() };
+    }
+    auto result = String::fromUTF8(text);
+    return result.isNull() ? emptyString() : result;
+}
+
+void Persistence::save(const std::string& path, const Vector<std::pair<String, Items>>& areas)
+{
+    std::string temporary = path + ".tmp";
     FILE* file = std::fopen(temporary.c_str(), "wb");
     if (!file) {
         std::fprintf(stderr, "yozora: local storage not saved: %s\n", temporary.c_str());
         return;
     }
-    bool ok = std::fwrite(utf8.data(), 1, utf8.length(), file) == utf8.length();
+    // entry by entry. the whole as one string took a piece of many megabytes, and a page that fills the address space left none
+    bool ok = true;
+    for (auto& area : areas) {
+        std::string origin;
+        escape(area.first, origin);
+        for (auto& item : area.second) {
+            ok = std::fwrite(origin.data(), 1, origin.size(), file) == origin.size() && ok;
+            ok = std::fputc('\t', file) != EOF && ok;
+            ok = put(item.first, file) && ok;
+            ok = std::fputc('\t', file) != EOF && ok;
+            ok = put(item.second, file) && ok;
+            ok = std::fputc('\n', file) != EOF && ok;
+        }
+    }
     ok = std::fflush(file) == 0 && ok;
     ok = std::fclose(file) == 0 && ok;
-    if (!ok || std::rename(temporary.c_str(), m_path.c_str()) != 0) {
-        std::fprintf(stderr, "yozora: local storage not saved: %s\n", m_path.c_str());
+    if (!ok || std::rename(temporary.c_str(), path.c_str()) != 0) {
+        std::fprintf(stderr, "yozora: local storage not saved: %s\n", path.c_str());
         unlink(temporary.c_str());
     }
 }
@@ -286,20 +349,32 @@ void Persistence::read()
     while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0 && content.size() < 64 * 1024 * 1024)
         content.append(buffer, count);
     std::fclose(file);
-    auto all = String::fromUTF8(std::span { reinterpret_cast<const char8_t*>(content.data()), content.size() });
-    for (auto line : StringView(all).splitAllowingEmptyEntries('\n')) {
-        auto parts = line.splitAllowingEmptyEntries('\t');
-        auto iterator = parts.begin();
-        Vector<StringView> fields;
-        for (; iterator != parts.end(); ++iterator)
-            fields.append(*iterator);
-        if (fields.size() != 3)
+    std::span<const char> all { content.data(), content.size() };
+    auto next = [](std::span<const char>& rest, char end) {
+        auto* found = rest.empty() ? nullptr : static_cast<const char*>(memchr(rest.data(), end, rest.size()));
+        size_t length = found ? found - rest.data() : rest.size();
+        auto part = rest.first(length);
+        rest = rest.subspan(found ? length + 1 : length);
+        return part;
+    };
+    std::span<const char> last_origin;
+    RefPtr<Area> area;
+    while (!all.empty()) {
+        auto line = next(all, '\n');
+        if (std::ranges::count(line, '\t') != 2)
             continue;
-        auto origin = unescape(fields[0]);
-        auto found = m_local->areas().find(origin);
-        if (found == m_local->areas().end())
-            found = m_local->areas().add(origin, adoptRef(*new Area(StorageType::Local, String(origin), true))).iterator;
-        found->value->load(unescape(fields[1]), unescape(fields[2]));
+        auto origin = next(line, '\t');
+        auto key = next(line, '\t');
+        // the entries of an origin follow each other
+        if (!area || !std::ranges::equal(origin, last_origin)) {
+            auto name = unescape(origin);
+            auto found = m_local->areas().find(name);
+            if (found == m_local->areas().end())
+                found = m_local->areas().add(name, adoptRef(*new Area(StorageType::Local, String(name), true))).iterator;
+            area = found->value.ptr();
+            last_origin = origin;
+        }
+        area->load(unescape(key), unescape(line));
     }
 }
 
@@ -339,7 +414,7 @@ private:
 namespace YozoraStorage {
 
 Ref<StorageNamespaceProvider> createProvider() { return adoptRef(*new Provider); }
-void flush() { persistence().write(); }
+void flush() { persistence().write(true); }
 void clear() { persistence().clear(); }
 void clearPrivate() { persistence().clearPrivate(); }
 void setFile(const char* path) { persistence().setFile(path); }

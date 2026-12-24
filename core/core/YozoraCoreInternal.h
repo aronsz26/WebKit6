@@ -11,6 +11,7 @@
 #include "NotificationClient.h"
 #include "UserContentProvider.h"
 #include "GraphicsLayer.h"
+#include "ScrollSnapOffsetsInfo.h"
 #include "YozoraRaster.h"
 #include <atomic>
 #include <pthread.h>
@@ -67,6 +68,8 @@ struct yozora_core {
     WTF::CompletionHandler<void(WebCore::PolicyAction)> external_decision;
     // every new address of the main frame waits for the interface, see yozora_core_ask_navigation
     std::atomic<bool> ask_navigation { false };
+    // core thread only: a step in the history or a reload was asked for by the interface itself
+    bool quiet_navigation { false };
     // a link that asked for a window of its own is opened here, the load that follows is still the link
     bool window_link { false };
     // the page is shown as a desktop browser would: the user agent and the layout width follow it for each new site
@@ -96,6 +99,8 @@ struct yozora_core {
     // the zoom the open document's viewport tag set, 100 while it set none: a document without a tag takes
     // back only a zoom the previous tag made
     int viewport_zoom_percent { 100 };
+    // the page has no viewport tag
+    bool viewport_free { false };
     WTF::String zoom_host;
     yozora_navigation* navigation { nullptr };
     // the entries of that list that the open document made itself, owned by the page
@@ -133,6 +138,20 @@ struct yozora_core {
     // the last long press selected nothing and opened no sheet (the finger was on a button, a checkbox or a
     // frame), so the release has to click it
     bool press_passes_through { false };
+    // the page has a finger that came down and did not leave yet. its touchstart was cancelled by the page, it is held long enough for a
+    // press, and the way it may scroll the page by touch-action
+    bool touch_open { false };
+    bool touch_start_prevented { false };
+    bool touch_held { false };
+    bool touch_decided { false };
+    bool touch_scrolls_x { true };
+    bool touch_scrolls_y { true };
+    bool touch_zooms { true };
+    // a second finger beside it
+    bool second_open { false };
+    WebCore::IntPoint second_last { };
+    WebCore::IntPoint touch_from { };
+    WebCore::IntPoint touch_last { };
     // a media element got or lost its stream, or showed its first picture: the video places are published again at the next pass
     bool media_dirty { false };
     bool suspended { false };
@@ -150,6 +169,10 @@ struct yozora_core {
         bool external_universal { false };
         yozora_navigation_kind external_kind { YOZORA_NAVIGATION_OTHER };
         std::string external_url;
+        // with yozora_core_ask_navigation: addresses with a scheme of an app, pages speak to the app they are in by them, often several at once
+        std::deque<std::pair<std::string, yozora_navigation_kind>> external_calls;
+        bool external_post { false };
+        std::vector<uint8_t> external_body;
         std::string oauth_state;
         yozora_load_state state { YOZORA_LOAD_IDLE };
         bool download_navigation { false };
@@ -183,6 +206,7 @@ struct yozora_core {
         bool scroll_pending { false };
         // the page called preventDefault on a touch event of the gesture in progress: the interface must not scroll under the finger
         bool touch_claimed { false };
+        bool pinch_claimed { false };
         uint64_t scroll_revision { 0 };
         // questions for the user that the interface has not taken yet
         std::deque<yozora_auth_request> auth_requests;
@@ -204,6 +228,8 @@ struct yozora_core {
         bool geolocation_accuracy { false };
         bool desktop { false };
         yozora_find_state find { };
+        // searches asked for and not done yet
+        int finds_pending { 0 };
         // what the user has selected as of the last pass
         yozora_selection selection { };
         // blocks that scroll on their own as of the last layout, in document points. the movement the
@@ -215,7 +241,10 @@ struct yozora_core {
             int left { 0 }, top { 0 }, max_left { 0 }, max_top { 0 };
             int pending_x { 0 }, pending_y { 0 };
             bool scrolls_x { false }, scrolls_y { false };
+            // the places it comes to rest at, null for the most part
+            std::shared_ptr<const WebCore::LayoutScrollSnapOffsetsInfo> snap;
         };
+        std::shared_ptr<const WebCore::LayoutScrollSnapOffsetsInfo> page_snap;
         std::vector<Scroller> scrollers;
         int scrollers_scroll_x { 0 };
         int scrollers_scroll_y { 0 };
@@ -298,6 +327,9 @@ void core_nav_started(yozora_core&, const WTF::URL&);
 // core thread only: hands a followed link to the interface when another app should get it first. true when the
 // navigation was taken: dropped for a scheme of another app, held in decision for a universal link
 bool core_offer_external(yozora_core&, const WebCore::NavigationAction&, const WebCore::ResourceRequest&, bool main_frame, bool may_wait, WTF::CompletionHandler<void(WebCore::PolicyAction)>& decision);
+// core thread only: the same for a followed link whose server answers with the address of another app (apps.apple.com).
+// true when the interface got it, the load then ends with code 14 and the shown page stays
+bool core_offer_redirect(yozora_core&, const WebCore::NavigationAction&, const WTF::URL&);
 void core_nav_redirected(yozora_core&, WebCore::LocalFrame&, const WTF::URL&);
 // the entries the open document made itself, YozoraPageClient.cpp
 int core_history_back_offset(yozora_core&);

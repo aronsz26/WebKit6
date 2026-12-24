@@ -19,6 +19,9 @@
 #include "CurlSSLHandle.h"
 #include "CommonVM.h"
 #include "Document.h"
+#include "DocumentMarker.h"
+#include "DocumentMarkerController.h"
+#include "FindRevealAlgorithms.h"
 #include "CharacterRange.h"
 #include "CompositionHighlight.h"
 #include "Editor.h"
@@ -34,6 +37,7 @@
 #include "PlatformKeyboardEvent.h"
 #include "PlatformMouseEvent.h"
 #include "PlatformTouchEvent.h"
+#include "PointerCaptureController.h"
 #include "PointerEventTypeNames.h"
 #include "PlatformTouchPoint.h"
 #include "RemoteFrameGeometryTransformer.h"
@@ -49,6 +53,8 @@
 #include "SharedBuffer.h"
 #include "SubstituteData.h"
 #include "FrameLoader.h"
+#include "FormData.h"
+#include "CommonVM.h"
 #include "YozoraDownloads.h"
 #include "NavigationAction.h"
 #include "ResourceRequest.h"
@@ -57,6 +63,7 @@
 #include "LocalFrameView.h"
 #include "MemoryCache.h"
 #include "MemoryRelease.h"
+#include "PerformanceLogging.h"
 #include "PageConfiguration.h"
 #include "PlatformScreen.h"
 #include "RenderBox.h"
@@ -96,6 +103,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #if defined(__APPLE__)
+#include <mach/mach.h>
 #include <sys/sysctl.h>
 #endif
 #include <unistd.h>
@@ -129,8 +137,20 @@ void yozora_core_message(yozora_core& core, const WTF::String& message)
 }
 
 // style resolution of the first empty document reads the screen, so it must exist before the page
+static std::atomic<unsigned> screen_width { 0 }, screen_height { 0 };
+extern "C" void yozora_set_screen_size(unsigned width, unsigned height)
+{
+    screen_width = width;
+    screen_height = height;
+}
+
 static void update_screen(unsigned width, unsigned height)
 {
+    // the glass, not the part of it that bars and keyboard leave to the page
+    if (screen_width && screen_height) {
+        width = screen_width;
+        height = screen_height;
+    }
     ScreenData data;
     data.screenRect = { 0, 0, static_cast<float>(width), static_cast<float>(height) };
     data.screenAvailableRect = data.screenRect;
@@ -384,6 +404,7 @@ static bool initialize_process(const char* fonts, const char* roots, char* error
     yozora_translate_set_roots(roots);
     yozora_media_install();
     ready = true;
+    YozoraCookies::start();
     return true;
 }
 
@@ -472,6 +493,8 @@ static yozora_core* core_create(const char* fonts, const char* roots, char* erro
     settings.setAsyncOverflowScrollingEnabled(true);
     // the storage provider keeps these in memory for the life of the tab, pages that read them no longer fail on null
     settings.setLocalStorageEnabled(true);
+    // <a download>: without it a picture or text the page offers as a file was opened in its place
+    settings.setDownloadAttributeEnabled(true);
     settings.setSessionStorageEnabled(true);
     settings.setNeedsSiteSpecificQuirks(true);
     // the default is 304 MB for a video, the page stops loading ahead at this
@@ -540,7 +563,9 @@ static yozora_core* core_create(const char* fonts, const char* roots, char* erro
     // on a slow phone what the next page may need is fetched when it is needed
     settings.setLinkPrefetchEnabled(!small_phone());
     // it matches every link of the page again after each script and maps memory for each match. krone.at spent 10 s on it
-    settings.setSpeculationRulesPrefetchEnabled(!small_phone());
+    // off everywhere: with every new link webcore compares all links of the page with all rules and compiles their patterns anew. krone.at
+    // took 9.2 s to load on an iphone se with it and 2.3 s without
+    settings.setSpeculationRulesPrefetchEnabled(false);
     // a page may ask for the full screen player, the chrome client answers for videos and for the containers that hold one
     settings.setFullScreenEnabled(true);
     // video plays inside the page, sound needs a tap and only a muted video starts alone. the stream is
@@ -687,14 +712,31 @@ bool core_offer_external(yozora_core& core, const NavigationAction& action, cons
         }
         pthread_mutex_unlock(&core.lock);
     }
+    if (core.ask_navigation && !request.url().protocolIsInHTTPFamily() && yozora_address_external(text.data(), nullptr) == YOZORA_EXTERNAL_SCHEME) {
+        bool person = action.type() == NavigationType::LinkClicked || action.processingUserGesture();
+        pthread_mutex_lock(&core.lock);
+        if (core.shared.external_calls.size() < 256)
+            core.shared.external_calls.emplace_back(text.data(), person ? YOZORA_NAVIGATION_LINK : YOZORA_NAVIGATION_OTHER);
+        pthread_mutex_unlock(&core.lock);
+        decision(PolicyAction::Ignore);
+        return true;
+    }
     if (core.ask_navigation && main_frame && request.url().protocolIsInHTTPFamily()) {
         bool link = action.type() == NavigationType::LinkClicked || std::exchange(core.window_link, false) || action.processingUserGesture();
-        if (!may_wait)
+        if (!may_wait || std::exchange(core.quiet_navigation, false))
             return false;
         core_resolve_external(core, PolicyAction::Ignore);
+        bool post = request.httpMethod() == "POST"_s;
+        std::vector<uint8_t> sent;
+        if (RefPtr body = post ? request.httpBody() : nullptr) {
+            auto flat = body->flatten();
+            sent.assign(flat.begin(), flat.end());
+        }
         pthread_mutex_lock(&core.lock);
         core.shared.external_url = text.data();
         core.shared.external_universal = true;
+        core.shared.external_post = post;
+        core.shared.external_body = std::move(sent);
         core.shared.external_kind = action.type() == NavigationType::FormSubmitted ? YOZORA_NAVIGATION_FORM : link ? YOZORA_NAVIGATION_LINK : YOZORA_NAVIGATION_OTHER;
         core.shared.external_pending = true;
         pthread_mutex_unlock(&core.lock);
@@ -727,6 +769,24 @@ bool core_offer_external(yozora_core& core, const NavigationAction& action, cons
     return true;
 }
 
+bool core_offer_redirect(yozora_core& core, const NavigationAction& action, const URL& url)
+{
+    // only after a tap, a page must not open apps on its own
+    if (!current_options().external_links || !action.processingUserGesture())
+        return false;
+    auto text = url.string().utf8();
+    if (yozora_address_external(text.data(), nullptr) != YOZORA_EXTERNAL_SCHEME)
+        return false;
+    pthread_mutex_lock(&core.lock);
+    core.shared.external_url = text.data();
+    core.shared.external_universal = false;
+    core.shared.external_kind = YOZORA_NAVIGATION_LINK;
+    core.shared.external_pending = true;
+    pthread_mutex_unlock(&core.lock);
+    core_nav_downloaded(core);
+    return true;
+}
+
 extern "C" int yozora_core_take_external(yozora_core* core, char* url, size_t capacity, int* universal)
 {
     if (!url || !capacity || !universal)
@@ -747,6 +807,13 @@ extern "C" int yozora_core_take_external(yozora_core* core, char* url, size_t ca
             *universal = held ? 1 : 0;
         }
         core->shared.external_url.clear();
+    } else if (!core->shared.external_calls.empty()) {
+        auto& [address, kind] = core->shared.external_calls.front();
+        fits = address.size() < capacity;
+        if (fits)
+            std::memcpy(url, address.c_str(), address.size() + 1);
+        core->shared.external_kind = kind;
+        core->shared.external_calls.pop_front();
     }
     pthread_mutex_unlock(&core->lock);
     // an address that does not fit cannot be offered: the page loads it, which is what happens without apps
@@ -769,6 +836,24 @@ extern "C" yozora_navigation_kind yozora_core_external_kind(yozora_core* core)
     auto kind = core->shared.external_kind;
     pthread_mutex_unlock(&core->lock);
     return kind;
+}
+
+extern "C" void* yozora_core_external_post(yozora_core* core, size_t* length)
+{
+    *length = 0;
+    if (!core)
+        return nullptr;
+    void* body = nullptr;
+    pthread_mutex_lock(&core->lock);
+    if (core->shared.external_post) {
+        auto& sent = core->shared.external_body;
+        body = std::malloc(sent.size() + 1);
+        if (body && !sent.empty())
+            std::memcpy(body, sent.data(), sent.size());
+        *length = sent.size();
+    }
+    pthread_mutex_unlock(&core->lock);
+    return body;
 }
 
 extern "C" void yozora_core_answer_external(yozora_core* core, int opened)
@@ -909,7 +994,14 @@ static void refresh_history_flags(yozora_core& core)
 enum class LoadKind { Navigate, Reload, History };
 
 // the caller already holds a navigation token for this address
-static void start_load(yozora_core& core, const char* address, LoadKind kind)
+// what an app wants to go along with an address
+struct LoadExtras {
+    std::string method;
+    std::vector<std::pair<std::string, std::string>> headers;
+    std::vector<uint8_t> body;
+};
+
+static void start_load(yozora_core& core, const char* address, LoadKind kind, const LoadExtras* extras = nullptr)
 {
     // a back or forward load shows stored copies of the page and of everything it pulls in
     setYozoraHistoryLoad(*core.page, kind == LoadKind::History);
@@ -918,6 +1010,7 @@ static void start_load(yozora_core& core, const char* address, LoadKind kind)
     URL url({ }, String::fromUTF8(address));
     core.url = url.string().utf8();
     core.begun = true;
+    core.quiet_navigation = kind != LoadKind::Navigate;
     // the user interface reads the state right after asking for a load, it must not see the old page's state
     core.state = YOZORA_LOAD_LOADING;
     core.page_error = YOZORA_PAGE_ERROR_OTHER;
@@ -928,8 +1021,22 @@ static void start_load(yozora_core& core, const char* address, LoadKind kind)
         request.setCachePolicy(ResourceRequestCachePolicy::ReloadIgnoringCacheData);
     else if (kind == LoadKind::History)
         request.setCachePolicy(ResourceRequestCachePolicy::ReturnCacheDataElseLoad);
+    if (extras) {
+        if (!extras->method.empty())
+            request.setHTTPMethod(String::fromUTF8(extras->method.c_str()));
+        for (auto& [name, value] : extras->headers)
+            request.setHTTPHeaderField(String::fromUTF8(name.c_str()), String::fromUTF8(value.c_str()));
+        if (!extras->body.empty())
+            request.setHTTPBody(FormData::create(std::span<const uint8_t>(extras->body.data(), extras->body.size())));
+        // without one WebCore says "null", and some servers turn that away
+        if (request.httpMethod() != "GET"_s && request.httpMethod() != "HEAD"_s && request.httpOrigin().isEmpty())
+            request.setHTTPOrigin(SecurityOrigin::create(request.url())->toString());
+    }
     FrameLoadRequest load(*frame, WTF::move(request));
     load.setIsRequestFromClientOrUserInput();
+    // a form of the open page that led nowhere is still remembered, and WebCore holds every later address against the form-action rule of that page: the
+    // address of the user was refused without a word, after claude.ai, reddit and pinterest. other ports forget the form with the event the user made
+    frame->loader().resetMultipleFormSubmissionProtection();
     frame->loader().load(WTF::move(load));
 }
 
@@ -959,7 +1066,7 @@ static void fail_load(yozora_core& core, const char* message)
     core.state = YOZORA_LOAD_FAILED;
 }
 
-static void core_load(yozora_core& core, const char* input)
+static void core_load(yozora_core& core, const char* input, const LoadExtras* extras = nullptr)
 {
     auto acknowledge = makeScopeExit([&] { load_started(core); });
     URL url({ }, String::fromUTF8(input));
@@ -974,7 +1081,7 @@ static void core_load(yozora_core& core, const char* input)
         std::snprintf(message, sizeof(message), "Не удалось начать переход: %s", yozora_status_string(status));
         return fail_load(core, message);
     }
-    start_load(core, text.data(), LoadKind::Navigate);
+    start_load(core, text.data(), LoadKind::Navigate, extras);
 }
 
 // a page that is given as text: the saved page and the reader page. the address is the page's own, so relative addresses, the history entry and
@@ -1028,7 +1135,7 @@ extern "C" int yozora_core_load_html(yozora_core* core, const char* html, size_t
 }
 
 // the page may be busy for seconds, so the call only checks the text and queues the load, other failures show as a failed state
-extern "C" int yozora_core_load(yozora_core* core, const char* input, char* error, size_t capacity)
+static int load_with(yozora_core* core, const char* input, std::shared_ptr<LoadExtras> extras, char* error, size_t capacity)
 {
     if (!core || !input || !error || !capacity)
         return 0;
@@ -1044,8 +1151,36 @@ extern "C" int yozora_core_load(yozora_core* core, const char* input, char* erro
     free_stuck_script();
     mark_loading(*core);
     std::string text(input);
-    YozoraCoreThread::post([core, text] { core_load(*core, text.c_str()); });
+    YozoraCoreThread::post([core, text, extras] { core_load(*core, text.c_str(), extras.get()); });
     return 1;
+}
+
+extern "C" int yozora_core_load(yozora_core* core, const char* input, char* error, size_t capacity)
+{
+    return load_with(core, input, nullptr, error, capacity);
+}
+
+extern "C" int yozora_core_load_request(yozora_core* core, const char* input, const char* method, const char* headers, const void* body, size_t length, char* error, size_t capacity)
+{
+    auto extras = std::make_shared<LoadExtras>();
+    if (method)
+        extras->method = method;
+    std::string_view lines = headers ? headers : "";
+    while (!lines.empty()) {
+        auto end = lines.find('\n');
+        auto line = lines.substr(0, end);
+        lines = end == std::string_view::npos ? std::string_view { } : lines.substr(end + 1);
+        auto colon = line.find(':');
+        if (!colon || colon == std::string_view::npos)
+            continue;
+        auto value = line.substr(colon + 1);
+        while (!value.empty() && value.front() == ' ')
+            value.remove_prefix(1);
+        extras->headers.emplace_back(line.substr(0, colon), value);
+    }
+    if (body && length)
+        extras->body.assign(static_cast<const uint8_t*>(body), static_cast<const uint8_t*>(body) + length);
+    return load_with(core, input, std::move(extras), error, capacity);
 }
 
 void core_history_changed(yozora_core& core)
@@ -1266,6 +1401,7 @@ static int desktop_zoom_percent(const yozora_core& core)
 // the desktop mode has its own width
 void core_viewport_changed(yozora_core& core, float width)
 {
+    core.viewport_free = !(width > 0);
     if (core.desktop)
         return;
     int percent = yozora_zoom_for_viewport(static_cast<int>(core.width), width);
@@ -1276,8 +1412,30 @@ void core_viewport_changed(yozora_core& core, float width)
     yozora_core_set_page_zoom(&core, percent, 0);
 }
 
+// a page from before phones: it wraps at the width of the view, and what does not fit there, a wide table for example, would be out of reach. such a
+// page is laid out as wide as it wants to be and scaled to the view
+static void fit_wide_page(yozora_core& core)
+{
+    if (!core.viewport_free || core.desktop || core.viewport_zoom_percent != YOZORA_ZOOM_DEFAULT || core.page_zoom_percent != YOZORA_ZOOM_DEFAULT)
+        return;
+    auto* frame = core.page->localMainFrame();
+    RefPtr view = frame ? frame->view() : nullptr;
+    if (!view || !frame->document())
+        return;
+    frame->document()->updateLayout();
+    int wide = view->contentsWidth();
+    if (wide > static_cast<int>(core.width) + 8) {
+        core_viewport_changed(core, std::min(wide + 4, 1280));
+        core.viewport_free = true;
+    }
+}
+
+// when the last page took the place of another one, 0 once its garbage is gone
+static std::atomic<long long> replaced_ms { 0 };
+
 void core_nav_committed(yozora_core& core, const URL& url)
 {
+    replaced_ms = steady_ms();
     core.raster->reset();
     core.recorded_scene.reset();
     // a zoom that the tag of the previous document made does not carry over to a document of the same site
@@ -1311,9 +1469,12 @@ void core_nav_committed(yozora_core& core, const URL& url)
 void core_nav_finished(yozora_core& core)
 {
     yozora_log(YOZORA_LOG_INFO, "nav", "finished");
+    // the ones scripts made come along here
+    YozoraCookies::tellObserver(URL { String::fromUTF8(core.url.data()) });
     core.state = YOZORA_LOAD_COMPLETE;
     core.progress = 1;
     core.dirty = true;
+    fit_wide_page(core);
     YozoraScriptLimits::fillPictures(core);
     YozoraScriptLimits::noteEmptyPage(core);
     // late requests of a finished page, such as a script's fetch, are ordinary ones
@@ -1413,10 +1574,37 @@ extern "C" int yozora_core_resize_display(yozora_core* core, unsigned width, uns
 // out
 static constexpr size_t maximum_published_scrollers = 256;
 
-static void publish_scrollers(yozora_core& core, LocalFrameView& view)
+using ScrollerList = std::vector<decltype(yozora_core::shared.scrollers)::value_type>;
+
+// the blocks of one frame. their places count in the document of the page, visible is what the page shows of the frame
+static std::shared_ptr<const LayoutScrollSnapOffsetsInfo> snap_places(const ScrollableArea& area)
 {
-    std::vector<decltype(core.shared.scrollers)::value_type> found;
-    auto visible = view.visibleContentRect();
+    auto* info = area.snapOffsetsInfo();
+    return info && !info->isEmpty() ? std::make_shared<const LayoutScrollSnapOffsetsInfo>(*info) : nullptr;
+}
+
+static void collect_scrollers(ScrollerList& found, LocalFrameView& page, LocalFrameView& view, const IntRect& visible)
+{
+    bool embedded = &page != &view;
+    // a frame scrolls as a whole too, consent windows are made of one
+    if (embedded && view.isScrollable() && found.size() < maximum_published_scrollers) {
+        auto offset = view.scrollOffset();
+        auto maximum = view.maximumScrollOffset();
+        ScrollerList::value_type entry;
+        entry.id = reinterpret_cast<uint64_t>(static_cast<ScrollableArea*>(&view));
+        entry.x = visible.x();
+        entry.y = visible.y();
+        entry.width = visible.width();
+        entry.height = visible.height();
+        entry.left = offset.x();
+        entry.top = offset.y();
+        entry.max_left = std::max(0, maximum.x());
+        entry.max_top = std::max(0, maximum.y());
+        entry.scrolls_x = entry.max_left > 0;
+        entry.scrolls_y = entry.max_top > 0;
+        entry.snap = snap_places(view);
+        found.push_back(entry);
+    }
     if (auto* areas = view.scrollableAreas()) {
         for (auto& area : *areas) {
             if (!area.isRenderLayer() || found.size() >= maximum_published_scrollers)
@@ -1432,11 +1620,15 @@ static void publish_scrollers(yozora_core& core, LocalFrameView& view)
             bool scrolls_x = box->scrollsOverflowX() && box->hasScrollableOverflowX();
             bool scrolls_y = box->scrollsOverflowY() && box->hasScrollableOverflowY();
             IntRect rect = box->absoluteBoundingBoxRect();
+            if (embedded) {
+                rect = page.rootViewToContents(view.contentsToRootView(rect));
+                rect.intersect(visible);
+            }
             if ((!scrolls_x && !scrolls_y) || rect.isEmpty() || !rect.intersects(visible))
                 continue;
             auto offset = layerArea.scrollOffset();
             auto maximum = layerArea.maximumScrollOffset();
-            decltype(core.shared.scrollers)::value_type entry;
+            ScrollerList::value_type entry;
             entry.id = reinterpret_cast<uint64_t>(&area);
             entry.x = rect.x();
             entry.y = rect.y();
@@ -1448,12 +1640,33 @@ static void publish_scrollers(yozora_core& core, LocalFrameView& view)
             entry.max_top = std::max(0, maximum.y());
             entry.scrolls_x = scrolls_x;
             entry.scrolls_y = scrolls_y;
+            entry.snap = snap_places(area);
             found.push_back(entry);
         }
     }
+    for (RefPtr child = view.frame().tree().firstChild(); child; child = child->tree().nextSibling()) {
+        RefPtr frame = dynamicDowncast<LocalFrame>(child);
+        RefPtr inner = frame ? frame->view() : nullptr;
+        CheckedPtr owner = frame ? frame->ownerRenderer() : nullptr;
+        // one that is laid over the page unseen must not take its drags
+        if (!inner || !owner || owner->style().usedVisibility() != Visibility::Visible || owner->style().usedPointerEvents() == PointerEvents::None)
+            continue;
+        auto rect = page.rootViewToContents(inner->contentsToRootView(inner->visibleContentRect()));
+        rect.intersect(visible);
+        if (!rect.isEmpty())
+            collect_scrollers(found, page, *inner, rect);
+    }
+}
+
+static void publish_scrollers(yozora_core& core, LocalFrameView& view)
+{
+    ScrollerList found;
+    collect_scrollers(found, view, view, view.visibleContentRect());
     auto position = view.scrollPosition();
+    auto page_snap = snap_places(view);
     pthread_mutex_lock(&core.lock);
     auto& shared = core.shared;
+    shared.page_snap = WTF::move(page_snap);
     // movement that was sent and not applied yet still counts against the room of a block
     for (auto& command : shared.inner_scrolls) {
         for (auto& entry : found) {
@@ -1476,16 +1689,29 @@ static void apply_inner_scrolls(yozora_core& core, LocalFrameView& view)
     pthread_mutex_lock(&core.lock);
     std::swap(work, core.shared.inner_scrolls);
     pthread_mutex_unlock(&core.lock);
-    auto* areas = view.scrollableAreas();
-    if (!areas)
-        return;
+    auto apply = [](ScrollableArea& area, auto& command) {
+        if (reinterpret_cast<uint64_t>(&area) != command.id)
+            return false;
+        area.scrollToOffsetWithoutAnimation(FloatPoint(area.scrollOffset() + IntSize(command.dx, command.dy)));
+        return true;
+    };
+    auto applyIn = [&](LocalFrameView& inner, auto& command) {
+        if (&inner != &view && apply(inner, command))
+            return true;
+        if (auto* areas = inner.scrollableAreas()) {
+            for (auto& area : *areas) {
+                if (apply(area, command))
+                    return true;
+            }
+        }
+        return false;
+    };
     for (auto& command : work) {
-        for (auto& area : *areas) {
-            if (reinterpret_cast<uint64_t>(&area) != command.id)
-                continue;
-            auto target = area.scrollOffset() + IntSize(command.dx, command.dy);
-            area.scrollToOffsetWithoutAnimation(FloatPoint(target));
-            break;
+        for (RefPtr<Frame> frame = &view.frame(); frame; frame = frame->tree().traverseNext()) {
+            RefPtr local = dynamicDowncast<LocalFrame>(frame);
+            RefPtr inner = local ? local->view() : nullptr;
+            if (inner && applyIn(*inner, command))
+                break;
         }
     }
 }
@@ -1566,12 +1792,14 @@ static bool tick_core(yozora_core& core)
     auto began = MonotonicTime::now();
     // a page that arrives is styled and laid out anew for each pass, which took more than half of the time the page needed.
     // the passes get a quarter of it, so the first ones come at once and those of a large page seldom
-    bool sparing = small_phone() && core.state == YOZORA_LOAD_LOADING;
+    static const double share = [] { const char* text = getenv("YZ_SPARING"); return text ? atof(text) : small_phone() ? 3 : 1; }();
+    static const double most = small_phone() ? 1 : 0.2;
+    bool sparing = share > 0 && core.state == YOZORA_LOAD_LOADING;
     if (sparing && began < core.next_loading_pass)
         return false;
     auto spare = makeScopeExit([&core, sparing, began] {
         auto end = MonotonicTime::now();
-        core.next_loading_pass = sparing ? end + std::min<Seconds>((end - began) * 3, 1_s) : MonotonicTime();
+        core.next_loading_pass = sparing ? end + std::min((end - began) * share, Seconds(most)) : MonotonicTime();
     });
     if (core.rendering) {
         core.rendering = false;
@@ -1710,7 +1938,11 @@ static void apply_scroll_request(yozora_core& core)
         return;
     auto position = view->scrollPosition();
     position.setY(std::clamp(target, view->minimumScrollPosition().y(), view->maximumScrollPosition().y()));
-    view->setScrollPosition(position);
+    // setScrollPosition moves on to the next place to rest with every step of the finger, the end of a drag does that
+    if (view->snapOffsetsInfo())
+        view->scrollToOffsetWithoutAnimation(FloatPoint(view->scrollOffsetFromPosition(position)));
+    else
+        view->setScrollPosition(position);
     core.applied_scroll_revision = revision;
     core.next_loading_pass = { };
     core.rendering = true;
@@ -1972,6 +2204,60 @@ extern "C" int yozora_core_scroll_inner(yozora_core* core, int x, int y, int dx,
     return consumed ? 1 : 0;
 }
 
+extern "C" uint64_t yozora_core_snap_target(yozora_core* core, int x, int y, int vertical, float glide, float velocity, int* target)
+{
+    if (!core || !target)
+        return 0;
+    auto axis = vertical ? ScrollEventAxis::Vertical : ScrollEventAxis::Horizontal;
+    pthread_mutex_lock(&core->lock);
+    auto& shared = core->shared;
+    int point_x = x + shared.scrollers_scroll_x;
+    int point_y = y + shared.scrollers_scroll_y;
+    // the block that takes the movement of this axis, as yozora_core_scroll_inner finds it
+    const decltype(shared.scrollers)::value_type* block = nullptr;
+    for (auto& entry : shared.scrollers) {
+        if (point_x < entry.x || point_x >= entry.x + entry.width || point_y < entry.y || point_y >= entry.y + entry.height || !(vertical ? entry.scrolls_y : entry.scrolls_x))
+            continue;
+        int at = vertical ? entry.top + entry.pending_y : entry.left + entry.pending_x;
+        int most = vertical ? entry.max_top : entry.max_left;
+        if ((velocity > 0 && at >= most) || (velocity < 0 && at <= 0))
+            continue;
+        if (!block || static_cast<long long>(entry.width) * entry.height < static_cast<long long>(block->width) * block->height)
+            block = &entry;
+    }
+    uint64_t id = 0;
+    LayoutPoint at;
+    LayoutSize size;
+    int most = 0;
+    std::shared_ptr<const LayoutScrollSnapOffsetsInfo> places;
+    if (block) {
+        id = block->id;
+        places = block->snap;
+        at = { block->left + block->pending_x, block->top + block->pending_y };
+        size = { block->width, block->height };
+        most = vertical ? block->max_top : block->max_left;
+    } else if (vertical) {
+        id = 1;
+        places = shared.page_snap;
+        at = { 0, shared.scroll_y - shared.scroll_min };
+        size = { static_cast<int>(core->width), static_cast<int>(core->height) };
+        most = shared.scroll_max - shared.scroll_min;
+    }
+    int origin = id == 1 ? shared.scroll_min : 0;
+    pthread_mutex_unlock(&core->lock);
+    if (!places)
+        return 0;
+    auto end = at;
+    LayoutUnit from = vertical ? at.y() : at.x();
+    LayoutUnit wanted { std::clamp(from.toFloat() + glide, 0.0f, static_cast<float>(most)) };
+    vertical ? end.setY(wanted) : end.setX(wanted);
+    auto result = places->closestSnapOffset(axis, size, end, velocity, velocity ? std::optional { from } : std::nullopt);
+    if (!result.second)
+        return 0;
+    *target = std::clamp(result.first.round(), 0, most) + origin;
+    return id;
+}
+
 extern "C" int yozora_core_page_zoom(yozora_core* core)
 {
     if (!core)
@@ -2063,9 +2349,21 @@ static void publish_find(yozora_core& core, bool active)
     pthread_mutex_unlock(&core.lock);
 }
 
+// a mark is as high as its line, higher than what a text draws again by itself: pieces of old marks stayed above the words
+static void repaint_marks(yozora_core& core)
+{
+    for (RefPtr<Frame> frame = core.page->mainFrame(); frame; frame = frame->tree().traverseNext()) {
+        RefPtr local = dynamicDowncast<LocalFrame>(frame.get());
+        if (CheckedPtr view = local ? local->contentRenderer() : nullptr)
+            view->repaintViewAndCompositedLayers();
+    }
+}
+
 static void find_clear_now(yozora_core& core)
 {
     core.page->unmarkAllTextMatches();
+    core.page->removeAllActiveTextMatches();
+    repaint_marks(core);
     if (RefPtr frame = core.page->localMainFrame())
         frame->selection().clear();
     core.find_text = String();
@@ -2093,6 +2391,7 @@ extern "C" void yozora_core_find(yozora_core* core, const char* text, int direct
         bool restart = !step || query != core->find_text;
         if (restart) {
             core->page->unmarkAllTextMatches();
+            repaint_marks(*core);
             frame->selection().clear();
             core->find_text = query;
             core->find_count = static_cast<int>(core->page->markAllMatchesForText(query, { FindOption::CaseInsensitive }, true, YOZORA_FIND_MAX));
@@ -2115,6 +2414,84 @@ extern "C" void yozora_core_find(yozora_core* core, const char* text, int direct
         core->dirty = true;
         core->rendering = true;
     });
+}
+
+static void post_search(yozora_core* core, const char* text, Function<void(yozora_core&, const String&)>&& search)
+{
+    if (!core)
+        return;
+    pthread_mutex_lock(&core->lock);
+    ++core->shared.finds_pending;
+    pthread_mutex_unlock(&core->lock);
+    YozoraCoreThread::post([core, query = text ? String::fromUTF8(text) : String(), search = WTF::move(search)] {
+        search(*core, query);
+        pthread_mutex_lock(&core->lock);
+        --core->shared.finds_pending;
+        pthread_mutex_unlock(&core->lock);
+    });
+}
+
+extern "C" void yozora_core_find_count(yozora_core* core, const char* text)
+{
+    post_search(core, text, [](yozora_core& core, const String& query) {
+        core.find_index = 0;
+        core.find_count = query.isEmpty() ? 0 : static_cast<int>(core.page->countFindMatches(query, { FindOption::CaseInsensitive }, YOZORA_FIND_MAX));
+        publish_find(core, true);
+    });
+}
+
+extern "C" void yozora_core_find_step(yozora_core* core, const char* text, int direction)
+{
+    post_search(core, text, [direction](yozora_core& core, const String& query) {
+        if (query.isEmpty())
+            return find_clear_now(core);
+        // the ranges are looked for anew each time, the page may have changed since
+        auto ranges = core.page->findTextMatches(query, { FindOption::CaseInsensitive }, YOZORA_FIND_MAX, false).ranges;
+        int count = static_cast<int>(ranges.size());
+        bool restart = !direction || query != core.find_text || !core.find_index;
+        int index = restart ? (direction < 0 ? count : 1) : core.find_index + (direction < 0 ? -1 : 1);
+        core.find_text = query;
+        core.find_count = count;
+        core.find_index = !count ? 0 : index < 1 ? count : index > count ? 1 : index;
+        core.page->removeAllActiveTextMatches();
+        if (count) {
+            // a place inside a closed section opens it. one that still cannot be seen is passed over
+            for (int tried = 0; tried < std::min(count, 100); ++tried) {
+                auto range = ranges[core.find_index - 1];
+                Ref container = range.start.container;
+                if (revealClosedDetailsAndHiddenUntilFoundAncestors(container))
+                    container->document().updateLayoutIgnorePendingStylesheets();
+                IntRect rect;
+                if (container->isConnected()) {
+                    for (auto& part : RenderObject::absoluteTextRects(range))
+                        rect.unite(part);
+                }
+                RefPtr view = container->document().view();
+                CheckedPtr renderer = container->renderer();
+                if (!rect.isEmpty() && view && renderer) {
+                    addMarker(range, DocumentMarkerType::ActiveTextMatch);
+                    view->setLastUserScrollType(LocalFrameView::UserScrollType::Implicit);
+                    LocalFrameView::scrollRectToVisible(rect, *renderer, false, { SelectionRevealMode::Reveal, ScrollAlignment::alignCenterIfNeeded, ScrollAlignment::alignCenterIfNeeded, ShouldAllowCrossOriginScrolling::Yes });
+                    break;
+                }
+                core.find_index = direction < 0 ? (core.find_index > 1 ? core.find_index - 1 : count) : (core.find_index < count ? core.find_index + 1 : 1);
+            }
+        }
+        repaint_marks(core);
+        publish_find(core, true);
+        core.dirty = true;
+        core.rendering = true;
+    });
+}
+
+extern "C" int yozora_core_find_pending(yozora_core* core)
+{
+    if (!core)
+        return 0;
+    pthread_mutex_lock(&core->lock);
+    int pending = core->shared.finds_pending;
+    pthread_mutex_unlock(&core->lock);
+    return pending;
 }
 
 extern "C" void yozora_core_find_clear(yozora_core* core)
@@ -2147,12 +2524,17 @@ extern "C" int yozora_core_scroll_y(yozora_core* core)
 }
 
 // a finger, not a mouse: youtube pauses on a mouse click and shows its buttons on a touch
+// the pointer of the first finger, as PointerEvent::pointerIdForTouchPoint counts
+static constexpr PointerID touchPointer = mousePointerID + 1;
+
 class YozoraTapEvent final : public PlatformMouseEvent {
 public:
     YozoraTapEvent(PlatformEvent::Type type, const IntPoint& point, bool moved)
-        : PlatformMouseEvent(DoublePoint(point), DoublePoint(point), moved ? MouseButton::None : MouseButton::Left, type, moved ? 0 : 1, { }, MonotonicTime::now(), 0, SyntheticClickType::NoTap, MouseEventInputSource::UserDriven)
+        : PlatformMouseEvent(DoublePoint(point), DoublePoint(point), moved ? MouseButton::None : MouseButton::Left, type, moved ? 0 : 1, { }, MonotonicTime::now(), 0, SyntheticClickType::OneFingerTap, MouseEventInputSource::UserDriven, touchPointer)
     {
+        // the touch before it was the pointer, these are only the mouse events that follow a tap
         m_pointerType = touchPointerEventType();
+        m_buttons = type == PlatformEvent::Type::MousePressed ? 1 : 0;
     }
 };
 
@@ -2219,6 +2601,9 @@ static bool select_between(yozora_core& core, int from_x, int from_document_y, i
     auto options = FrameSelection::defaultSetSelectionOptions(UserTriggered::Yes);
     if (control)
         options.add(FrameSelection::SetSelectionOption::FireSelectEvent);
+    else
+        // the text is under the finger. a page with places to rest at went on to the next one with each word
+        options.remove(FrameSelection::SetSelectionOption::RevealSelection);
     frame->selection().setSelection(selection, options);
     core.rendering = true;
     return true;
@@ -2238,7 +2623,8 @@ extern "C" void yozora_core_select_range(yozora_core* core, int from_x, int from
         return;
     int scroll = yozora_core_scroll_y(core);
     YozoraCoreThread::post([core, from_x, from_document = scroll + from_y, to_x, to_document = scroll + to_y] {
-        if (core->press_on_target)
+        // a finger the page still has selects nothing on its way
+        if (core->press_on_target || core->touch_open)
             return;
         select_between(*core, from_x, from_document, to_x, to_document);
     });
@@ -2256,6 +2642,8 @@ static bool copy_hit_url(const URL& url, char* out, size_t capacity)
     return true;
 }
 
+static void cancel_open_touch(yozora_core&, LocalFrame&);
+
 extern "C" void yozora_core_long_press(yozora_core* core, int x, int y)
 {
     if (!core)
@@ -2265,6 +2653,13 @@ extern "C" void yozora_core_long_press(yozora_core* core, int x, int y)
         RefPtr frame = core->page->localMainFrame();
         if (!frame || !frame->view())
             return;
+        core->touch_held = true;
+        // a page that cancelled the touchstart keeps the finger, such as the pad of a game
+        if (core->touch_open && core->touch_start_prevented) {
+            core->press_on_target = true;
+            core->press_passes_through = false;
+            return;
+        }
         auto hit = frame->eventHandler().hitTestResultAtPoint(IntPoint(x, document_y),
             { HitTestRequest::Type::ReadOnly, HitTestRequest::Type::AllowChildFrameContent });
         auto found = std::make_unique<yozora_hit>();
@@ -2284,6 +2679,8 @@ extern "C" void yozora_core_long_press(yozora_core* core, int x, int y)
             if (field) {
                 field->focus(FocusOptions { .preventScroll = true });
                 core->press_passes_through = !select_between(*core, x, document_y, x, document_y);
+                if (!core->press_passes_through)
+                    cancel_open_touch(*core, *frame);
                 return;
             }
             for (RefPtr ancestor = onText ? node->parentOrShadowHostElement() : nullptr; ancestor; ancestor = ancestor->parentOrShadowHostElement()) {
@@ -2293,8 +2690,11 @@ extern "C" void yozora_core_long_press(yozora_core* core, int x, int y)
                 }
             }
             core->press_passes_through = !onText || !select_between(*core, x, document_y, x, document_y);
+            if (!core->press_passes_through)
+                cancel_open_touch(*core, *frame);
             return;
         }
+        cancel_open_touch(*core, *frame);
         // a selection that was open would stay under the sheet
         frame->selection().clear();
         core->rendering = true;
@@ -2558,9 +2958,9 @@ static void click_at(yozora_core& core, int x, int document_y)
 // one finger as the page sees it, the shape of the synthetic touch of EventHandler that is private to its file
 class YozoraTouchPoint final : public PlatformTouchPoint {
 public:
-    YozoraTouchPoint(State state, const IntPoint& point)
+    YozoraTouchPoint(State state, const IntPoint& point, unsigned id = 0)
     {
-        m_id = 0;
+        m_id = id;
         m_state = state;
         m_screenPos = DoublePoint(point);
         m_pos = DoublePoint(point);
@@ -2579,6 +2979,12 @@ public:
         m_timestamp = MonotonicTime::now();
         m_touchPoints.append(YozoraTouchPoint(state, point));
     }
+    YozoraTouchEvent(PlatformEvent::Type type, Vector<PlatformTouchPoint>&& points)
+    {
+        m_type = type;
+        m_timestamp = MonotonicTime::now();
+        m_touchPoints = WTF::move(points);
+    }
 };
 
 static bool send_touch(LocalFrame& frame, PlatformEvent::Type type, PlatformTouchPoint::State state, const IntPoint& point)
@@ -2586,6 +2992,39 @@ static bool send_touch(LocalFrame& frame, PlatformEvent::Type type, PlatformTouc
     YozoraTouchEvent event(type, state, point);
     const auto handled = frame.eventHandler().handleTouchEvent(event);
     return handled.has_value() && handled.value();
+}
+
+// the finger belongs to a selection or a sheet from here on
+static void cancel_open_touch(yozora_core& core, LocalFrame& frame)
+{
+    if (!core.touch_open)
+        return;
+    core.touch_open = false;
+    if (core.second_open) {
+        core.second_open = false;
+        YozoraTouchEvent event(PlatformEvent::Type::TouchCancel, { YozoraTouchPoint(PlatformTouchPoint::TouchCancelled, core.touch_last), YozoraTouchPoint(PlatformTouchPoint::TouchCancelled, core.second_last, 1) });
+        frame.eventHandler().handleTouchEvent(event);
+        return;
+    }
+    send_touch(frame, PlatformEvent::Type::TouchCancel, PlatformTouchPoint::TouchCancelled, core.touch_last);
+}
+
+// https://w3c.github.io/pointerevents/#the-touch-action-css-property, the style already holds what the ancestors leave
+static void find_touch_action(yozora_core& core, LocalFrame& frame, const IntPoint& point)
+{
+    core.touch_scrolls_x = core.touch_scrolls_y = core.touch_zooms = true;
+    auto hit = frame.eventHandler().hitTestResultAtPoint(point, { HitTestRequest::Type::ReadOnly, HitTestRequest::Type::AllowChildFrameContent });
+    RefPtr node = hit.innerNode();
+    if (!node || !node->renderer())
+        return;
+    auto action = node->renderer()->style().usedTouchAction();
+    if (action.isNone())
+        core.touch_scrolls_x = core.touch_scrolls_y = core.touch_zooms = false;
+    else if (auto parts = action.tryEnumSet()) {
+        core.touch_scrolls_x = parts->contains(Style::TouchActionValue::PanX);
+        core.touch_scrolls_y = parts->contains(Style::TouchActionValue::PanY);
+        core.touch_zooms = parts->contains(Style::TouchActionValue::PinchZoom);
+    }
 }
 
 extern "C" void yozora_core_tap(yozora_core* core, int x, int y)
@@ -2601,7 +3040,9 @@ extern "C" void yozora_core_tap(yozora_core* core, int x, int y)
         IntPoint point(x, document_y - frame->view()->scrollPosition().y());
         core->rendering = true;
         core->next_loading_pass = { };
-        bool startPrevented = send_touch(*frame, PlatformEvent::Type::TouchStart, PlatformTouchPoint::TouchPressed, point);
+        // the finger is known since it came down, a tap from elsewhere such as a test has no beginning yet
+        bool startPrevented = core->touch_open ? core->touch_start_prevented : send_touch(*frame, PlatformEvent::Type::TouchStart, PlatformTouchPoint::TouchPressed, point);
+        core->touch_open = false;
         if (!frame->view() || frame->document() != document.get())
             return;
         // a player that cancels either touch already handled the tap, a click would toggle it back
@@ -2617,10 +3058,24 @@ extern "C" void yozora_core_long_press_release(yozora_core* core, int x, int y)
         return;
     int document_y = yozora_core_scroll_y(core) + y;
     YozoraCoreThread::post([core, x, document_y] {
+        bool prevented = false;
+        if (core->touch_open) {
+            core->touch_open = false;
+            RefPtr frame = core->page->localMainFrame();
+            if (!frame || !frame->view())
+                return;
+            // a finger that went away from where it was held is no slow tap any more
+            auto way = core->touch_last - core->touch_from;
+            prevented = std::abs(way.width()) > 10 || std::abs(way.height()) > 10;
+            if (send_touch(*frame, PlatformEvent::Type::TouchEnd, PlatformTouchPoint::TouchReleased, core->touch_last) || core->touch_start_prevented)
+                prevented = true;
+            core->rendering = true;
+        }
         if (!core->press_passes_through)
             return;
         core->press_passes_through = false;
-        click_at(*core, x, document_y);
+        if (!prevented)
+            click_at(*core, x, document_y);
     });
 }
 
@@ -2636,17 +3091,110 @@ extern "C" void yozora_core_touch(yozora_core* core, int phase, int x, int y)
         IntPoint point(x, document_y - frame->view()->scrollPosition().y());
         static constexpr PlatformEvent::Type types[] = { PlatformEvent::Type::TouchStart, PlatformEvent::Type::TouchMove, PlatformEvent::Type::TouchEnd, PlatformEvent::Type::TouchCancel };
         static constexpr PlatformTouchPoint::State states[] = { PlatformTouchPoint::TouchPressed, PlatformTouchPoint::TouchMoved, PlatformTouchPoint::TouchReleased, PlatformTouchPoint::TouchCancelled };
+        if (phase && !core->touch_open)
+            return;
+        if (phase == 0)
+            find_touch_action(*core, *frame, IntPoint(x, document_y));
+        if (phase < 2)
+            core->touch_last = point;
+        core->touch_open = phase < 2;
         bool prevented = send_touch(*frame, types[phase], states[phase], point);
+        if (phase == 0) {
+            core->touch_from = point;
+            core->touch_start_prevented = prevented;
+            core->touch_held = false;
+            core->touch_decided = false;
+        }
+        // the first way of the finger tells whom the gesture belongs to: the page if it asked for it by touch-action or preventDefault,
+        // else it scrolls and the pointer events of the finger end
+        auto way = point - core->touch_from;
+        bool claimed = prevented || (phase == 0 && !core->touch_scrolls_x && !core->touch_scrolls_y);
+        if (phase == 1 && !core->touch_decided && !way.isZero()) {
+            core->touch_decided = true;
+            if (!(std::abs(way.width()) > std::abs(way.height()) ? core->touch_scrolls_x : core->touch_scrolls_y))
+                claimed = true;
+            else if (!claimed && !core->touch_start_prevented && !core->touch_held)
+                core->page->pointerCaptureController().cancelPointer(touchPointer, IntPoint(x, document_y));
+        }
         pthread_mutex_lock(&core->lock);
         // a new gesture starts unclaimed, a claim lasts until the finger leaves
         if (phase == 0)
-            core->shared.touch_claimed = false;
-        if (prevented && phase < 2)
+            core->shared.touch_claimed = core->shared.pinch_claimed = false;
+        if (claimed && phase < 2)
             core->shared.touch_claimed = true;
         pthread_mutex_unlock(&core->lock);
         core->next_loading_pass = { };
         core->rendering = true;
     });
+}
+
+extern "C" void yozora_core_two_touches(yozora_core* core, int phase, int x, int y, int second_phase, int second_x, int second_y)
+{
+    if (!core || phase < -1 || phase > 4 || second_phase < -1 || second_phase > 4)
+        return;
+    int scroll = yozora_core_scroll_y(core);
+    YozoraCoreThread::post([core, phases = std::array { phase, second_phase }, places = std::array { IntPoint(x, scroll + y), IntPoint(second_x, scroll + second_y) }] {
+        RefPtr frame = core->page->localMainFrame();
+        if (!frame || !frame->view())
+            return;
+        static constexpr PlatformEvent::Type types[] = { PlatformEvent::Type::TouchStart, PlatformEvent::Type::TouchMove, PlatformEvent::Type::TouchEnd, PlatformEvent::Type::TouchCancel };
+        static constexpr PlatformTouchPoint::State states[] = { PlatformTouchPoint::TouchPressed, PlatformTouchPoint::TouchMoved, PlatformTouchPoint::TouchReleased, PlatformTouchPoint::TouchCancelled, PlatformTouchPoint::TouchStationary };
+        bool* open[] = { &core->touch_open, &core->second_open };
+        IntPoint* last[] = { &core->touch_last, &core->second_last };
+        Vector<PlatformTouchPoint> points;
+        int acting = -1;
+        bool fresh = !core->touch_open && !core->second_open;
+        for (int i = 0; i < 2; ++i) {
+            int phase = phases[i];
+            // the page lost this finger, to a sheet or with the page it was on
+            if (phase < 0 || (phase && !*open[i]))
+                continue;
+            IntPoint point(places[i].x(), places[i].y() - frame->view()->scrollPosition().y());
+            // not every touch action reaches from the first finger to the second
+            if (phase == 0) {
+                bool zooms = core->touch_zooms;
+                find_touch_action(*core, *frame, places[i]);
+                core->touch_zooms = core->touch_zooms && (zooms || !*open[1 - i]);
+            }
+            *open[i] = phase < 2 || phase == 4;
+            if (*open[i])
+                *last[i] = point;
+            points.append(YozoraTouchPoint(states[phase], point, i));
+            if (phase < 4)
+                acting = phase;
+        }
+        if (acting < 0)
+            return;
+        bool both = core->touch_open && core->second_open;
+        YozoraTouchEvent event(types[acting], WTF::move(points));
+        const auto handled = frame->eventHandler().handleTouchEvent(event);
+        bool prevented = handled.has_value() && handled.value();
+        if (fresh) {
+            core->touch_from = core->touch_last;
+            core->touch_start_prevented = prevented;
+            core->touch_held = core->touch_decided = false;
+        }
+        pthread_mutex_lock(&core->lock);
+        if (fresh)
+            core->shared.touch_claimed = core->shared.pinch_claimed = false;
+        if (acting < 2 && both && (prevented || !core->touch_zooms))
+            core->shared.pinch_claimed = true;
+        if (acting < 2 && prevented)
+            core->shared.touch_claimed = true;
+        pthread_mutex_unlock(&core->lock);
+        core->next_loading_pass = { };
+        core->rendering = true;
+    });
+}
+
+extern "C" int yozora_core_pinch_claimed(yozora_core* core)
+{
+    if (!core)
+        return 0;
+    pthread_mutex_lock(&core->lock);
+    int claimed = core->shared.pinch_claimed ? 1 : 0;
+    pthread_mutex_unlock(&core->lock);
+    return claimed;
 }
 
 extern "C" int yozora_core_touch_claimed(yozora_core* core)
@@ -2864,6 +3412,124 @@ extern "C" void yozora_release_memory_async(void)
     });
 }
 
+#if defined(__APPLE__)
+static unsigned footprint_mb()
+{
+#if !defined(__LP64__)
+    // ios 6 only counts what is resident
+    task_basic_info_data_t basic;
+    mach_msg_type_number_t fields = TASK_BASIC_INFO_COUNT;
+    return task_info(mach_task_self(), TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&basic), &fields) == KERN_SUCCESS ? static_cast<unsigned>(basic.resident_size >> 20) : 0;
+#else
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS)
+        return 0;
+    return static_cast<unsigned>(info.phys_footprint >> 20);
+#endif
+}
+#else
+static unsigned footprint_mb() { return 0; }
+#endif
+
+// the page goes on meanwhile, only the end of the collection stops it for a moment
+static void collect_quietly()
+{
+    YozoraCoreThread::post([] {
+        Ref vm = WebCore::commonVM();
+        JSC::JSLockHolder lock(vm);
+        vm->heap.collectAsync(JSC::CollectionScope::Full);
+    });
+}
+
+static void collect_async(unsigned before)
+{
+    YozoraCoreThread::post([before] {
+        long long start = steady_ms();
+        Ref vm = WebCore::commonVM();
+        JSC::JSLockHolder lock(vm);
+        if (!vm->heap.currentThreadIsDoingGCWork())
+            vm->heap.collectNow(JSC::Sync, JSC::CollectionScope::Full);
+        WTF::releaseFastMallocFreeMemory();
+        std::fprintf(stderr, "yozora: scripts swept in %lld ms, %u to %u MB\n", steady_ms() - start, before, footprint_mb());
+    });
+}
+
+extern "C" int yozora_watch_memory(void)
+{
+    // the interface thread is the only caller
+    static long long last, measure, trim;
+    static unsigned floor;
+    static yozora_device device;
+    if (!device.memory_mb)
+        yozora_device_info(&device);
+    unsigned memory = device.memory_mb, now_mb = footprint_mb();
+    long long now = steady_ms();
+    if (!now_mb || memory < 900)
+        return 0;
+    // what stayed after the last sweep is in use, only growth beyond it is worth another one
+    if (measure && now >= measure) {
+        floor = now_mb;
+        measure = 0;
+    }
+    // measured while a page was still loading it was the peak, and all that a game left behind later stayed below it
+    if (!measure)
+        floor = std::min(floor, now_mb);
+    long long replaced = replaced_ms.load();
+    bool swept = false;
+    if (now_mb > memory / 2 && now_mb > floor + 80 && now - last > 5000) {
+        last = now;
+        measure = now + 3000;
+        replaced_ms = 0;
+        return 1;
+    }
+    // the first moments after the change belong to the new page, unless both do not fit. what the page before had running lets go of it
+    // a little later too
+    static long long early, again;
+    // workers and requests of the page before end in their own time, what they held is only free for a collection after that
+    if (replaced)
+        again = 0;
+    if (again && now >= again) {
+        again = 0;
+        if (now_mb > memory / 5) {
+            collect_quietly();
+            trim = now + 2500;
+        }
+    }
+    if (replaced && now - replaced > 4000) {
+        again = now + 6000;
+        replaced_ms = 0;
+        if (now_mb > memory / 8) {
+            collect_quietly();
+            trim = now + 2500;
+        }
+    }
+    if (trim && now >= trim) {
+        trim = 0;
+        YozoraCoreThread::post([now_mb] {
+            long long start = steady_ms();
+            WTF::releaseFastMallocFreeMemory();
+            std::fprintf(stderr, "yozora: free memory given back in %lld ms, %u to %u MB\n", steady_ms() - start, now_mb, footprint_mb());
+        });
+    }
+    if (replaced && replaced != early && now - replaced > 400 && now_mb > memory / 3) {
+        early = replaced;
+        swept = true;
+    } else if (now_mb > memory / 3 && now_mb > floor + 150 && now - last > 15000) {
+        // the page is in use, it goes on during this one
+        last = now;
+        measure = now + 5000;
+        trim = now + 2500;
+        collect_quietly();
+    }
+    if (swept) {
+        last = now;
+        measure = now + 1500;
+        collect_async(now_mb);
+    }
+    return 0;
+}
+
 // the thread stops running pages while the app is in the background, queued work such as a teardown still
 // runs. the pages were hidden for a quiet run so the next foreground shows them again
 static std::atomic<bool> pages_hidden_for_quiet { false };
@@ -2930,6 +3596,108 @@ extern "C" int yozora_set_site_data(const char* directory, char* error, size_t c
     YozoraSites::setFile(YOZORA_SITE_ADBLOCK_PAUSED, base + "/adblock-sites.txt");
     YozoraSites::setFile(YOZORA_SITE_LARGE_SCRIPTS, base + "/script-sites.txt");
     return 1;
+}
+
+namespace WebCore {
+void logYozoraNetwork();
+}
+extern "C" void yozora_log_network(void)
+{
+    YozoraCoreThread::post([] { WebCore::logYozoraNetwork(); });
+}
+
+#if defined(__APPLE__)
+// pages of the app that are its own (written, or packed away), by the tag the allocator gave them
+static void log_memory_kinds()
+{
+    struct Kind { unsigned long long own { 0 }, reserved { 0 }; unsigned regions { 0 }; };
+    static Kind kinds[256];
+    for (auto& kind : kinds)
+        kind = { };
+    vm_address_t address = 0;
+    vm_size_t size = 0;
+    natural_t depth = 0;
+    for (;;) {
+        vm_region_submap_info_data_64_t info;
+        mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
+        if (vm_region_recurse_64(mach_task_self(), &address, &size, &depth, reinterpret_cast<vm_region_recurse_info_t>(&info), &count) != KERN_SUCCESS)
+            break;
+        if (info.is_submap) {
+            ++depth;
+            continue;
+        }
+        auto& kind = kinds[info.user_tag & 255];
+        kind.own += static_cast<unsigned long long>(info.pages_dirtied + info.pages_swapped_out) * vm_page_size;
+        kind.reserved += size;
+        ++kind.regions;
+        address += size;
+    }
+    for (unsigned tag = 0; tag < 256; ++tag) {
+        if (kinds[tag].own >> 20)
+            std::fprintf(stderr, "KIND %u: %llu MB of %llu MB, %u regions\n", tag, kinds[tag].own >> 20, kinds[tag].reserved >> 20, kinds[tag].regions);
+    }
+    // an app does not get all addresses there are, an allocation fails when they are gone even with memory to spare
+    unsigned long long reserved = 0;
+    for (auto& kind : kinds)
+        reserved += kind.reserved;
+    unsigned largest = 0;
+    for (unsigned step = 2048; step; step /= 2) {
+        size_t wanted = static_cast<size_t>(largest + step) << 20;
+        void* probe = mmap(nullptr, wanted, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (probe == MAP_FAILED)
+            continue;
+        munmap(probe, wanted);
+        largest += step;
+    }
+    std::fprintf(stderr, "ADDRESSES %llu MB in use, largest free %u MB\n", reserved >> 20, largest);
+}
+#endif
+
+// what the allocator has out, by size of the pieces, and what its half empty pages keep beside that
+extern "C" {
+struct mi_heap_s;
+struct YozoraHeapArea { void* blocks; size_t reserved, committed, used, block_size, full_block_size; void* internal; };
+mi_heap_s* mi_heap_main(void);
+bool mi_heap_visit_blocks(mi_heap_s*, bool, bool (*)(const mi_heap_s*, const YozoraHeapArea*, void*, size_t, void*), void*);
+}
+static void log_heap()
+{
+    static size_t used[40], committed[40], pieces[40];
+    for (auto* list : { used, committed, pieces })
+        std::fill(list, list + 40, 0);
+    mi_heap_visit_blocks(mi_heap_main(), false, [](const mi_heap_s*, const YozoraHeapArea* area, void*, size_t, void*) {
+        unsigned bucket = 0;
+        while (bucket < 39 && (size_t(1) << bucket) < area->block_size)
+            ++bucket;
+        used[bucket] += area->used * area->full_block_size;
+        committed[bucket] += area->committed;
+        pieces[bucket] += area->used;
+        return true;
+    }, nullptr);
+    for (unsigned bucket = 0; bucket < 40; ++bucket) {
+        if (committed[bucket] >> 20)
+            std::fprintf(stderr, "HEAP pieces up to %zu: %zu MB used of %zu MB, %zu pieces\n", size_t(1) << bucket, used[bucket] >> 20, committed[bucket] >> 20, pieces[bucket]);
+    }
+}
+
+extern "C" void yozora_log_memory(void)
+{
+    YozoraCoreThread::post([] {
+        for (auto& [key, value] : PerformanceLogging::memoryUsageStatistics(ShouldIncludeExpensiveComputations::Yes))
+            std::fprintf(stderr, "HOLDS %s %zu\n", key.characters(), value);
+        std::fprintf(stderr, "HOLDS cores %u\n", static_cast<unsigned>(live_cores().size()));
+        for (auto& document : Document::allDocuments()) {
+            Ref protectedDocument = document.get();
+            std::fprintf(stderr, "DOCUMENT %s page %d parked %d refs %u nodes %u\n", protectedDocument->url().string().left(110).utf8().data(), !!protectedDocument->page(), protectedDocument->backForwardCacheState() != Document::NotInBackForwardCache, protectedDocument->refCount(), protectedDocument->referencingNodeCount());
+        }
+        auto cached = MemoryCache::singleton().getStatistics();
+        std::fprintf(stderr, "CACHE pictures %lld in %d, scripts %lld in %d, styles %lld, fonts %lld\n", static_cast<long long>(cached.images.size), cached.images.count, static_cast<long long>(cached.scripts.size), cached.scripts.count, static_cast<long long>(cached.cssStyleSheets.size), static_cast<long long>(cached.fonts.size));
+        log_heap();
+        std::fprintf(stderr, "SKIA %zu\n", SkGraphics::GetResourceCacheTotalBytesUsed() + SkGraphics::GetFontCacheUsed());
+#if defined(__APPLE__)
+        log_memory_kinds();
+#endif
+    });
 }
 
 extern "C" void yozora_flush_site_data(void)

@@ -25,6 +25,7 @@ inline bool sameLayerState(const yozora_scene_layer& a, const yozora_scene_layer
                b.preserves_3d, b.viewport_clip, b.scroll_id, b.scroll_x, b.scroll_y, b.fixed,
                b.canvas, b.canvas_x, b.canvas_y, b.canvas_width, b.canvas_height)
         && std::equal(a.transform, a.transform + 16, b.transform)
+        && std::equal(a.clip_radius, a.clip_radius + 4, b.clip_radius)
         && std::equal(a.children_transform, a.children_transform + 16, b.children_transform)
         && a.sticky.scroll_id == b.sticky.scroll_id && a.sticky.edges == b.sticky.edges
         && a.sticky.scroll_x == b.sticky.scroll_x && a.sticky.scroll_y == b.sticky.scroll_y

@@ -1,0 +1,15 @@
+--- a/Source/WebCore/dom/MutationObserver.cpp
++++ b/Source/WebCore/dom/MutationObserver.cpp
+@@ -158,6 +158,12 @@
+     ASSERT(isMainThread());
+     Ref document = mutation->target().document();
+ 
++    // yozora: a script of a page that was left can still change its nodes. nobody will hear of it, and the record kept the whole page alive
++    // for good: its event loop held the observer, that held the nodes, and those the event loop
++    RefPtr context = m_callback->scriptExecutionContext();
++    if (!context || context->activeDOMObjectsAreStopped())
++        return;
++
+     m_pendingTargets.add(mutation->target());
+     m_records.append(WTF::move(mutation));
+ 

@@ -6,12 +6,41 @@
 #include <curl/curl.h>
 #include <stdio.h>
 #include <string.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 
-static inline void yozora_apply_system_proxy(CURL *handle, const char *address)
+#ifndef IP_BOUND_IF
+#define IP_BOUND_IF 25
+#endif
+#ifndef IPV6_BOUND_IF
+#define IPV6_BOUND_IF 125
+#endif
+
+#ifdef __cplusplus
+extern "C"
+#else
+extern
+#endif
+unsigned yozora_bound_interface(void);
+
+/* the login of a hotspot is only there over wi-fi, the system goes over the mobile network until it is done */
+static int yozora_bind_socket(void *context, curl_socket_t handle, curlsocktype purpose)
+{
+    unsigned index = yozora_bound_interface();
+    (void)context;
+    (void)purpose;
+    if (index && setsockopt(handle, IPPROTO_IP, IP_BOUND_IF, &index, sizeof index))
+        setsockopt(handle, IPPROTO_IPV6, IPV6_BOUND_IF, &index, sizeof index);
+    return CURL_SOCKOPT_OK;
+}
+
+static inline void yozora_apply_proxy_settings(CURL *handle, const char *address)
 {
     int secure = !strncmp(address, "https://", 8);
     if (!secure && strncmp(address, "http://", 7))
         return;
+    if (yozora_bound_interface())
+        curl_easy_setopt(handle, CURLOPT_SOCKOPTFUNCTION, yozora_bind_socket);
     CFDictionaryRef settings = CFNetworkCopySystemProxySettings();
     if (!settings)
         return;
@@ -67,6 +96,23 @@ static inline void yozora_apply_system_proxy(CURL *handle, const char *address)
         }
     }
     CFRelease(proxies);
+}
+
+/* the system leaves autoreleased objects behind, and the threads that ask have no pool */
+#ifdef __cplusplus
+extern "C" {
+#endif
+void *objc_autoreleasePoolPush(void);
+void objc_autoreleasePoolPop(void *pool);
+#ifdef __cplusplus
+}
+#endif
+
+static inline void yozora_apply_system_proxy(CURL *handle, const char *address)
+{
+    void *pool = objc_autoreleasePoolPush();
+    yozora_apply_proxy_settings(handle, address);
+    objc_autoreleasePoolPop(pool);
 }
 
 #endif

@@ -41,7 +41,7 @@ for YOZORA_SLICE in ${YOZORA_SLICES:-armv7 arm64}; do
         export YOZORA_SLICE_MIN=6.0
     else
         yozora_sdk="${yozora_sdk_v64}"
-        export YOZORA_SLICE_MIN=7.0
+        export YOZORA_SLICE_MIN="${YOZORA_ARM64_MIN:-7.0}"
     fi
     yozora_sdk="$(cd "${yozora_sdk}" && pwd)"
     export YOZORA_SLICE_SDK="${yozora_deps}/sdk/iPhoneOS-${YOZORA_SLICE}.sdk"
@@ -114,4 +114,4 @@ PY
     make -C "${yozora_icu_build}" -j"${yozora_jobs}"
     make -C "${yozora_icu_build}" install
 done
-[[ "${YOZORA_SLICES:-}" == armv7 ]] || bash "${yozora_root}/scripts/build_runtime_ios.sh"
+[[ -n "${YOZORA_SLICES:-}" ]] || bash "${yozora_root}/scripts/build_runtime_ios.sh"

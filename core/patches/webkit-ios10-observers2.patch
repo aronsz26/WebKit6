@@ -1,0 +1,25 @@
+--- a/Source/WebCore/dom/MutationObserverRegistration.cpp
++++ b/Source/WebCore/dom/MutationObserverRegistration.cpp
+@@ -31,6 +31,10 @@
+ #include "config.h"
+ 
+ #include "MutationObserverRegistration.h"
++
++#include "ContextDestructionObserverInlines.h"
++#include "MutationCallback.h"
++#include "ScriptExecutionContext.h"
+ 
+ #include "Document.h"
+ #include "JSNodeCustom.h"
+@@ -73,6 +77,11 @@
+ void MutationObserverRegistration::observedSubtreeNodeWillDetach(Node& node)
+ {
+     if (!isSubtree())
++        return;
++
++    // yozora: see MutationObserver::enqueueMutationRecord, the observer of a page that was left is never told and would keep the node for good
++    RefPtr context = m_observer->callback().scriptExecutionContext();
++    if (!context || context->activeDOMObjectsAreStopped())
+         return;
+ 
+     node.registerTransientMutationObserver(*this);

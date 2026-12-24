@@ -5,7 +5,28 @@
     var article = null;
     try {
         // Readability takes the document apart, it works on a copy
-        article = new Readability(document.cloneNode(true)).parse();
+        var copy = document.cloneNode(true);
+        // folded chapters that the find of the page may open are part of the text (the mobile wikipedia), only what is truly hidden is not
+        Array.prototype.forEach.call(copy.querySelectorAll('[hidden="until-found"]'), function (chapter) {
+            chapter.removeAttribute('hidden');
+        });
+        // some sites cut the text into boxes of one kind to put advertisements between, and only one of them would win
+        Array.prototype.forEach.call(copy.querySelectorAll('article'), function (whole) {
+            var first = {};
+            Array.prototype.forEach.call(whole.querySelectorAll('div[class],section[class]'), function (box) {
+                var kind = box.className, texts = 0;
+                if (/comment/i.test(kind) || box.closest('article') !== whole)
+                    return;
+                for (var child = box.firstElementChild; child; child = child.nextElementSibling)
+                    texts += child.tagName === 'P' && child.textContent.trim().length > 60;
+                if (first[kind] && texts && !first[kind].contains(box)) {
+                    while (box.firstChild)
+                        first[kind].appendChild(box.firstChild);
+                } else if (!first[kind] && texts > 1)
+                    first[kind] = box;
+            });
+        });
+        article = new Readability(copy).parse();
     } catch (e) {
         return '';
     }

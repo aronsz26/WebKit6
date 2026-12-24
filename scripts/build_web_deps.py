@@ -148,7 +148,7 @@ def build(mode):
         if not (icu / "lib/libicuuc.a").is_file():
             raise RuntimeError(f"missing {icu}, build core-deps first")
         env.update({"YOZORA_CORE_" + key: value for key, value in tools.items()})
-        env.update(YOZORA_SLICE=arch, YOZORA_SLICE_MIN="6.0" if arch == "armv7" else "7.0",
+        env.update(YOZORA_SLICE=arch, YOZORA_SLICE_MIN="6.0" if arch == "armv7" else os.environ.get("YOZORA_ARM64_MIN", "7.0"),
                    YOZORA_SLICE_SDK=str(sdk), YOZORA_SLICE_DEPS=str(deps / arch))
         env["PKG_CONFIG_PATH"] = ""
         env["PKG_CONFIG_LIBDIR"] = os.pathsep.join(str(p / "lib/pkgconfig") for p in (prefix, icu))

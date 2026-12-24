@@ -116,6 +116,8 @@ public:
             m_canvasDelegate->setObserver([this] { setNeedsDisplay(); });
         setNeedsDisplay();
     }
+    // only then the backing says where the canvas lies inside its border and how its corners are cut
+    bool usesContentsLayer() const final { return m_canvasDelegate; }
 #endif
     // the native canvas layer is placed by this rect, and nothing else tells the scene when it moves
     void setContentsRect(const FloatRect& rect) final
@@ -130,6 +132,15 @@ public:
     {
         m_solid = color;
         setNeedsDisplay();
+    }
+    // the rounded corners of a block with overflow: hidden, for the layers it clips
+    void setContentsClippingRect(const FloatRoundedRect& rect) final
+    {
+        if (contentsClippingRect() == rect)
+            return;
+        GraphicsLayer::setContentsClippingRect(rect);
+        if (masksToBounds() || hasCanvasSurface())
+            client().notifyFlushRequired(this);
     }
     void setPosition(const FloatPoint& value) final
     {
@@ -502,6 +513,23 @@ public:
         state.opacity = opacity();
         state.background = backgroundColor().isValid() ? static_cast<SkColor>(backgroundColor()) : 0;
         state.clips = masksToBounds();
+        auto cut = contentsClippingRect();
+        // Core Animation rounds the bounds of a layer, so the rounded rect has to be the layer
+        bool whole = state.clips && contentsRectClipsDescendants() && std::fabs(cut.rect().x()) < 1 && std::fabs(cut.rect().y()) < 1
+            && std::fabs(cut.rect().width() - size().width()) < 1 && std::fabs(cut.rect().height() - size().height()) < 1;
+#if ENABLE(WEBGL)
+        // a canvas with round corners: only its own frames are cut
+        whole = whole || (!state.clips && hasCanvasSurface());
+#endif
+        if (whole && !cut.radii().isZero()) {
+            auto& radii = cut.radii();
+            auto corner = [](const FloatSize& radius) { return std::min(radius.width(), radius.height()); };
+            state.clip_radius[0] = corner(radii.topLeft());
+            state.clip_radius[1] = corner(radii.topRight());
+            state.clip_radius[2] = corner(radii.bottomRight());
+            state.clip_radius[3] = corner(radii.bottomLeft());
+        } else
+            std::fill(state.clip_radius, state.clip_radius + 4, 0.f);
         state.hidden = !contentsAreVisible();
         state.backface_visible = backfaceVisibility();
         state.preserves_3d = preserves3D();

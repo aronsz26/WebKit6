@@ -1,0 +1,164 @@
+--- a/Source/JavaScriptCore/heap/FastMallocAlignedMemoryAllocator.cpp
++++ b/Source/JavaScriptCore/heap/FastMallocAlignedMemoryAllocator.cpp
+@@ -28,8 +28,137 @@
+ 
+ #include <wtf/FastMalloc.h>
+ 
++#if PLATFORM(YOZORA) && OS(DARWIN) && CPU(ARM64)
++#define YOZORA_BLOCK_POOL 1
++#include "MarkedBlock.h"
++#include <array>
++#include <bit>
++#include <sys/mman.h>
++#include <wtf/HashMap.h>
++#include <wtf/Lock.h>
++#include <wtf/NeverDestroyed.h>
++#endif
++
+ namespace JSC {
+ 
++#if defined(YOZORA_BLOCK_POOL)
++// the blocks of the script heap, each as large as a page of the system. in the general allocator a free one
++// stayed with its neighbours, 80 of 180 MB on a heavy page. here each goes back on its own
++class YozoraBlockPool {
++public:
++    static constexpr size_t block = MarkedBlock::blockSize;
++    static constexpr size_t chunk = 4 * MB;
++    static constexpr size_t words = chunk / block / 64;
++    // that many stay ready, a collection frees and takes many in turn
++    static constexpr size_t warm = 8 * MB / block;
++
++    static YozoraBlockPool& singleton()
++    {
++        static NeverDestroyed<YozoraBlockPool> pool;
++        return pool;
++    }
++
++    void* take()
++    {
++        Locker locker { m_lock };
++        // a block that is still there first, else one of the lowest chunk so that the last ones can empty
++        Chunk* best = nullptr;
++        for (auto& entry : m_chunks) {
++            auto* candidate = entry.value.get();
++            if (!candidate->free)
++                continue;
++            if (!best || (candidate->warm && !best->warm) || (!candidate->warm == !best->warm && candidate->base < best->base))
++                best = candidate;
++        }
++        if (!best && !(best = grow()))
++            return nullptr;
++        for (size_t word = 0; word < words; ++word) {
++            uint64_t ready = best->warm ? best->warmBits[word] : best->freeBits[word];
++            if (!ready)
++                continue;
++            unsigned bit = std::countr_zero(ready);
++            uint64_t mask = 1ull << bit;
++            char* result = best->base + (word * 64 + bit) * block;
++            if (best->warmBits[word] & mask) {
++                best->warmBits[word] &= ~mask;
++                --best->warm;
++                --m_warm;
++            } else if (best->returnedBits[word] & mask)
++                madvise(result, block, MADV_FREE_REUSE);
++            best->returnedBits[word] &= ~mask;
++            best->freeBits[word] &= ~mask;
++            --best->free;
++            return result;
++        }
++        RELEASE_ASSERT_NOT_REACHED();
++    }
++
++    bool give(void* pointer)
++    {
++        Locker locker { m_lock };
++        auto address = reinterpret_cast<uintptr_t>(pointer);
++        auto found = m_chunks.find(address & ~(chunk - 1));
++        if (found == m_chunks.end())
++            return false;
++        auto& owner = *found->value;
++        size_t index = (address & (chunk - 1)) / block;
++        uint64_t mask = 1ull << (index % 64);
++        RELEASE_ASSERT(!(owner.freeBits[index / 64] & mask));
++        owner.freeBits[index / 64] |= mask;
++        ++owner.free;
++        if (owner.free == words * 64) {
++            m_warm -= owner.warm;
++            munmap(owner.base, chunk);
++            m_chunks.remove(found);
++            return true;
++        }
++        if (m_warm < warm) {
++            owner.warmBits[index / 64] |= mask;
++            ++owner.warm;
++            ++m_warm;
++        } else {
++            madvise(pointer, block, MADV_FREE_REUSABLE);
++            owner.returnedBits[index / 64] |= mask;
++        }
++        return true;
++    }
++
++private:
++    struct Chunk {
++        WTF_DEPRECATED_MAKE_STRUCT_FAST_ALLOCATED(Chunk);
++        char* base { nullptr };
++        size_t free { words * 64 };
++        size_t warm { 0 };
++        std::array<uint64_t, words> freeBits { };
++        std::array<uint64_t, words> warmBits { };
++        std::array<uint64_t, words> returnedBits { };
++    };
++
++    Chunk* grow() WTF_REQUIRES_LOCK(m_lock)
++    {
++        void* mapped = mmap(nullptr, chunk * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
++        if (mapped == MAP_FAILED)
++            return nullptr;
++        auto start = reinterpret_cast<uintptr_t>(mapped);
++        auto aligned = (start + chunk - 1) & ~(chunk - 1);
++        if (aligned > start)
++            munmap(mapped, aligned - start);
++        if (start + chunk > aligned)
++            munmap(reinterpret_cast<void*>(aligned + chunk), start + chunk - aligned);
++        auto entry = makeUnique<Chunk>();
++        entry->base = reinterpret_cast<char*>(aligned);
++        entry->freeBits.fill(~0ull);
++        auto* result = entry.get();
++        m_chunks.add(aligned, WTF::move(entry));
++        return result;
++    }
++
++    Lock m_lock;
++    HashMap<uintptr_t, std::unique_ptr<Chunk>> m_chunks WTF_GUARDED_BY_LOCK(m_lock);
++    size_t m_warm WTF_GUARDED_BY_LOCK(m_lock) { 0 };
++};
++#endif
++
+ FastMallocAlignedMemoryAllocator::FastMallocAlignedMemoryAllocator()
+ #if ENABLE(MALLOC_HEAP_BREAKDOWN)
+     : m_heap("WebKit FastMallocAlignedMemoryAllocator")
+@@ -44,6 +173,12 @@
+ #if ENABLE(MALLOC_HEAP_BREAKDOWN)
+     return m_heap.memalign(alignment, size, true);
+ #else
++#if defined(YOZORA_BLOCK_POOL)
++    if (alignment == YozoraBlockPool::block && size == YozoraBlockPool::block) {
++        if (void* result = YozoraBlockPool::singleton().take())
++            return result;
++    }
++#endif
+     return tryFastCompactAlignedMalloc(alignment, size);
+ #endif
+ 
+@@ -54,6 +189,10 @@
+ #if ENABLE(MALLOC_HEAP_BREAKDOWN)
+     return m_heap.free(basePtr);
+ #else
++#if defined(YOZORA_BLOCK_POOL)
++    if (YozoraBlockPool::singleton().give(basePtr))
++        return;
++#endif
+     fastFree(basePtr);
+ #endif
+ 

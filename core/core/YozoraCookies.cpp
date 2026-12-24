@@ -10,10 +10,14 @@
 #include "ResourceRequest.h"
 #include "SameSiteInfo.h"
 #include <pal/SessionID.h>
+#include <array>
+#include <atomic>
 #include <pthread.h>
 #include <string>
+#include <vector>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <wtf/NeverDestroyed.h>
 #include <wtf/text/StringToIntegerConversion.h>
 
 using namespace WebCore;
@@ -25,6 +29,7 @@ pthread_mutex_t path_lock = PTHREAD_MUTEX_INITIALIZER;
 bool third_party_blocked { false };
 bool session_created { false };
 bool private_created { false };
+std::atomic<void (*)(const yozora_cookie*, int)> cookie_observer { nullptr };
 std::string& store_path()
 {
     static std::string* path = new std::string;
@@ -92,11 +97,40 @@ void receive(const ResourceRequest& request, const CurlResponse& response)
 {
     if (!request.allowCookies())
         return;
+    bool changed = false;
     constexpr auto prefix = "set-cookie:"_s;
     for (auto& line : response.headers) {
-        if (line.length() > prefix.length() && line.startsWithIgnoringASCIICase(prefix))
+        if (line.length() > prefix.length() && line.startsWithIgnoringASCIICase(prefix)) {
             current().setCookiesFromHTTPResponse(request.firstPartyForCookies(), request.url(), line.substring(prefix.length()).trim(isASCIIWhitespace<char16_t>));
+            changed = true;
+        }
     }
+    if (changed)
+        tellObserver(request.url());
+}
+
+void put(const Cookie& cookie)
+{
+    current().setCookie(cookie);
+}
+
+void tellObserver(const URL& url)
+{
+    auto observer = cookie_observer.load();
+    if (!observer || !url.isValid() || YozoraPrivateSession::active())
+        return;
+    auto found = current().cookieDatabase().searchCookies(url, url, std::nullopt, url.protocolIs("https"_s) ? std::nullopt : std::optional<bool>(false), std::nullopt);
+    if (!found || found->isEmpty())
+        return;
+    std::vector<std::array<CString, 4>> texts;
+    std::vector<yozora_cookie> list;
+    texts.reserve(found->size());
+    for (auto& cookie : *found) {
+        texts.push_back({ cookie.name.utf8(), cookie.value.utf8(), cookie.domain.utf8(), cookie.path.utf8() });
+        auto& text = texts.back();
+        list.push_back({ text[0].data(), text[1].data(), text[2].data(), text[3].data(), cookie.session ? 0 : cookie.expires.value_or(0) / 1000, cookie.secure, cookie.httpOnly });
+    }
+    observer(list.data(), static_cast<int>(list.size()));
 }
 
 void setStorePath(const std::string& path)
@@ -128,4 +162,54 @@ void setThirdPartyBlocked(bool blocked)
         privateSession().setCookieAcceptPolicy(policy);
 }
 
+}
+
+extern "C" void yozora_cookies_set_observer(void (*observer)(const yozora_cookie*, int))
+{
+    cookie_observer.store(observer);
+}
+
+static bool store_usable = false;
+static Vector<Cookie>& waitingCookies()
+{
+    static NeverDestroyed<Vector<Cookie>> cookies;
+    return cookies;
+}
+
+extern "C" void yozora_cookies_put(const yozora_cookie* list, int count)
+{
+    Vector<Cookie> cookies;
+    for (int i = 0; list && i < count; ++i) {
+        if (!list[i].name || !list[i].value || !list[i].domain || !*list[i].domain)
+            continue;
+        Cookie cookie;
+        cookie.name = String::fromUTF8(list[i].name).isolatedCopy();
+        cookie.value = String::fromUTF8(list[i].value).isolatedCopy();
+        cookie.domain = String::fromUTF8(list[i].domain).isolatedCopy();
+        cookie.path = list[i].path && *list[i].path ? String::fromUTF8(list[i].path).isolatedCopy() : "/"_s;
+        cookie.session = list[i].expires <= 0;
+        if (!cookie.session)
+            cookie.expires = list[i].expires * 1000;
+        cookie.secure = list[i].secure;
+        cookie.httpOnly = list[i].http_only;
+        cookies.append(WTF::move(cookie));
+    }
+    if (cookies.isEmpty())
+        return;
+    YozoraCoreThread::post([cookies = WTF::move(cookies)] {
+        // the store needs the rest of the engine, which starts with the first page
+        if (!store_usable) {
+            waitingCookies().appendVector(cookies);
+            return;
+        }
+        for (auto& cookie : cookies)
+            YozoraCookies::put(cookie);
+    });
+}
+
+void YozoraCookies::start()
+{
+    store_usable = true;
+    for (auto& cookie : std::exchange(waitingCookies(), { }))
+        put(cookie);
 }

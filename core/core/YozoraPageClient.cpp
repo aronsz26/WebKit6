@@ -1,4 +1,6 @@
 #include "config.h"
+#include <sys/socket.h>
+#include <net/if.h>
 #include <atomic>
 #include <curl/curl.h>
 #include <string.h>
@@ -219,6 +221,22 @@ private:
 
     YozoraTextCheckerClient m_textChecker;
 };
+
+static std::atomic<bool> standalone_pages { false };
+extern "C" void yozora_set_standalone(int enabled)
+{
+    standalone_pages = enabled != 0;
+}
+
+static std::atomic<unsigned> bound_interface { 0 };
+extern "C" void yozora_set_interface(const char* name)
+{
+    bound_interface = name && *name ? if_nametoindex(name) : 0;
+}
+extern "C" unsigned yozora_bound_interface(void)
+{
+    return bound_interface.load();
+}
 
 // the user agent the person chose, empty text means the one of the port. a string is never freed once published: the stream
 // proxy keeps the pointer it was given, a request on a network thread may still read an older one, and a person changes
@@ -563,11 +581,15 @@ public:
             yozora_wasm_js_install(::toRef(static_cast<JSC::JSGlobalObject*>(global)));
 #endif
         yozora_install_gamepad(m_frame, world);
+        if (standalone_pages && m_frame.isMainFrame())
+            m_frame.script().executeScriptIgnoringException("Object.defineProperty(navigator,'standalone',{value:true,enumerable:true})"_s, JSC::SourceTaintedOrigin::Untainted);
         YozoraUserscripts::inject(m_frame);
     }
     bool canHandleRequest(const ResourceRequest& request) const final
     {
-        return request.url().protocolIsInHTTPFamily() || request.url().isAboutBlank() || request.url().isAboutSrcDoc();
+        return request.url().protocolIsInHTTPFamily() || request.url().isAboutBlank() || request.url().isAboutSrcDoc()
+            // made by the page itself. webcore keeps data addresses of a page out of the main frame
+            || request.url().protocolIsBlob() || request.url().protocolIsData();
     }
     bool canShowMIMEType(const String& type) const final
     {
@@ -611,13 +633,25 @@ public:
         }
         if (core_offer_external(m_core, action, request, m_frame.isMainFrame(), mode == PolicyDecisionMode::Asynchronous, decision))
             return;
-        bool allowed = canHandleRequest(request) && request.url().user().isEmpty() && request.url().password().isEmpty() && request.url().string().length() < 4096;
+        // webcore leaves the attribute out when the file is of another origin
+        if (!action.downloadAttribute().isNull() && (request.url().protocolIsInHTTPFamily() || request.url().protocolIsData() || request.url().protocolIsBlob())) {
+            decision(PolicyAction::Download);
+            return;
+        }
+        bool allowed = canHandleRequest(request) && request.url().user().isEmpty() && request.url().password().isEmpty() && (request.url().protocolIsData() || request.url().string().length() < 4096);
         if (!allowed)
             yozora_core_message(m_core, "Неподдерживаемый адрес страницы");
         decision(allowed ? PolicyAction::Use : PolicyAction::Ignore);
     }
     void dispatchDecidePolicyForResponse(const ResourceResponse& response, const ResourceRequest&, const String&, FramePolicyFunction&& decision) final
     {
+        // an answer without content leaves the open page as it is, it was offered as an empty file
+        if (response.httpStatusCode() == 204 || response.httpStatusCode() == 205) {
+            decision(PolicyAction::Ignore);
+            if (m_frame.isMainFrame())
+                core_nav_downloaded(m_core);
+            return;
+        }
         bool supported = canShowMIMEType(response.mimeType());
         // a file the page offers as an attachment, or one that no viewer here can show, is saved. a frame inside a page only ignores it
         bool download = m_frame.isMainFrame() && (response.isAttachment() || !supported);

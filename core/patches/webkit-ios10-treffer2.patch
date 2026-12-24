@@ -1,0 +1,11 @@
+--- a/Source/WebCore/editing/CachedMatchFinder.cpp
++++ b/Source/WebCore/editing/CachedMatchFinder.cpp
+@@ -298,6 +298,8 @@
+     });
+ 
+     m_countCache = count;
++    // yozora: the places kept here belong to the text of an earlier search
++    m_matchCache = std::nullopt;
+     m_searchResultCacheKeys.targetString = target;
+     m_searchResultCacheKeys.limit = limit;
+     m_searchResultCacheKeys.options = matchAffectingOptions(options);

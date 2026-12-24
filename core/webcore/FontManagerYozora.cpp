@@ -49,6 +49,34 @@ static bool font_filename(const char* name)
     return name[0] != '.' && suffix && (!strcasecmp(suffix, ".ttf") || !strcasecmp(suffix, ".ttc") || !strcasecmp(suffix, ".otf"));
 }
 
+// the faces pages name on an iPhone, read where the system keeps them. one that is missing or odd is left out: the catalog of
+// the app is complete without them. the files are part of the system and never change under a running process, so they are mapped
+static void append_system_fonts(std::vector<sk_sp<SkData>>& data, SkFontScanner& scanner)
+{
+#if defined(__APPLE__) && defined(__LP64__)
+    static const char* const names[] = { "CoreUI/SFUIText.ttf", "CoreUI/SFUITextItalic.ttf", "CoreUI/Menlo.ttc", "Core/Helvetica.ttc",
+        "Core/HelveticaNeue.ttc", "Core/HelveticaNeueLights.ttc", "Core/Courier.ttc", "Core/CourierNew.ttf", "Core/CourierNewBold.ttf", "Core/CourierNewItalic.ttf",
+        "Core/CourierNewBoldItalic.ttf", "Core/TimesNewRoman.ttf", "Core/TimesNewRomanBold.ttf", "Core/TimesNewRomanItalic.ttf", "Core/TimesNewRomanBoldItalic.ttf",
+        "Core/Avenir.ttc", "Core/AvenirNext.ttc", "CoreAddition/Arial.ttf", "CoreAddition/ArialBold.ttf", "CoreAddition/ArialItalic.ttf",
+        "CoreAddition/ArialBoldItalic.ttf", "CoreAddition/Georgia.ttf", "CoreAddition/GeorgiaBold.ttf", "CoreAddition/GeorgiaItalic.ttf",
+        "CoreAddition/GeorgiaBoldItalic.ttf", "CoreAddition/Verdana.ttf", "CoreAddition/VerdanaBold.ttf", "CoreAddition/VerdanaItalic.ttf",
+        "CoreAddition/VerdanaBoldItalic.ttf", "CoreUI/TrebuchetMS.ttf", "CoreUI/TrebuchetMSBold.ttf", "CoreUI/TrebuchetMSItalic.ttf",
+        "CoreUI/TrebuchetMSBoldItalic.ttf", "AppFonts/Palatino.ttc" };
+    for (auto* name : names) {
+        auto bytes = SkData::MakeFromFileName((std::string("/System/Library/Fonts/") + name).c_str());
+        if (!bytes)
+            continue;
+        SkMemoryStream stream(bytes);
+        int faces = 0;
+        if (scanner.scanFile(&stream, &faces) && faces > 0 && static_cast<size_t>(faces) <= maximum_faces)
+            data.push_back(std::move(bytes));
+    }
+#else
+    (void)data;
+    (void)scanner;
+#endif
+}
+
 sk_sp<SkFontMgr> createYozoraFontManager(const char* directory, char* error, size_t capacity)
 {
     if (error && capacity)
@@ -140,6 +168,7 @@ sk_sp<SkFontMgr> createYozoraFontManager(const char* directory, char* error, siz
         total_bytes += bytes->size();
         data.push_back(std::move(bytes));
     }
+    append_system_fonts(data, *scanner);
     auto manager = SkFontMgr_New_Custom_Data(SkSpan<sk_sp<SkData>>(data.data(), data.size()));
     if (!manager || !manager->countFamilies())
         return font_failure(error, capacity, "font catalog has no families");
@@ -190,12 +219,18 @@ sk_sp<SkTypeface> matchYozoraFont(SkFontMgr& manager, const char* family, const 
         return face;
     const char* const sans[] = { "Helvetica", "Arial", "Roboto", "Noto Sans", "DejaVu Sans" };
     const char* const serif[] = { "Times New Roman", "Times", "Noto Serif", "DejaVu Serif", "Amiri" };
-    const char* const mono[] = { "Courier New", "Courier", "Menlo", "Roboto Mono", "Noto Sans Mono", "DejaVu Sans Mono" };
+    // freetype names San Francisco after the full name in the file. the cut for headlines has the same name and is not read
+    const char* const system[] = { "System Font", "Roboto", "Helvetica", "Arial", "Noto Sans" };
+    const char* const mono[] = { "Menlo", "Courier New", "Courier", "Roboto Mono", "Noto Sans Mono", "DejaVu Sans Mono" };
     std::span<const char* const> candidates;
-    if (!strcasecmp(family, "sans-serif") || !strcasecmp(family, "system-ui") || !strcasecmp(family, "ui-sans-serif")
-        || !strcasecmp(family, "-apple-system") || !strcasecmp(family, "-apple-system-font") || !strcasecmp(family, "-webkit-system-font")
-        || !strcasecmp(family, "-webkit-system-ui") || !strcasecmp(family, "system-font"))
+    if (!strcasecmp(family, "Times"))
+        candidates = serif;
+    else if (!strcasecmp(family, "sans-serif"))
         candidates = sans;
+    else if (!strcasecmp(family, "system-ui") || !strcasecmp(family, "ui-sans-serif")
+        || !strcasecmp(family, "-apple-system") || !strcasecmp(family, "BlinkMacSystemFont") || !strcasecmp(family, "-apple-system-font") || !strcasecmp(family, "-webkit-system-font")
+        || !strcasecmp(family, "-webkit-system-ui") || !strcasecmp(family, "system-font"))
+        candidates = system;
     else if (!strcasecmp(family, "serif") || !strcasecmp(family, "ui-serif") || !strcasecmp(family, "cursive") || !strcasecmp(family, "fantasy") || !strcasecmp(family, "math"))
         candidates = serif;
     else if (!strcasecmp(family, "monospace") || !strcasecmp(family, "ui-monospace"))

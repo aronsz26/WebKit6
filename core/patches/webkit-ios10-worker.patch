@@ -1,0 +1,12 @@
+--- a/Source/WebCore/workers/WorkerRunLoop.cpp
++++ b/Source/WebCore/workers/WorkerRunLoop.cpp
+@@ -291,7 +291,8 @@
+ 
+     CheckedPtr script = context->script();
+ 
+-#if OS(WINDOWS)
++#if OS(WINDOWS) || PLATFORM(YOZORA)
++    // the timers of the engine in this thread (a WebAssembly module that is compiled, a garbage collection) run in this loop and in no other
+     RunLoop::cycle();
+ 
+     if (script) {

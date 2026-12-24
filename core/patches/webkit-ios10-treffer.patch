@@ -1,0 +1,14 @@
+--- a/Source/WebCore/rendering/StyledMarkedText.cpp
++++ b/Source/WebCore/rendering/StyledMarkedText.cpp
+@@ -161,6 +161,11 @@
+         style.textStyles.fillColor = renderer.theme().systemColor(CSSValueAppleSystemLabel, systemAppearanceOptions);
+ #endif
+         style.backgroundColor = renderer.theme().textSearchHighlightColor(systemAppearanceOptions);
++#if CPU(ARM64)
++        // yozora: black on the yellow of the find bar on ios 10, white words of a dark page could not be read on it
++        style.textStyles.fillColor = Color::black;
++        style.backgroundColor = SRGBA<uint8_t> { 255, 228, 56 };
++#endif
+         break;
+     }
+     }

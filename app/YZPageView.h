@@ -5,6 +5,13 @@
 @protocol YZPageViewDelegate;
 @class YZSceneView;
 
+typedef struct {
+    uint64_t area;
+    int target;
+    float distance, push, rate, time;
+    int stuck;
+} YZSnap;
+
 @interface YZPageView : UIView <UITextInput> {
     yozora_core *_core;
     id<YZPageViewDelegate> _delegate;
@@ -13,6 +20,22 @@
     float _flingVelocityX;
     float _flingRemainderX;
     CFTimeInterval _flingTime;
+    // the ways to a place the page wants a block to rest at, across and down
+    YZSnap _snaps[2];
+    BOOL _snapHeld;
+    // the finger came down to stop a page on the move, it is no tap on what lies there
+    BOOL _touchStopped;
+    BOOL _pressing;
+    // the page knows of the finger on the glass
+    BOOL _touchOpen;
+    CGPoint _touchPoint;
+    // the two fingers of a pinch as the page gets them. they are only compared, UIKit owns them
+    UITouch *_firstTouch;
+    UITouch *_secondTouch;
+    CGPoint _secondPoint;
+    // the page had two fingers of this gesture, the one that stays longer goes on as a finger of the page
+    BOOL _twoTouches;
+    BOOL _pagePinch;
     // where the finger went down, the block of the page under it takes the drag and the fling that follows
     CGPoint _gesturePoint;
     CGFloat _panLast;

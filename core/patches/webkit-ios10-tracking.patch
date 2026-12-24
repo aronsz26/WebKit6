@@ -1,0 +1,89 @@
+--- a/Source/WebCore/platform/graphics/skia/FontSkia.cpp
++++ b/Source/WebCore/platform/graphics/skia/FontSkia.cpp
+@@ -82,6 +82,36 @@
+     });
+ }
+ 
++#if PLATFORM(YOZORA)
++// San Francisco is drawn tighter the larger it is. the steps are the trak table of the font of ios 10, in thousandths of the size
++float yozoraTracking(const SkFont& font)
++{
++    static thread_local SkTypefaceID lastFace = 0;
++    static thread_local bool lastIsSystem = false;
++    auto* face = font.getTypeface();
++    if (!face)
++        return 0;
++    if (face->uniqueID() != lastFace) {
++        SkString name;
++        face->getFamilyName(&name);
++        lastFace = face->uniqueID();
++        lastIsSystem = name.equals("System Font");
++    }
++    if (!lastIsSystem)
++        return 0;
++    static constexpr float steps[][2] = { { 6, 40 }, { 9, 18.6f }, { 10, 11.7f }, { 11, 5.9f }, { 12, 0 }, { 13, -5.9f }, { 14, -10.7f }, { 15, -15.6f }, { 16, -19.5f },
++        { 17, -22.9f }, { 20, -26.9f }, { 22, -29.3f }, { 28, -32.2f }, { 36, -34.2f }, { 50, -38.1f }, { 64, -42 }, { 80, -44.9f } };
++    float size = font.getSize(), value = size <= 6 ? 40 : -44.9f;
++    for (size_t i = 1; i < std::size(steps) && size > 6; ++i) {
++        if (size <= steps[i][0]) {
++            value = steps[i - 1][1] + (size - steps[i - 1][0]) / (steps[i][0] - steps[i - 1][0]) * (steps[i][1] - steps[i - 1][1]);
++            break;
++        }
++    }
++    return value * size / 1000;
++}
++#endif
++
+ float Font::platformWidthForGlyph(Glyph glyph) const
+ {
+     if (!m_platformData.size())
+@@ -89,6 +119,10 @@
+ 
+     const auto& font = m_platformData.skFont();
+     SkScalar width = font.getWidth(glyph);
++#if PLATFORM(YOZORA)
++    if (width > 0)
++        width += yozoraTracking(font);
++#endif
+ 
+     if (!font.isSubpixel())
+         width = SkScalarRoundToInt(width);
+--- a/Source/WebCore/platform/graphics/skia/SkiaHarfBuzzFont.cpp
++++ b/Source/WebCore/platform/graphics/skia/SkiaHarfBuzzFont.cpp
+@@ -45,6 +45,10 @@
+     return FontCache::forCurrentThread().harfBuzzFontCache().font(typeface);
+ }
+ 
++#if PLATFORM(YOZORA)
++float yozoraTracking(const SkFont&);
++#endif
++
+ static hb_font_funcs_t* harfBuzzFontFunctions()
+ {
+     static hb_font_funcs_t* fontFunctions = nullptr;
+@@ -197,6 +201,10 @@
+ hb_position_t SkiaHarfBuzzFont::glyphWidth(hb_codepoint_t glyph)
+ {
+     SkScalar width = m_scaledFont.getWidth(glyph);
++#if PLATFORM(YOZORA)
++    if (width > 0)
++        width += yozoraTracking(m_scaledFont);
++#endif
+     if (!m_scaledFont.isSubpixel())
+         width = SkScalarRoundToInt(width);
+     return skScalarToHarfBuzzPosition(width);
+@@ -214,6 +222,14 @@
+ 
+     Vector<SkScalar, 256> widths(count);
+     m_scaledFont.getWidths(skGlyphs.span(), widths.mutableSpan());
++#if PLATFORM(YOZORA)
++    if (float tracking = yozoraTracking(m_scaledFont)) {
++        for (auto& width : widths) {
++            if (width > 0)
++                width += tracking;
++        }
++    }
++#endif
+     if (!m_scaledFont.isSubpixel()) {
+         for (unsigned i = 0; i < count; ++i)
+             widths[i] = SkScalarRoundToInt(widths[i]);

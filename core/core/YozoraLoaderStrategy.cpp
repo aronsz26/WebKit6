@@ -7,20 +7,24 @@
 #include "PolicyContainer.h"
 #include "CachedResource.h"
 #include "Document.h"
+#include "DocumentLoader.h"
 #include "DocumentPage.h"
 #include "YozoraCookies.h"
 #include "YozoraHttpCache.h"
 #include "YozoraAdblock.h"
 #include "YozoraScriptLimits.h"
 #include "yozora_debug.h"
+#include "yozora_dns.h"
 #include "YozoraCoreInternal.h"
 #include "YozoraCoreThread.h"
 #include <cstring>
 #include "AudioDestination.h"
 #include <curl/curl.h>
+#include "CurlContext.h"
 #include "CurlRequest.h"
 #include "CurlRequestClient.h"
 #include "CurlResponse.h"
+#include "FormData.h"
 #include "FrameLoader.h"
 #include "LocalFrame.h"
 #include "LocalFrameInlines.h"
@@ -43,6 +47,7 @@
 #include <wtf/Deque.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/HashMap.h>
+#include <wtf/Language.h>
 #include <wtf/HashSet.h>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/WallTime.h>
@@ -289,6 +294,14 @@ public:
     bool needsLookup()
     {
         return !m_cache_checked && !m_lookup && m_loader && cache_eligible();
+    }
+    void log() const
+    {
+        auto url = m_loader ? m_loader->url().string().left(110).utf8() : CString("-");
+        auto* frame = m_loader ? m_loader->frame() : nullptr;
+        std::fprintf(stderr, "NETWORK job %5.0f s slot %d request %d deferred %d lookup %d/%d checked %d replaying %d redirect %d wait %d got %zu keep %d frame %d end %d %s\n", m_started ? (WTF::MonotonicTime::now() - m_started).seconds() : -1.0,
+            m_holdsSlot, !!m_request, m_deferred, m_lookup, m_counted_lookup, m_cache_checked, m_replaying, m_waitingForRedirect, !!m_responseCompletion, m_received,
+            m_loader && m_loader->options().keepAlive, frame ? frame->isMainFrame() ? 2 : 1 : 0, m_loader && m_loader->reachedTerminalState(), url.data());
     }
     void begin_lookup()
     {
@@ -607,6 +620,16 @@ private:
         start();
     }
 
+    static bool hand_to_app(ResourceLoader& loader, const URL& next)
+    {
+        RefPtr frame = loader.frame();
+        RefPtr document = loader.documentLoader();
+        if (!frame || !frame->isMainFrame() || !document || loader.request().requester() != ResourceRequestRequester::Main)
+            return false;
+        auto* core = yozora_core_for_page(frame->page());
+        return core && core_offer_redirect(*core, document->triggeringAction(), next);
+    }
+
     void handle_response(CurlRequest& request, CurlResponse&& response)
     {
         Ref protectedThis { *this };
@@ -622,6 +645,8 @@ private:
                 return fail(load_error(loader->url(), 1, "Too many redirects"_s));
             ResourceRequest redirected(loader->request());
             URL next(loader->url(), parsed.httpHeaderField(HTTPHeaderName::Location));
+            if (next.isValid() && !next.protocolIsInHTTPFamily() && hand_to_app(*loader, next))
+                return fail(load_error(next, 14, "The address belongs to another app"_s));
             if (!next.isValid() || !next.protocolIsInHTTPFamily() || !next.user().isEmpty() || !next.password().isEmpty())
                 return fail(load_error(next, 2, "Redirect URL is not allowed"_s));
             if (!protocolHostAndPortAreEqual(loader->url(), next)) {
@@ -817,16 +842,149 @@ private:
     WTF::MonotonicTime m_started;
 };
 
+// XMLHttpRequest without its asynchronous flag: the script waits for the answer, so the transfer runs right here on the core thread, the screen
+// goes on. a page that asks this way and gets an error may load itself again without end, amazon.de did
+struct SyncTransfer {
+    CurlResponse response;
+    Vector<uint8_t> body;
+    bool complete { false };
+    bool too_large { false };
+};
+static constexpr size_t syncBodyLimit = 16 * 1024 * 1024;
+static constexpr long syncTimeoutMilliseconds = 10000;
+
+static size_t sync_header(char* bytes, size_t size, size_t count, void* context)
+{
+    auto& transfer = *static_cast<SyncTransfer*>(context);
+    size_t length = size * count;
+    String line = String::fromLatin1(std::string(bytes, length).c_str());
+    if (transfer.complete) {
+        // the block of a 100 or of an earlier round, only the last one counts
+        transfer.complete = false;
+        transfer.response = CurlResponse { };
+    }
+    if (line == "\r\n"_s || line == "\n"_s)
+        transfer.complete = true;
+    else
+        transfer.response.headers.append(WTF::move(line));
+    return length;
+}
+
+static size_t sync_body(char* bytes, size_t size, size_t count, void* context)
+{
+    auto& transfer = *static_cast<SyncTransfer*>(context);
+    size_t length = size * count;
+    if (transfer.body.size() + length > syncBodyLimit) {
+        transfer.too_large = true;
+        return 0;
+    }
+    transfer.body.append(std::span { reinterpret_cast<const uint8_t*>(bytes), length });
+    return length;
+}
+
+static void load_synchronously(LocalFrame& frame, ResourceRequest request, const FetchOptions& options, ResourceError& error, ResourceResponse& response, Vector<uint8_t>& data)
+{
+    response = { };
+    data.clear();
+    if (!request.url().protocolIsInHTTPFamily() || !ResourceLoader::isPortAllowed(request.url())) {
+        error = load_error(request.url(), 7, "This address cannot be loaded synchronously"_s);
+        return;
+    }
+    if (options.credentials == FetchOptions::Credentials::Omit)
+        request.setAllowCookies(false);
+    for (unsigned hops = 0; ; ++hops) {
+        if (YozoraAdblock::blocks(frame.page(), YOZORA_FILTER_XHR, request.url(), request.firstPartyForCookies())) {
+            error = load_error(request.url(), 11, "Blocked by content policy"_s);
+            return;
+        }
+        SyncTransfer transfer;
+        CurlHandle handle;
+        handle.setURL(request.url(), CurlHandle::LocalhostAlias::Disable);
+        auto fields = request.httpHeaderFields();
+        if (auto cookies = YozoraCookies::requestHeader(request); !cookies.isEmpty())
+            fields.set(HTTPHeaderName::Cookie, cookies);
+        else
+            fields.remove(HTTPHeaderName::Cookie);
+        auto agent = yozora_site_user_agent(request.url());
+        if (!agent.isEmpty())
+            fields.set(HTTPHeaderName::UserAgent, agent);
+        for (const auto& language : userPreferredLanguages())
+            fields.add(HTTPHeaderName::AcceptLanguage, language);
+        auto method = request.httpMethod();
+        Vector<uint8_t> body;
+        if (RefPtr form = request.httpBody(); form && method != "GET"_s && method != "HEAD"_s) {
+            body = form->flatten();
+            // curl would wait a second for the go of the server
+            handle.removeRequestHeader("Expect"_s);
+        }
+        handle.appendRequestHeaders(fields);
+        if (method == "GET"_s)
+            handle.enableHttpGetRequest();
+        else if (method == "HEAD"_s)
+            handle.enableHttpHeadRequest();
+        else {
+            handle.enableHttpPostRequest(body.size());
+            curl_easy_setopt(handle.handle(), CURLOPT_POSTFIELDS, body.size() ? reinterpret_cast<const char*>(body.span().data()) : "");
+            curl_easy_setopt(handle.handle(), CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(body.size()));
+            if (method != "POST"_s)
+                handle.setHttpCustomRequest(method);
+        }
+        handle.setHeaderCallbackFunction(sync_header, &transfer);
+        handle.setWriteCallbackFunction(sync_body, &transfer);
+        curl_easy_setopt(handle.handle(), CURLOPT_TIMEOUT_MS, syncTimeoutMilliseconds);
+        curl_easy_setopt(handle.handle(), CURLOPT_NOSIGNAL, 1L);
+        char dns[256];
+        if (yozora_dns_get(dns, sizeof dns))
+            curl_easy_setopt(handle.handle(), CURLOPT_DOH_URL, dns);
+        CURLcode result = handle.perform();
+        yozora_traffic_add(transfer.body.size(), 0);
+        if (result != CURLE_OK || !transfer.complete) {
+            error = load_error(request.url(), 8, transfer.too_large ? "The answer is too large"_s : CurlHandle::errorDescription(result));
+            return;
+        }
+        transfer.response.url = request.url();
+        transfer.response.statusCode = handle.getResponseCode().value_or(0);
+        transfer.response.httpVersion = handle.getHttpVersion().value_or(0);
+        transfer.response.expectedContentLength = transfer.body.size();
+        if (auto info = handle.certificateInfo())
+            transfer.response.certificateInfo = WTF::move(*info);
+        YozoraCookies::receive(request, transfer.response);
+        ResourceResponse parsed(transfer.response);
+        if (!parsed.isRedirection() || parsed.httpHeaderField(HTTPHeaderName::Location).isNull()) {
+            response = WTF::move(parsed);
+            data = WTF::move(transfer.body);
+            return;
+        }
+        // the caller sees only the last address and cannot check a hop, so a synchronous request stays on its origin
+        URL next(request.url(), parsed.httpHeaderField(HTTPHeaderName::Location));
+        if (hops == 20 || !next.isValid() || !protocolHostAndPortAreEqual(request.url(), next)) {
+            error = load_error(next, 2, "Redirect URL is not allowed"_s);
+            return;
+        }
+        int status = parsed.httpStatusCode();
+        if ((status == 303 && method != "HEAD"_s && method != "GET"_s) || ((status == 301 || status == 302) && method == "POST"_s)) {
+            request.setHTTPMethod("GET"_s);
+            request.setHTTPBody(nullptr);
+            request.removeHTTPHeaderField(HTTPHeaderName::ContentType);
+            request.removeHTTPHeaderField(HTTPHeaderName::ContentLength);
+        }
+        request.setURL(WTF::move(next));
+    }
+}
+
 class YozoraLoaderStrategy final : public LoaderStrategy, public YozoraJobScheduler {
 public:
+    YozoraLoaderStrategy() { shared() = this; }
     void loadResource(LocalFrame& frame, CachedResource& resource, ResourceRequest&& request, const ResourceLoaderOptions& options, CompletionHandler<void(RefPtr<SubresourceLoader>&&)>&& completion) final
     {
         // a page the user opens by address always loads, only what it pulls in can be blocked. webcore loads
         // an iframe document as a main resource too, so ad frames need the frame check
         bool is_document = resource.type() == CachedResource::Type::MainResource && frame.isMainFrame();
         auto filter_type = YozoraAdblock::typeOf(resource.type(), frame.isMainFrame());
+        ++m_asked;
         SubresourceLoader::create(frame, resource, WTF::move(request), options,
             [this, is_document, filter_type, completion = WTF::move(completion)](RefPtr<SubresourceLoader>&& loader) mutable {
+                ++m_made;
                 RefPtr retained = loader;
                 completion(WTF::move(loader));
                 if (!retained || retained->reachedTerminalState())
@@ -854,11 +1012,9 @@ public:
                 startPending();
             });
     }
-    void loadResourceSynchronously(FrameLoader&, ResourceLoaderIdentifier, const ResourceRequest& request, ClientCredentialPolicy, const FetchOptions&, const HTTPHeaderMap&, ResourceError& error, ResourceResponse& response, Vector<uint8_t>& data) final
+    void loadResourceSynchronously(FrameLoader& loader, ResourceLoaderIdentifier, const ResourceRequest& request, ClientCredentialPolicy, const FetchOptions& options, const HTTPHeaderMap&, ResourceError& error, ResourceResponse& response, Vector<uint8_t>& data) final
     {
-        response = { };
-        data.clear();
-        error = load_error(request.url(), 7, "Synchronous network requests are not available"_s);
+        load_synchronously(loader.frame(), request, options, error, response, data);
     }
     void pageLoadCompleted(Page&) final { servePendingRequests(); }
     void browsingContextRemoved(LocalFrame& frame) final
@@ -960,6 +1116,22 @@ private:
         m_pending.append(Ref { job });
         startPending();
     }
+public:
+    // for a page that does not get on: what is on its way and what waits
+    static YozoraLoaderStrategy*& shared()
+    {
+        static YozoraLoaderStrategy* strategy;
+        return strategy;
+    }
+    void log() const
+    {
+        std::fprintf(stderr, "NETWORK active %zu low %zu lookups %zu pending %zu jobs %zu asked %u made %u\n", m_active, m_activeLow, m_lookups, m_pending.size(), static_cast<size_t>(m_jobs.size()), m_asked, m_made);
+        for (auto& entry : m_activeByHost)
+            std::fprintf(stderr, "NETWORK host %zu %s\n", entry.value, entry.key.utf8().data());
+        for (auto& job : m_jobs.values())
+            job->log();
+    }
+private:
     void hostMultiplexes(const String& host) final
     {
         if (host.isEmpty() || !m_multiplexedHosts.add(host).isNewEntry)
@@ -1031,8 +1203,13 @@ private:
 
     static bool isLow(ResourceLoadPriority priority) { return priority <= ResourceLoadPriority::Low; }
 
-    // a page of images asks for dozens of resources at once, the phone serves a few at a time
+    // a page of images asks for dozens of resources at once, an old phone serves a few at a time. one with a fast processor and more memory only
+    // waits for the network, and with twelve it did so for most of the time a page of many servers took
+#if CPU(ARM64)
+    const size_t maxActiveRequests { [] { const char* text = getenv("YZ_ACTIVE"); return static_cast<size_t>(text ? atoi(text) : 64); }() };
+#else
     static constexpr size_t maxActiveRequests = 12;
+#endif
     static constexpr size_t reservedSlots = 3;
     // the connections curl opens to one host
     static constexpr size_t maxRequestsPerHost = 6;
@@ -1047,6 +1224,9 @@ private:
     size_t m_active { 0 };
     size_t m_activeLow { 0 };
     size_t m_lookups { 0 };
+    // loads asked for and loaders made for them, equal unless one waits for an answer about its address
+    unsigned m_asked { 0 };
+    unsigned m_made { 0 };
     bool m_captureMetrics { false };
 };
 
@@ -1081,6 +1261,12 @@ class YozoraPlatformStrategies final : public PlatformStrategies {
     MediaStrategy* createMediaStrategy() final { return new YozoraMediaStrategy; }
     BlobRegistry* createBlobRegistry() final { return new YozoraBlobRegistry; }
 };
+
+void logYozoraNetwork()
+{
+    if (auto* strategy = YozoraLoaderStrategy::shared())
+        strategy->log();
+}
 
 void installYozoraPlatformStrategies()
 {

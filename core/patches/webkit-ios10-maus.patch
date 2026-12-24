@@ -1,0 +1,13 @@
+--- a/Source/WebCore/page/EventHandler.cpp
++++ b/Source/WebCore/page/EventHandler.cpp
+@@ -3210,6 +3210,10 @@
+ 
+ void EventHandler::scheduleMouseEventTargetUpdateAfterLayout()
+ {
++    // a finger does not stay where it tapped: a consent button that vanished opened what lay under it
++    if (RefPtr page = m_frame->page(); page && !page->chrome().client().shouldDispatchFakeMouseMoveEvents())
++        return;
++
+     // If the element underneath the mouse is changing more frequently than every 200ms for
+     // a period of time, we want to fire boundary events both during the period of updates,
+     // and afterwards. For this reason, two timers are used.

@@ -1,0 +1,18 @@
+--- a/Source/WebCore/rendering/RenderScrollbar.cpp
++++ b/Source/WebCore/rendering/RenderScrollbar.cpp
+@@ -45,7 +45,14 @@
+ 
+ Ref<Scrollbar> RenderScrollbar::createCustomScrollbar(ScrollableArea& scrollableArea, ScrollbarOrientation orientation, Element* ownerElement, LocalFrame* owningFrame)
+ {
+-    return adoptRef(*new RenderScrollbar(scrollableArea, orientation, ownerElement, owningFrame));
++    Ref<Scrollbar> custom = adoptRef(*new RenderScrollbar(scrollableArea, orientation, ownerElement, owningFrame));
++#if CPU(ARM64)
++    // a phone does not draw the bars a page styled for a mouse, they took room and stayed on screen.
++    // only a page that hides them is obeyed
++    if (orientation == ScrollbarOrientation::Vertical ? custom->width() : custom->height())
++        return Scrollbar::createNativeScrollbar(scrollableArea, orientation, ScrollbarWidth::Auto);
++#endif
++    return custom;
+ }
+ 
+ RenderScrollbar::RenderScrollbar(ScrollableArea& scrollableArea, ScrollbarOrientation orientation, Element* ownerElement, LocalFrame* owningFrame)

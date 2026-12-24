@@ -49,6 +49,8 @@ typedef struct {
     float opacity;
     uint32_t background;
     int clips, hidden, backface_visible, preserves_3d;
+    /* the corners a clipping layer cuts off: top left, top right, bottom right, bottom left. zero for square ones */
+    float clip_radius[4];
     /* native clipping stays at the viewport, raster preparation extends beyond it */
     int viewport_clip;
     /* positive ids refer to scrollable blocks, 1 is the main frame */

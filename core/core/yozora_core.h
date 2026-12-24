@@ -132,14 +132,19 @@ int yozora_core_take_external(yozora_core *core, char *url, size_t capacity, int
 void yozora_core_answer_external(yozora_core *core, int opened);
 /* for an interface that has to be asked before the page goes anywhere, as the delegate of a UIWebView is: every new address of the main frame, a
    redirect included, waits as a universal link does. a history step, a reload and a jump inside the page do not wait. kind says what
-   the last address taken was */
+   the last address taken was. a scheme of another app comes from every frame and without a tap then, as YOZORA_NAVIGATION_OTHER, the pages of
+   many apps speak to them that way */
 typedef enum { YOZORA_NAVIGATION_LINK, YOZORA_NAVIGATION_FORM, YOZORA_NAVIGATION_OTHER } yozora_navigation_kind;
 void yozora_core_ask_navigation(yozora_core *core, int enabled);
 yozora_navigation_kind yozora_core_external_kind(yozora_core *core);
+/* the body of the form that address sends by POST, NULL for a GET. the caller frees it, without the files of an upload */
+void *yozora_core_external_post(yozora_core *core, size_t *length);
 /* window.close requested by a page, the interface dismisses and destroys the window */
 int yozora_core_close_requested(yozora_core *core);
 /* returns 0 with a text for an address that cannot be a page, an address the page core refuses later ends in the failed state */
 int yozora_core_load(yozora_core *core, const char *url, char *error, size_t capacity);
+/* the same as an app asks for it: header lines "Name: value" with \n between them, a method and a body. all of them may be null */
+int yozora_core_load_request(yozora_core *core, const char *url, const char *method, const char *headers, const void *body, size_t length, char *error, size_t capacity);
 int yozora_core_back(yozora_core *core);
 int yozora_core_forward(yozora_core *core);
 int yozora_core_reload(yozora_core *core);
@@ -158,6 +163,8 @@ void yozora_core_stop(yozora_core *core);
 /* size in points, the surface holds width * scale pixels, lowered if a side would pass 2048. a surface that
    cannot be allocated ends in the failed state with a message */
 int yozora_core_resize(yozora_core *core, unsigned width, unsigned height, float scale);
+/* what screen.width and screen.height say, in points, before the first page. never called: the size of the page */
+void yozora_set_screen_size(unsigned width, unsigned height);
 /* tiled rendering uses the display pixel ratio for WebCore and can paint at a higher scale for visual zoom */
 int yozora_core_resize_display(yozora_core *core, unsigned width, unsigned height, float device_scale, float raster_scale);
 /* hands over the held tiles when they changed since the last call, 0 when not. pixels stay valid for two more
@@ -173,14 +180,19 @@ int yozora_core_scroll(yozora_core *core, int delta_y);
 void yozora_core_scroll_range(yozora_core *core, int *minimum, int *maximum);
 /* a finger tap in view points: touchstart and touchend, followed by a click unless the page cancels the tap */
 void yozora_core_tap(yozora_core *core, int x, int y);
-/* a finger of a drag, in view points, as page touch events (touchstart, touchmove, touchend, touchcancel):
-   phase 0 begins, 1 moves, 2 ends, 3 cancels. no mouse events, so a drag selects nothing. carousels such as
-   the YouTube Shorts feed move by them */
+/* a finger in view points as page touch and pointer events: phase 0 begins, 1 moves, 2 ends, 3 cancels. no
+   mouse events, so a drag selects nothing. carousels such as the YouTube Shorts feed move by them. phase 0
+   belongs to the moment the finger comes down, yozora_core_tap and yozora_core_long_press_release end it too */
 void yozora_core_touch(yozora_core *core, int phase, int x, int y);
-/* 1 while the page called preventDefault on a touch event of the gesture in progress, the interface then
+/* 1 while the page called preventDefault on a touch event of the gesture in progress or its touch-action keeps the gesture, the interface then
    leaves scrolling to the page. the answer comes one core pass after the event, so the first points of a drag
    can have scrolled already */
 int yozora_core_touch_claimed(yozora_core *core);
+/* two fingers at once: 0 is the one yozora_core_touch began, 1 the one beside it. the phases are those of
+   yozora_core_touch, 4 is a finger that rests, -1 one that is not there */
+void yozora_core_two_touches(yozora_core *core, int phase, int x, int y, int second_phase, int second_x, int second_y);
+/* 1 while the page keeps a pinch, a map that zooms itself */
+int yozora_core_pinch_claimed(yozora_core *core);
 /* stops the core thread from running pages, for the time the app is in the background */
 void yozora_set_background(int background);
 typedef enum {
@@ -227,6 +239,14 @@ void yozora_core_set_page_zoom(yozora_core *core, int percent, int focal_y);
 void yozora_core_release_memory(yozora_core *core);
 /* queues process-wide pressure cleanup without waiting for scripts, repeated pending requests are combined */
 void yozora_release_memory_async(void);
+/* called about once a second while pages are on screen. the system ends the app at a fixed amount (1400 of 2009 MB on an iphone se) and says
+   nothing before, so the garbage of the page before goes when a new one came, and that of a long lived page when it has grown. 1 when that
+   is not enough: the interface should drop the pages nobody sees and call yozora_release_memory_async */
+int yozora_watch_memory(void);
+/* writes the requests that are on their way or wait to stderr, for a page that does not get on */
+void yozora_log_network(void);
+/* what the pages hold: scripts, documents with their addresses, caches, and the memory of the app by kind. for looking into a fault */
+void yozora_log_memory(void);
 /* the address being loaded, or the committed document address */
 const char *yozora_core_url(yozora_core *core);
 const char *yozora_core_title(yozora_core *core);
@@ -424,6 +444,21 @@ int yozora_set_site_data(const char *directory, char *error, size_t capacity);
 void yozora_flush_site_data(void);
 /* forgets every cookie and all local storage, logins included */
 void yozora_clear_site_data(void);
+/* every connection goes over this interface ("en0"), NULL leaves the way to the system */
+void yozora_set_interface(const char *name);
+/* pages find navigator.standalone true, as on the home screen */
+void yozora_set_standalone(int enabled);
+/* cookies an app shares with its pages. expires counts seconds since 1970, 0 lasts as long as the process */
+typedef struct {
+    const char *name, *value, *domain, *path;
+    double expires;
+    int secure, http_only;
+} yozora_cookie;
+/* returns at once, a load asked for afterwards has them */
+void yozora_cookies_put(const yozora_cookie *list, int count);
+/* hears on the core thread what a site set. the texts live as long as the call */
+void yozora_cookies_set_observer(void (*observer)(const yozora_cookie *list, int count));
+
 /* the Cookie header the current session (the profile's, or the private one while it is on) would send to the
    address: name=value pairs, HttpOnly and Secure ones included. returns its length, 0 when none match or the
    address is not valid, -1 when it does not fit capacity (out is empty then). waits for the core thread, call it
@@ -655,6 +690,13 @@ void yozora_core_find(yozora_core *core, const char *text, int direction);
 void yozora_core_find_clear(yozora_core *core);
 /* the result of the last search as of the last pass of the core thread */
 void yozora_core_find_state(yozora_core *core, yozora_find_state *out);
+/* the search of an interface that shows one match at a time, as safari does. the first call only counts and
+   leaves the page as it is, the second one marks the match and scrolls it into view: direction 0 or a new text
+   starts at the first, 1 and -1 go on from the current one. the page's own selection stays. both end with
+   yozora_core_find_clear, and the state is that of the last call once nothing is pending */
+void yozora_core_find_count(yozora_core *core, const char *text);
+void yozora_core_find_step(yozora_core *core, const char *text, int direction);
+int yozora_core_find_pending(yozora_core *core);
 
 /* controls the page asks the person to operate. the interface shows the question and answers by id, an
    unanswered question stays open and a new page or a closed popup makes an answer to an old id harmless */
@@ -727,6 +769,11 @@ void yozora_core_color_respond(yozora_core *core, unsigned id, const char *value
    publishes them after every layout, the interface asks which lies under the finger and sends the movement
    there before the rest goes to the page */
 int yozora_core_scroll_inner(yozora_core *core, int x, int y, int dx, int dy, int *rest_dx, int *rest_dy);
+
+/* a finger let go at x, y: where what it moved has to come to rest because the page asks for it (css scroll
+   snap). glide is how far it would go on by itself and velocity its speed along the axis, both may be 0.
+   returns the id for yozora_core_scroll_offset and the offset there, 0 when it may stop anywhere */
+uint64_t yozora_core_snap_target(yozora_core *core, int x, int y, int vertical, float glide, float velocity, int *target);
 
 /* time spent in each phase of yozora_core_tick since creation, for finding slow pages */
 typedef struct {

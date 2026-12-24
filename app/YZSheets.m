@@ -11,9 +11,11 @@
 #import <objc/message.h>
 #include "yozora_core.h"
 
+BOOL YZSheetSystemLook = NO;
 static const CGFloat YZSheetMaxWidth = 560;
 static const CGFloat YZSheetHandleArea = 20;
 static const CGFloat YZSheetTitleArea = 52;
+static const CGFloat YZSheetBar = 44;
 
 // the panel is a picture of a rounded rectangle behind its parts, not a view cut by a mask: a mask on a panel
 // that rises and scrolls makes the render server draw it twice per frame and stuttered the lists on an old
@@ -52,7 +54,7 @@ static UIImage *YZPanelImage(UIColor *color, BOOL allCorners) {
     self = [super initWithFrame:frame];
     if (!self)
         return nil;
-    self.backgroundColor = [YZTheme scrimColor];
+    self.backgroundColor = YZSheetSystemLook ? [UIColor clearColor] : [YZTheme scrimColor];
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     UIButton *scrim = [UIButton buttonWithType:UIButtonTypeCustom];
     scrim.frame = self.bounds;
@@ -76,6 +78,23 @@ static UIImage *YZPanelImage(UIColor *color, BOOL allCorners) {
     handle.backgroundColor = [[YZTheme subtleTextColor] colorWithAlphaComponent:0.5f];
     handle.layer.cornerRadius = 2;
     [_panel addSubview:handle];
+    if (YZSheetSystemLook) {
+        handle.hidden = YES;
+        [_panel removeGestureRecognizer:drag];
+        _panel.backgroundColor = [UIColor colorWithRed:0.82f green:0.835f blue:0.86f alpha:1];
+        UIView *bar = [[[UIView alloc] initWithFrame:CGRectMake(0, 0, _panel.bounds.size.width, YZSheetBar)] autorelease];
+        bar.backgroundColor = [UIColor colorWithWhite:0.97f alpha:1];
+        bar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        CGFloat hair = 1 / [UIScreen mainScreen].scale;
+        for (int i = 0; i < 2; ++i) {
+            UIView *line = [[[UIView alloc] initWithFrame:CGRectMake(0, i ? YZSheetBar - hair : 0, 0, hair)] autorelease];
+            line.backgroundColor = [UIColor colorWithWhite:0.7f alpha:1];
+            line.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+            [bar addSubview:line];
+        }
+        [_panel addSubview:bar];
+        [self setTitle:nil doneTitle:YZT(@"Готово")];
+    }
     return self;
 }
 
@@ -121,6 +140,12 @@ static UIImage *YZPanelImage(UIColor *color, BOOL allCorners) {
     }
     [_doneButton setTitle:doneTitle forState:UIControlStateNormal];
     [_doneButton setTitleColor:[YZTheme accentColor] forState:UIControlStateNormal];
+    if (YZSheetSystemLook) {
+        _titleLabel.text = nil;
+        [_doneButton setTitle:YZT(@"Готово") forState:UIControlStateNormal];
+        _doneButton.titleLabel.font = [UIFont boldSystemFontOfSize:17];
+        [_doneButton setTitleColor:[UIColor colorWithRed:0 green:0.478f blue:1 alpha:1] forState:UIControlStateNormal];
+    }
     [self setNeedsLayout];
 }
 
@@ -137,8 +162,8 @@ static UIImage *YZPanelImage(UIColor *color, BOOL allCorners) {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
     CGFloat panelWidth = MIN(width, YZSheetMaxWidth);
-    CGFloat header = _titleLabel ? YZSheetHandleArea + YZSheetTitleArea : YZSheetHandleArea + 4;
-    CGFloat room = MAX((CGFloat)0, height * 0.7f - header - _bottomInset);
+    CGFloat header = YZSheetSystemLook ? YZSheetBar : _titleLabel ? YZSheetHandleArea + YZSheetTitleArea : YZSheetHandleArea + 4;
+    CGFloat room = MAX((CGFloat)0, height * (YZSheetSystemLook ? 0.5f : 0.7f) - header - _bottomInset);
     CGFloat contentHeight = MIN(_contentHeight, room);
     CGFloat panelHeight = header + contentHeight + _bottomInset;
     // bounds and center, not the frame: the frame of a view with a transform is undefined and the panel holds
@@ -151,7 +176,9 @@ static UIImage *YZPanelImage(UIColor *color, BOOL allCorners) {
     BOOL classic = [YZTheme isClassic];
     _panelPlate.hidden = !classic;
     _panelBack.hidden = classic;
-    if (classic) {
+    if (YZSheetSystemLook) {
+        _panelPlate.hidden = _panelBack.hidden = YES;
+    } else if (classic) {
         // a sheet on a phone is cut at the foot of the screen: the plate runs past the edges, so only its top corners and outline show
         BOOL floating = panelWidth < width;
         CGFloat bleed = floating ? 0 : 3;
@@ -166,6 +193,11 @@ static UIImage *YZPanelImage(UIColor *color, BOOL allCorners) {
         CGFloat doneWidth = _doneButton ? 96 : 0;
         _titleLabel.frame = CGRectMake(24, YZSheetHandleArea, panelWidth - 48 - doneWidth, YZSheetTitleArea);
         _doneButton.frame = CGRectMake(panelWidth - doneWidth - 12, YZSheetHandleArea, doneWidth, YZSheetTitleArea);
+        if (YZSheetSystemLook) {
+            [_doneButton sizeToFit];
+            CGFloat fit = _doneButton.bounds.size.width + 32;
+            _doneButton.frame = CGRectMake(panelWidth - fit, 0, fit, YZSheetBar);
+        }
     }
     _content.frame = CGRectMake(0, header, panelWidth, contentHeight);
 }
@@ -239,6 +271,11 @@ static UIImage *YZPanelImage(UIColor *color, BOOL allCorners) {
 - (void)cancelPressed {
     if (_closing)
         return;
+    // the system takes what the wheels show, wherever the person taps
+    if (YZSheetSystemLook && _onDone) {
+        [self donePressed];
+        return;
+    }
     void (^block)(void) = [[_onCancel retain] autorelease];
     [self dismissAnimated:YES];
     if (block)
@@ -252,6 +289,74 @@ static UIImage *YZPanelImage(UIColor *color, BOOL allCorners) {
     [self dismissAnimated:YES];
     if (block)
         block();
+}
+@end
+
+// a select as the wheel of the system. group labels and separators cannot be chosen, the wheel goes on to the next item
+@interface YZChoiceWheel : UIPickerView <UIPickerViewDataSource, UIPickerViewDelegate> {
+    NSArray *_texts;
+    NSArray *_flags;
+    NSInteger _before;
+}
+- (id)initWithTexts:(NSArray *)texts flags:(NSArray *)flags selected:(NSInteger)selected;
+- (NSInteger)chosenRow;
+@end
+
+@implementation YZChoiceWheel
+- (id)initWithTexts:(NSArray *)texts flags:(NSArray *)flags selected:(NSInteger)selected {
+    self = [super initWithFrame:CGRectMake(0, 0, 320, 216)];
+    if (!self)
+        return nil;
+    _texts = [texts retain];
+    _flags = [flags retain];
+    self.dataSource = self;
+    self.delegate = self;
+    [self reloadAllComponents];
+    _before = selected >= 0 && selected < (NSInteger)[texts count] ? selected : 0;
+    [self selectRow:_before inComponent:0 animated:NO];
+    return self;
+}
+- (void)dealloc {
+    self.dataSource = nil;
+    self.delegate = nil;
+    [_texts release];
+    [_flags release];
+    [super dealloc];
+}
+- (BOOL)takes:(NSInteger)row {
+    return row >= 0 && row < (NSInteger)[_flags count] && !([[_flags objectAtIndex:row] intValue] & (YOZORA_CHOICE_GROUP | YOZORA_CHOICE_SEPARATOR | YOZORA_CHOICE_DISABLED));
+}
+- (NSInteger)nearest:(NSInteger)row {
+    int way = row < _before ? -1 : 1, count = (int)[_texts count];
+    for (int i = 0; i < 2; ++i, way = -way) {
+        for (NSInteger at = row; at >= 0 && at < count; at += way) {
+            if ([self takes:at])
+                return at;
+        }
+    }
+    return -1;
+}
+- (NSInteger)chosenRow { return [self nearest:[self selectedRowInComponent:0]]; }
+- (NSInteger)numberOfComponentsInPickerView:(UIPickerView *)picker { (void)picker; return 1; }
+- (NSInteger)pickerView:(UIPickerView *)picker numberOfRowsInComponent:(NSInteger)component { (void)picker; (void)component; return (NSInteger)[_texts count]; }
+- (UIView *)pickerView:(UIPickerView *)picker viewForRow:(NSInteger)row forComponent:(NSInteger)component reusingView:(UIView *)view {
+    (void)component;
+    UILabel *label = [view isKindOfClass:[UILabel class]] ? (UILabel *)view : [[[UILabel alloc] initWithFrame:CGRectMake(0, 0, picker.bounds.size.width - 40, 32)] autorelease];
+    int flags = [[_flags objectAtIndex:row] intValue];
+    label.text = (flags & YOZORA_CHOICE_SEPARATOR) ? @"\u2014" : [_texts objectAtIndex:row];
+    label.textAlignment = 1;
+    label.adjustsFontSizeToFitWidth = YES;
+    label.minimumScaleFactor = 0.6f;
+    label.font = (flags & YOZORA_CHOICE_GROUP) ? [UIFont boldSystemFontOfSize:17] : [UIFont systemFontOfSize:21];
+    label.textColor = [self takes:row] ? [UIColor blackColor] : [UIColor grayColor];
+    return label;
+}
+- (void)pickerView:(UIPickerView *)picker didSelectRow:(NSInteger)row inComponent:(NSInteger)component {
+    NSInteger to = [self nearest:row];
+    if (to >= 0 && to != row)
+        [picker selectRow:to inComponent:component animated:YES];
+    if (to >= 0)
+        _before = to;
 }
 @end
 
@@ -344,7 +449,7 @@ static UIImage *YZPanelImage(UIColor *color, BOOL allCorners) {
         // the pill and the check are made once for a reused row, new views per scrolled in row stuttered a
         // list of a hundred languages
         UIView *pill = [[[UIView alloc] initWithFrame:CGRectZero] autorelease];
-        pill.layer.cornerRadius = 26;
+        pill.layer.cornerRadius = YZSheetSystemLook ? 0 : 26;
         cell.backgroundView = pill;
         cell.accessoryView = [[[UIImageView alloc] initWithImage:[YZTheme icon:YZIconCheck size:24 color:[YZTheme accentColor]]] autorelease];
     }
@@ -370,7 +475,7 @@ static UIImage *YZPanelImage(UIColor *color, BOOL allCorners) {
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
     (void)path;
     // the pill keeps a margin to the edges of the sheet
-    cell.backgroundView.frame = CGRectInset(cell.bounds, 12, 2);
+    cell.backgroundView.frame = YZSheetSystemLook ? cell.bounds : CGRectInset(cell.bounds, 12, 2);
     (void)table;
 }
 
@@ -439,6 +544,19 @@ static NSDate *YZWeekDate(NSString *value) {
 + (YZSheet *)presentChoicesInView:(UIView *)host title:(NSString *)title texts:(NSArray *)texts flags:(NSArray *)flags selected:(NSInteger)selected
                       bottomInset:(CGFloat)bottomInset completion:(void (^)(NSInteger))completion {
     YZSheet *sheet = [[[YZSheet alloc] initWithFrame:host.bounds] autorelease];
+    // places and files to pick from: the menu of the system
+    if (YZSheetSystemLook && [title length])
+        return [self presentActionsInView:host title:title texts:texts icons:nil bottomInset:bottomInset completion:completion];
+    if (YZSheetSystemLook) {
+        YZChoiceWheel *wheel = [[[YZChoiceWheel alloc] initWithTexts:texts flags:flags selected:selected] autorelease];
+        __block YZChoiceWheel *weakWheel = wheel;
+        void (^answer)(NSInteger) = [[completion copy] autorelease];
+        sheet.contentHeight = 216;
+        sheet.content = wheel;
+        sheet.onDone = ^{ answer([weakWheel chosenRow]); };
+        [sheet presentInView:host];
+        return sheet;
+    }
     YZChoiceTable *table = [[[YZChoiceTable alloc] initWithTexts:texts flags:flags selected:selected] autorelease];
     CGFloat height = 8;
     for (NSUInteger i = 0; i < [flags count]; ++i) {
@@ -446,7 +564,7 @@ static NSDate *YZWeekDate(NSString *value) {
         height += (flag & YOZORA_CHOICE_SEPARATOR) ? 9 : ((flag & YOZORA_CHOICE_GROUP) ? 40 : 52);
     }
     sheet.contentHeight = height;
-    sheet.bottomInset = MAX(bottomInset, (CGFloat)8);
+    sheet.bottomInset = YZSheetSystemLook ? 0 : MAX(bottomInset, (CGFloat)8);
     if ([title length])
         [sheet setTitle:title doneTitle:nil];
     sheet.content = table;
@@ -474,6 +592,26 @@ static NSDate *YZWeekDate(NSString *value) {
 
 + (YZSheet *)presentActionsInView:(UIView *)host title:(NSString *)title texts:(NSArray *)texts icons:(NSArray *)icons bottomInset:(CGFloat)bottomInset
                        completion:(void (^)(NSInteger))completion {
+#ifdef __LP64__
+    UIViewController *owner = host.window.rootViewController;
+    while (owner.presentedViewController)
+        owner = owner.presentedViewController;
+    if (YZSheetSystemLook && owner) {
+        UIAlertController *menu = [UIAlertController alertControllerWithTitle:[title length] ? title : nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+        void (^answer)(NSInteger) = [[completion copy] autorelease];
+        for (NSUInteger i = 0; i < [texts count]; ++i)
+            [menu addAction:[UIAlertAction actionWithTitle:[texts objectAtIndex:i] style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                (void)action;
+                answer((NSInteger)i);
+            }]];
+        [menu addAction:[UIAlertAction actionWithTitle:YZT(@"Отмена") style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {
+            (void)action;
+            answer(-1);
+        }]];
+        [owner presentViewController:menu animated:YES completion:nil];
+        return nil;
+    }
+#endif
     NSMutableArray *flags = [NSMutableArray arrayWithCapacity:[texts count]];
     for (NSUInteger i = 0; i < [texts count]; ++i)
         [flags addObject:[NSNumber numberWithInt:0]];
@@ -481,7 +619,7 @@ static NSDate *YZWeekDate(NSString *value) {
     YZChoiceTable *table = [[[YZChoiceTable alloc] initWithTexts:texts flags:flags selected:-1] autorelease];
     table.icons = icons;
     sheet.contentHeight = 8 + 52 * [texts count];
-    sheet.bottomInset = MAX(bottomInset, (CGFloat)8);
+    sheet.bottomInset = YZSheetSystemLook ? 0 : MAX(bottomInset, (CGFloat)8);
     if ([title length]) {
         [sheet setTitle:title doneTitle:nil];
         [sheet truncateTitleInMiddle];
@@ -518,7 +656,7 @@ static NSDate *YZWeekDate(NSString *value) {
         height += (flag & YOZORA_CHOICE_SEPARATOR) ? 9 : ((flag & YOZORA_CHOICE_GROUP) ? 40 : 52);
     }
     sheet.contentHeight = height;
-    sheet.bottomInset = MAX(bottomInset, (CGFloat)8);
+    sheet.bottomInset = YZSheetSystemLook ? 0 : MAX(bottomInset, (CGFloat)8);
     [sheet setTitle:title doneTitle:YZT(@"Готово")];
     sheet.content = table;
     void (^done)(NSIndexSet *) = [[completion copy] autorelease];
@@ -547,7 +685,7 @@ static NSDate *YZWeekDate(NSString *value) {
     if ([value length])
         picker.hex = value;
     sheet.contentHeight = [YZColorPicker preferredHeight];
-    sheet.bottomInset = MAX(bottomInset, (CGFloat)8);
+    sheet.bottomInset = YZSheetSystemLook ? 0 : MAX(bottomInset, (CGFloat)8);
     [sheet setTitle:YZT(@"Цвет") doneTitle:YZT(@"Готово")];
     sheet.content = picker;
     void (^done)(NSString *) = [[completion copy] autorelease];
@@ -604,7 +742,7 @@ static NSDate *YZWeekDate(NSString *value) {
     }
     YZSheet *sheet = [[[YZSheet alloc] initWithFrame:host.bounds] autorelease];
     sheet.contentHeight = 216;
-    sheet.bottomInset = MAX(bottomInset, (CGFloat)8);
+    sheet.bottomInset = YZSheetSystemLook ? 0 : MAX(bottomInset, (CGFloat)8);
     [sheet setTitle:title doneTitle:YZT(@"Готово")];
     sheet.content = picker;
     void (^done)(NSString *) = [[completion copy] autorelease];

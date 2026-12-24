@@ -92,6 +92,10 @@ void YZRenderLayer(CALayer *layer, CGContextRef context) {
     uint32_t background;
     BOOL hasBackground;
     BOOL animated;
+    /* the shape of corners that are not all alike, cornerRadius takes only one number before ios 11 */
+    CAShapeLayer *shape;
+    CGRect shapeRect;
+    float corners[4];
 }
 - (id)initWithPreserves3D:(BOOL)preserves;
 @end
@@ -119,11 +123,27 @@ void YZRenderLayer(CALayer *layer, CGContextRef context) {
     [children release];
     [canvas removeFromSuperlayer];
     [canvas release];
+    [shape release];
     [tiles release];
     [pixels release];
     [super dealloc];
 }
 @end
+
+static CGPathRef YZSceneCreateCorners(CGRect box, const float *radius) {
+    CGMutablePathRef path = CGPathCreateMutable();
+    CGFloat most = MIN(box.size.width, box.size.height) / 2, r[4];
+    for (int i = 0; i < 4; ++i)
+        r[i] = MIN(radius[i], most);
+    CGFloat left = CGRectGetMinX(box), right = CGRectGetMaxX(box), top = CGRectGetMinY(box), bottom = CGRectGetMaxY(box);
+    CGPathMoveToPoint(path, NULL, left + r[0], top);
+    CGPathAddArcToPoint(path, NULL, right, top, right, bottom, r[1]);
+    CGPathAddArcToPoint(path, NULL, right, bottom, left, bottom, r[2]);
+    CGPathAddArcToPoint(path, NULL, left, bottom, left, top, r[3]);
+    CGPathAddArcToPoint(path, NULL, left, top, right, top, r[0]);
+    CGPathCloseSubpath(path);
+    return path;
+}
 
 static CATransform3D YZSceneTransform(const double *values) {
     CATransform3D result;
@@ -249,6 +269,23 @@ static BOOL YZSceneRestsEndless(const yozora_scene_layer *states, unsigned count
             layer.doubleSided = state->backface_visible;
         if (layer.masksToBounds != !!state->clips)
             layer.masksToBounds = state->clips;
+        const float *cut = state->clip_radius;
+        BOOL alike = cut[0] == cut[1] && cut[1] == cut[2] && cut[2] == cut[3];
+        CGFloat radius = state->clips && alike && drawn ? MIN(cut[0], MIN(state->width, state->height) / 2) : 0;
+        if (layer.cornerRadius != radius)
+            layer.cornerRadius = radius;
+        if (!state->clips || alike || !drawn) {
+            [node->shape release];
+            node->shape = nil;
+        } else if (!node->shape || !CGRectEqualToRect(node->shapeRect, bounds) || memcmp(node->corners, cut, sizeof node->corners)) {
+            if (!node->shape)
+                node->shape = [[CAShapeLayer alloc] init];
+            CGPathRef path = YZSceneCreateCorners(bounds, cut);
+            node->shape.path = path;
+            CGPathRelease(path);
+            node->shapeRect = bounds;
+            memcpy(node->corners, cut, sizeof node->corners);
+        }
         if (node->contents.hidden != !!state->hidden)
             node->contents.hidden = state->hidden;
         if (!CATransform3DEqualToTransform(node->children.sublayerTransform, childrenTransform))
@@ -394,6 +431,11 @@ static BOOL YZSceneRestsEndless(const yozora_scene_layer *states, unsigned count
                 canvasLayer.position = position;
             if (!CATransform3DEqualToTransform(canvasLayer.transform, scale))
                 canvasLayer.transform = scale;
+            CGFloat corner = !state->clips && alike && scale.m11 > 0 ? MIN(cut[0] / scale.m11, MIN(surface->width, surface->height) / 2.0f) : 0;
+            if (canvasLayer.cornerRadius != corner) {
+                canvasLayer.cornerRadius = corner;
+                canvasLayer.masksToBounds = corner > 0;
+            }
             // tiles that come later are added over it, so it is put last again whenever it is not
             if (canvasLayer.superlayer != node->contents || [node->contents.sublayers lastObject] != canvasLayer)
                 [node->contents addSublayer:canvasLayer];
@@ -418,7 +460,7 @@ static BOOL YZSceneRestsEndless(const yozora_scene_layer *states, unsigned count
             [orders setObject:[NSNumber numberWithUnsignedInteger:index + 1] forKey:parentKey];
         }
         YZSceneNode *mask = [_nodes objectForKey:[NSNumber numberWithUnsignedLongLong:state->mask]];
-        CALayer *maskLayer = mask ? mask->layer : nil;
+        CALayer *maskLayer = mask ? mask->layer : node->shape;
         if (node->layer.mask != maskLayer) {
             [maskLayer removeFromSuperlayer];
             node->layer.mask = maskLayer;

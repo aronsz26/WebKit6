@@ -1,0 +1,15 @@
+--- a/Source/WebCore/dom/glib/PointerEventGLib.cpp
++++ b/Source/WebCore/dom/glib/PointerEventGLib.cpp
+@@ -87,7 +87,12 @@
+     , m_pointerId(pointerIdForTouchPoint(event.touchPoints().at(index)))
+     , m_width(2 * event.touchPoints().at(index).radius().width())
+     , m_height(2 * event.touchPoints().at(index).radius().height())
++#if PLATFORM(YOZORA)
++    // the glass does not measure pressure, half is what the specification asks for while the finger is down
++    , m_pressure(pressureForPressureInsensitiveInputDevices(buttonsForType(type)))
++#else
+     , m_pressure(event.touchPoints().at(index).force())
++#endif
+     , m_pointerType(touchPointerEventType())
+     , m_isPrimary(isPrimary)
+     , m_coalescedEvents(coalescedEvents)

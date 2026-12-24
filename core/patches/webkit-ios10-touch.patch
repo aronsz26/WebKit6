@@ -1,0 +1,11 @@
+--- a/Source/WebCore/page/Navigator.cpp
++++ b/Source/WebCore/page/Navigator.cpp
+@@ -455,7 +455,7 @@
+ 
+ int Navigator::maxTouchPoints() const
+ {
+-#if ENABLE(IOS_TOUCH_EVENTS) && !PLATFORM(MACCATALYST)
++#if (ENABLE(IOS_TOUCH_EVENTS) || PLATFORM(YOZORA)) && !PLATFORM(MACCATALYST)
+     RefPtr document = this->document();
+     if (!document || !document->quirks().needsZeroMaxTouchPointsQuirk())
+         return 5;

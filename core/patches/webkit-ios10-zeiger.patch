@@ -1,0 +1,54 @@
+--- a/Source/WebCore/page/EventHandler.cpp
++++ b/Source/WebCore/page/EventHandler.cpp
+@@ -5569,8 +5569,14 @@
+                     targetEventHandler->m_touchPressElementWasRemoved = false;
+                 }
+             }
++#if PLATFORM(YOZORA)
++            // a new finger, what the one before left behind such as a cancelled gesture is over
++            if (RefPtr page = doc->page())
++                page->pointerCaptureController().touchWithIdentifierWasRemoved(PointerEvent::pointerIdForTouchPoint(point));
++#else
+             if (!doc->hasTouchEventHandlers())
+                 continue;
++#endif
+             m_originatingTouchPointTargets.set(touchPointTargetKey, element);
+             touchTarget = element;
+         } else if (pointState == PlatformTouchPoint::TouchReleased || pointState == PlatformTouchPoint::TouchCancelled) {
+@@ -5592,11 +5598,36 @@
+         if (!touchTargetNode)
+             continue;
+         Ref document = touchTargetNode->document();
++#if !PLATFORM(YOZORA)
+         if (!document->hasTouchEventHandlers())
+             continue;
++#endif
+         RefPtr targetFrame = document->frame();
+         if (!targetFrame)
+             continue;
++
++#if PLATFORM(YOZORA)
++        // the finger as a pointer. it stays with the element it came down on unless the page lets it go. the part of a gesture that scrolls
++        // the page has no pointer events, yozora_core_touch cancels the pointer there. a cancelled pointerdown takes the mouse events of
++        // a tap but not its click, see dispatchPointerEventIfNeeded
++        if (RefPtr page = document->page()) {
++            auto& controller = page->pointerCaptureController();
++            auto pointer = PointerEvent::pointerIdForTouchPoint(point);
++            // a finger that rests while another one moves has nothing to tell
++            if (pointState == PlatformTouchPoint::TouchPressed || (pointState != PlatformTouchPoint::TouchStationary && !controller.hasCancelledPointerEventForIdentifier(pointer))) {
++                RefPtr<Element> pointerTarget = pointState == PlatformTouchPoint::TouchPressed ? dynamicDowncast<Element>(touchTarget.get()) : controller.pointerCaptureElement(document.ptr(), pointer);
++                if (!pointerTarget)
++                    pointerTarget = hitTestResultAtPoint(pagePoint, hitType | HitTestRequest::Type::AllowChildFrameContent).targetElement();
++                if (RefPtr window = document->windowProxy(); window && pointerTarget)
++                    controller.dispatchEventForTouchAtIndex(*pointerTarget, event, index, !point.id(), *window, { 0, 0 });
++            }
++        }
++        // a listener can take the frame away
++        if (!targetFrame->view() || !frame->view())
++            continue;
++        if (!document->hasTouchEventHandlers())
++            continue;
++#endif
+ 
+ #if PLATFORM(WPE) || PLATFORM(GTK)
+         RefPtr<EventTarget> pointerTarget = touchTarget;

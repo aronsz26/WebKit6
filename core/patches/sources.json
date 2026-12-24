@@ -852,5 +852,206 @@
       "before": "3cfdc1e3212982e3e202af16e9c3e5909d41f274b5a48ae22259672a0db32528",
       "after": "a20d0c38b21121d40abe8cf1b00385f31ca70358012c679092029f8878e24294"
     }
+  ],
+  "webkit-ios10": [
+    {
+      "path": "Source/JavaScriptCore/llint/LowLevelInterpreter.cpp",
+      "before": "84e6f59d44ad90e03ff04192fbb654eff2a1467ce9a28d1037dd8db4daacfa3d",
+      "after": "8e7078a9b76901394690ea304b9ea59c2b1a76bed5256e28098bad8fb8ffa246"
+    }
+  ],
+  "webkit-ios10-touch": [
+    {
+      "path": "Source/WebCore/page/Navigator.cpp",
+      "before": "b3fe678a3691f87912e900bb70d37f63adbe0d8bf4d78a6953d90570258113d2",
+      "after": "dab6815e10ab2353e6d57c74a1b18136074e0c6444cee9bbd367cbd82bb67f3e"
+    }
+  ],
+  "webkit-ios10-fonts": [
+    {
+      "path": "Source/ThirdParty/skia/src/ports/SkFontHost_FreeType.cpp",
+      "before": "8b2f9049ba47e77370ae0426b515d4550b60c8d42af08b3bfac5da2c375fe13a",
+      "after": "501c98c63845e24a742a540b798b55213643fc696032d273fd092e5a21225f57"
+    }
+  ],
+  "webkit-ios10-tracking": [
+    {
+      "path": "Source/WebCore/platform/graphics/skia/FontSkia.cpp",
+      "before": "873d78e8dde301c0e953bc68011292c5a455d375d69971e400403ffe9e62967b",
+      "after": "53ec1a56a2931af5bc002861499cffd04bc7e78617a6272db9e9abfbeb8dcb96"
+    },
+    {
+      "path": "Source/WebCore/platform/graphics/skia/SkiaHarfBuzzFont.cpp",
+      "before": "ebc492aa81de6a52640f9807b45cba441c1cb217ddbe584ffd57a5f30847e06f",
+      "after": "226089f434669ba5202313a6340202501d8b7285fee3c57f73cbf926e552e50f"
+    }
+  ],
+  "webkit-ios10-worker": [
+    {
+      "path": "Source/WebCore/workers/WorkerRunLoop.cpp",
+      "before": "b42fee27e96b61816a93d21e681f2043b96ffdededd5b93975a8bcc87802bc84",
+      "after": "336799f1d07ef6d0b76ca3effe47b9c01596a1c6d8ca3b5f5b5565babf387050"
+    }
+  ],
+  "webkit-ios10-loadlog": [
+    {
+      "path": "Source/WebCore/loader/DocumentLoader.cpp",
+      "before": "e2c058fdc48dbeb92df931cf6a5fc69a0958294f8d913afb131ac4303a366a3f",
+      "after": "64a9a59fa229669f2ec55494d282d38ad37f9590dbbc711f02e29436d19bf3d4"
+    }
+  ],
+  "webkit-ios10-media": [
+    {
+      "path": "Source/WebCore/rendering/adwaita/RenderThemeAdwaita.cpp",
+      "before": "cec0be540e9965eec9d88b7f7fc021bbb26e73b65365f34488a795beee2777c9",
+      "after": "c1e9afc0033d6b8e507d2f527e3785c1ff43646189bf99990e21b56ba3b0c88e"
+    }
+  ],
+  "webkit-ios10-mimalloc": [
+    {
+      "path": "Source/bmalloc/mimalloc/mimalloc/include/mimalloc/types.h",
+      "before": "764f00e99e75aa53d03aa56856197e053e5be281f9359b90afcfb874d613f5ce",
+      "after": "2b80b91fe90a6de5ca40496e51bba6756c344c98e687f1539eb56f1422cc45cd"
+    }
+  ],
+  "webkit-ios10-observers": [
+    {
+      "path": "Source/WebCore/dom/MutationObserver.cpp",
+      "before": "133c551453e802606047649715b0f0a433721685d927c390b1f011d4fe295bf4",
+      "after": "19c468532c3bc4c8704d6eeeabb11db833eb94761159c75d398e579a6af01f39"
+    }
+  ],
+  "webkit-ios10-observers2": [
+    {
+      "path": "Source/WebCore/dom/MutationObserverRegistration.cpp",
+      "before": "e5c605e366478f41f58b3a6fde5251c7f6248a2d8889d119b8e4e8ac9797de98",
+      "after": "c33c341d3b38abca7ebc8a67f4bc7bbceca3cea26753840ee3121147cbac6433"
+    }
+  ],
+  "webkit-ios10-retry": [
+    {
+      "path": "Source/WebCore/platform/network/curl/CurlRequest.h",
+      "before": "07cbc093e5d1cabba4ad2ddec3494463f9fb06408457d487a8eb7b4a7bc1bcf5",
+      "after": "3c6ea05dda418b22de7d5d9b283aa0496106035892da2b4f36c6d6f215ae9dae"
+    }
+  ],
+  "webkit-ios10-retry2": [
+    {
+      "path": "Source/WebCore/platform/network/curl/CurlRequest.cpp",
+      "before": "31add825ef56fdd78804e2d18b0b7a4cfaf5637c6c7881268052db8ec95bd2f8",
+      "after": "1ae9916b5328f54f29941b578375d05af31aa7ba8880adbed417fd816721d261"
+    }
+  ],
+  "webkit-ios10-cookies": [
+    {
+      "path": "Source/WebCore/platform/network/curl/CookieJarDB.cpp",
+      "before": "563e3741e5aede3f6563ef826374eec2d4d530c4f2592c4d31d096786addb64c",
+      "after": "f495dc1c9abd7c3ac268a8f9cbf80f47605dcc14b045fb72062438e5fa294eb8"
+    }
+  ],
+  "webkit-ios10-cookies2": [
+    {
+      "path": "Source/WebCore/platform/network/curl/CookieJarDB.h",
+      "before": "e929881eaaa57395a08d2b075b7903c5378f33502d280711ceabf946b039d9de",
+      "after": "c568ac190bf19391608035ff836ab9b42cfbfdecd5e358be38b687bd588326a8"
+    }
+  ],
+  "webkit-ios10-verbindungen": [
+    {
+      "path": "Source/WebCore/platform/network/curl/CurlContext.h",
+      "before": "e4663b08782ed9b5998c059a3d4f499160399134f46756f26e001aebcec89c6d",
+      "after": "651415c58aef72744c8f89f95e18eaff45b1636f8fd25bbe2c370ced7b895206"
+    }
+  ],
+  "webkit-ios10-treffer": [
+    {
+      "path": "Source/WebCore/rendering/StyledMarkedText.cpp",
+      "before": "e7f2d646ab4cbb60e9a5dfe229a88052b7c98038ea7e59a0fab18427ddf0bf28",
+      "after": "bba21844ff164ab2741b1e00d242062468af2e546bf3472822bdb06e3b1c0ec6"
+    }
+  ],
+  "webkit-ios10-treffer2": [
+    {
+      "path": "Source/WebCore/editing/CachedMatchFinder.cpp",
+      "before": "bcdd4b7309c3b9658b2f4c2ccb72a52fe54d9dc215259e2aba7e5f3dbcff6f4b",
+      "after": "82c1f5084a82408f0dafd44eb26853a41238b74b10332499233a5c7bb4eaeca7"
+    }
+  ],
+  "webkit-ios10-maus": [
+    {
+      "path": "Source/WebCore/page/EventHandler.cpp",
+      "before": "28fe656ae42de397a5a2782198cdcbc13662b01419917e1fb005e85d03e65fe1",
+      "after": "4c61726ec51ca7786de7564286660fb2b10b5ee0828155bb940ddc52c696e463"
+    }
+  ],
+  "webkit-ios10-leisten": [
+    {
+      "path": "Source/WebCore/rendering/RenderScrollbar.cpp",
+      "before": "79b83b0c90c8ac3a53cd82419337046cdc35cff05127cf04e90d5bbafa2dbe14",
+      "after": "007d597a0781938733a5f03dc9026f51adb258d639ca27b1ea4b2ad8253a4966"
+    }
+  ],
+  "webkit-ios10-leisten2": [
+    {
+      "path": "Source/WebCore/rendering/RenderLayerScrollableArea.cpp",
+      "before": "9314989da6d161ecf081dc5c65b107204a5ebafb4e5e0240c85043655e43ae01",
+      "after": "7477f3805b034ccd87ff90ad32baa9259df0cd83fd50f1db39343417515469ee"
+    }
+  ],
+  "webkit-ios10-bloecke": [
+    {
+      "path": "Source/JavaScriptCore/heap/FastMallocAlignedMemoryAllocator.cpp",
+      "before": "7466c682cca0ac51fb3a74a6aaa6ab534a08840b40bed0320aac5bb55961afa9",
+      "after": "4352d0535fbdee5d1cb37d63cb261c0c72bdf1f8348ce44b36f42fdae949389d"
+    }
+  ],
+  "webkit-ios10-zeiger": [
+    {
+      "path": "Source/WebCore/page/EventHandler.cpp",
+      "before": "4c61726ec51ca7786de7564286660fb2b10b5ee0828155bb940ddc52c696e463",
+      "after": "329c5b202d17cb69a74b3f6cd91306fda13edb34fc51f33b41e8fb82dae23495"
+    }
+  ],
+  "webkit-ios10-zeiger2": [
+    {
+      "path": "Source/WebCore/page/PointerCaptureController.h",
+      "before": "661e8c29a1a687c0e6ea8df9b4a38de908994ea308526e2a0442378d79633216",
+      "after": "10188eac50eadc0f8c4f92e51b3de4195020ccff683909458e83b23b5ef3480f"
+    }
+  ],
+  "webkit-ios10-zeiger3": [
+    {
+      "path": "Source/WebCore/page/PointerCaptureController.cpp",
+      "before": "a7142aeb17bb22a01889e8b84759ac9a0b8e054b0ae04cb93553635c3bb8af82",
+      "after": "dae5b4bbebad5df4c9ca6ac08ff950a5e0404ed5eb0404c2b1b91ea53e426eb3"
+    }
+  ],
+  "webkit-ios10-zeiger4": [
+    {
+      "path": "Source/WebCore/dom/PointerEvent.h",
+      "before": "2f8cc5632733ee0a7f177baac6ad8d3674d8fc76f277f33efb84f8a1cf085982",
+      "after": "48baf9e68bb629bcd7050eb7e5c3bdf27c89a4ab29b41fa8812fd98b0ee58270"
+    }
+  ],
+  "webkit-ios10-zeiger5": [
+    {
+      "path": "Source/WebCore/dom/glib/PointerEventGLib.cpp",
+      "before": "127c22e25bda993c87bee0f8ab6c234e1296dfe1b9550933b881668a1bed8a4c",
+      "after": "6ba55e96d609fd5006b20b073de7afddb25d20039703cccb669877e408342e8d"
+    }
+  ],
+  "webkit-ios10-zeiger6": [
+    {
+      "path": "Source/WebCore/SourcesYozora.txt",
+      "before": "30766f96c262f01f31a677c8c69ab2dc787d36229b6834df764676b8a89024cd",
+      "after": "41ca01760a32a4e5b87995b9d555a86b55cd37e0bd9717d2335a716db485ad90"
+    }
+  ],
+  "webkit-ios10-jitplatz": [
+    {
+      "path": "Source/JavaScriptCore/jit/ExecutableAllocator.cpp",
+      "before": "73b1bea3824238537b1f226f87487e88e6deb2525eb468b1c80902a7186863ac",
+      "after": "b174f3e965b1c40fe1984e9299fb34dae94b95c410c567036d8bbba8153ce26f"
+    }
   ]
 }

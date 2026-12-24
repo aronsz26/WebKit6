@@ -1,0 +1,14 @@
+--- a/Source/WebCore/rendering/RenderLayerScrollableArea.cpp
++++ b/Source/WebCore/rendering/RenderLayerScrollableArea.cpp
+@@ -903,9 +903,9 @@
+     RefPtr element = actualRenderBox ? actualRenderBox->element() : nullptr;
+     if (usesLegacyScrollbarStyle && element)
+         widget = RenderScrollbar::createCustomScrollbar(*this, orientation, element.get());
+-    else {
++    else
+         widget = Scrollbar::createNativeScrollbar(*this, orientation, scrollbarWidthStyle());
+-        
++    if (!widget->isCustomScrollbar()) {
+         didAddScrollbar(widget.get(), orientation);
+         if (Ref page = m_layer.page(); page->isMonitoringWheelEvents())
+             scrollAnimator().setWheelEventTestMonitor(page->wheelEventTestMonitor());

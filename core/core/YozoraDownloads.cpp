@@ -3,7 +3,11 @@
 #include "yozora_core.h"
 #include "YozoraCookies.h"
 #include "YozoraCoreThread.h"
+#include "BlobData.h"
+#include "BlobRegistry.h"
+#include "BlobRegistryImpl.h"
 #include "CurlRequest.h"
+#include "DataURLDecoder.h"
 #include "yozora_debug.h"
 #include "yozora_transfer.h"
 #include "CurlRequestClient.h"
@@ -24,6 +28,7 @@
 #include <vector>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <wtf/FileSystem.h>
 #include <wtf/RefCounted.h>
 #include <wtf/text/MakeString.h>
 
@@ -153,12 +158,20 @@ public:
     unsigned id() const { return m_id; }
     bool running() const { return m_started; }
     bool paused() const { return m_paused; }
+    void setLocal(Vector<uint8_t>&& bytes, const String& type)
+    {
+        m_local = WTF::move(bytes);
+        m_localType = type;
+    }
 
     void begin()
     {
         m_started = true;
         update([](yozora_download& item) { item.state = YOZORA_DOWNLOAD_RUNNING; });
-        send();
+        if (m_local)
+            saveLocal();
+        else
+            send();
     }
     void cancel()
     {
@@ -282,6 +295,73 @@ private:
         update([](yozora_download& item) { item.received = 0; });
     }
 
+    // picks the name and opens the part file. false after a failure, the job is over then
+    bool openPart(const String& type, const std::string& serverName, long long total, bool append)
+    {
+        // the name is chosen once: a resumed download keeps its file
+        if (m_part.empty()) {
+            // the name comes from the response when the page did not give one, and a file never replaces another
+            std::string suggested = !m_suggested.empty() ? m_suggested : serverName;
+            // without a name from the server the last part of the address names the file
+            if (suggested.empty())
+                suggested = decode_percent(std::string(m_request.url().lastPathComponent().toString().utf8().data()));
+            std::string name = clean_name(suggested);
+            // google images serves pictures at /images, quick look needs the extension
+                if (type.startsWithIgnoringASCIICase("image/"_s)) {
+                auto extension = MIMETypeRegistry::preferredExtensionForMIMEType(type);
+                auto dot = name.rfind('.');
+                if (!extension.isEmpty() && (dot == std::string::npos
+                    || !equalIgnoringASCIICase(MIMETypeRegistry::mimeTypeForExtension(String::fromUTF8(name.c_str() + dot + 1)), type))) {
+                    auto suffix = makeString('.', extension).utf8();
+                    name = clean_name(name, 120 - suffix.length()) + suffix.data();
+                }
+            }
+            std::string dir;
+            pthread_mutex_lock(&items_lock);
+            dir = directory();
+            pthread_mutex_unlock(&items_lock);
+            if (dir.empty())
+                return fail("No folder for downloads"), false;
+            // a folder that exists already is the normal case, any other refusal is the reason shown for the file
+            if (mkdir(dir.c_str(), 0755) && errno != EEXIST) {
+                std::string reason = std::string("The downloads folder is not available: ") + std::strerror(errno);
+                return fail(reason.c_str()), false;
+            }
+            name = unique_name(dir, name);
+            m_path = dir + "/" + name;
+            m_part = m_path + ".part";
+        }
+        m_file = std::fopen(m_part.c_str(), append ? "ab" : "wb");
+        if (!m_file) {
+            std::string reason = std::string("The file could not be created: ") + std::strerror(errno);
+            return fail(reason.c_str()), false;
+        }
+        m_partExists = true;
+        m_partIntact = true;
+        auto name = m_path.substr(m_path.rfind('/') + 1);
+        update([&](yozora_download& item) {
+            yozora_transfer_copy_text(item.name, sizeof(item.name), name.c_str());
+            yozora_transfer_copy_text(item.path, sizeof(item.path), m_path.c_str());
+            item.total = total;
+            item.received = static_cast<long long>(m_received);
+        });
+        return true;
+    }
+
+    // what the page made itself, a data or blob address: its bytes were read when the download was asked for
+    void saveLocal()
+    {
+        Ref protectedThis { *this };
+        if (!openPart(m_localType, { }, static_cast<long long>(m_local->size()), false))
+            return;
+        auto bytes = std::exchange(m_local, std::nullopt);
+        if (!bytes->isEmpty() && std::fwrite(bytes->span().data(), 1, bytes->size(), m_file) != bytes->size())
+            return fail(errno == ENOSPC ? "No space left on the device" : "The file could not be written");
+        m_received = bytes->size();
+        update([&](yozora_download& item) { item.received = static_cast<long long>(m_received); });
+        finish(YOZORA_DOWNLOAD_DONE, nullptr);
+    }
+
     void curlDidSendData(CurlRequest&, unsigned long long, unsigned long long) final { }
 
     void curlDidReceiveResponse(CurlRequest& request, CurlResponse&& response) final
@@ -345,54 +425,8 @@ private:
             m_validator = strongTag ? std::string(etag.data()) : (modified.length() ? std::string(modified.data()) : std::string());
             m_resumable = !m_validator.empty() && parsed.httpHeaderField(HTTPHeaderName::AcceptRanges).convertToASCIILowercase().contains("bytes"_s);
         }
-        // the name is chosen once: a resumed download keeps its file
-        if (m_part.empty()) {
-            // the name comes from the response when the page did not give one, and a file never replaces another
-            std::string suggested = !m_suggested.empty() ? m_suggested : std::string(parsed.suggestedFilename().utf8().data());
-            // without a name from the server the last part of the address names the file
-            if (suggested.empty())
-                suggested = decode_percent(std::string(m_request.url().lastPathComponent().toString().utf8().data()));
-            std::string name = clean_name(suggested);
-            // google images serves pictures at /images, quick look needs the extension
-            auto type = parsed.mimeType();
-            if (type.startsWithIgnoringASCIICase("image/"_s)) {
-                auto extension = MIMETypeRegistry::preferredExtensionForMIMEType(type);
-                auto dot = name.rfind('.');
-                if (!extension.isEmpty() && (dot == std::string::npos
-                    || !equalIgnoringASCIICase(MIMETypeRegistry::mimeTypeForExtension(String::fromUTF8(name.c_str() + dot + 1)), type))) {
-                    auto suffix = makeString('.', extension).utf8();
-                    name = clean_name(name, 120 - suffix.length()) + suffix.data();
-                }
-            }
-            std::string dir;
-            pthread_mutex_lock(&items_lock);
-            dir = directory();
-            pthread_mutex_unlock(&items_lock);
-            if (dir.empty())
-                return fail("No folder for downloads");
-            // a folder that exists already is the normal case, any other refusal is the reason shown for the file
-            if (mkdir(dir.c_str(), 0755) && errno != EEXIST) {
-                std::string reason = std::string("The downloads folder is not available: ") + std::strerror(errno);
-                return fail(reason.c_str());
-            }
-            name = unique_name(dir, name);
-            m_path = dir + "/" + name;
-            m_part = m_path + ".part";
-        }
-        m_file = std::fopen(m_part.c_str(), partial ? "ab" : "wb");
-        if (!m_file) {
-            std::string reason = std::string("The file could not be created: ") + std::strerror(errno);
-            return fail(reason.c_str());
-        }
-        m_partExists = true;
-        m_partIntact = true;
-        auto name = m_path.substr(m_path.rfind('/') + 1);
-        update([&](yozora_download& item) {
-            yozora_transfer_copy_text(item.name, sizeof(item.name), name.c_str());
-            yozora_transfer_copy_text(item.path, sizeof(item.path), m_path.c_str());
-            item.total = total;
-            item.received = static_cast<long long>(m_received);
-        });
+        if (!openPart(parsed.mimeType(), std::string(parsed.suggestedFilename().utf8().data()), total, partial))
+            return;
         // the transfer waits for the client to accept the response before it sends the body
         request.completeDidReceiveResponse();
     }
@@ -446,7 +480,43 @@ private:
     // the request in flight asks for the rest of the file, and a 416 to it has already been tried again once
     bool m_ranged { false };
     bool m_rangeRetried { false };
+    std::optional<Vector<uint8_t>> m_local;
+    String m_localType;
 };
+
+// the bytes behind a data or blob address. pages revoke the address right after the click, so they are read at once
+std::optional<Vector<uint8_t>> read_local(const URL& url, String& type)
+{
+    if (url.protocolIsData()) {
+        auto decoded = DataURLDecoder::decode(url);
+        if (!decoded)
+            return std::nullopt;
+        type = decoded->mimeType;
+        return WTF::move(decoded->data);
+    }
+    auto* registry = blobRegistry()->blobRegistryImpl();
+    RefPtr blob = registry ? registry->blobDataFromURL(url) : nullptr;
+    if (!blob)
+        return std::nullopt;
+    type = blob->contentType();
+    Vector<uint8_t> bytes;
+    bool read = true;
+    for (auto& item : blob->items()) {
+        long long offset = item.offset(), length = item.length();
+        item.switchOn([&](const DataSegment& data) {
+            bytes.append(data.span().subspan(offset, length));
+        }, [&](BlobDataFileReference& file) {
+            auto whole = FileSystem::readEntireFile(file.path());
+            if (!whole || offset + length > static_cast<long long>(whole->size()))
+                read = false;
+            else
+                bytes.append(whole->span().subspan(offset, length));
+        });
+    }
+    if (!read)
+        return std::nullopt;
+    return bytes;
+}
 
 // the next waiting downloads take the free places
 void pump()
@@ -471,7 +541,13 @@ namespace YozoraDownloads {
 bool start(const ResourceRequest& original, const String& suggestedName)
 {
     ResourceRequest request { URL(original.url()) };
-    if (!request.url().protocolIsInHTTPFamily())
+    std::optional<Vector<uint8_t>> local;
+    String localType;
+    if (request.url().protocolIsData() || request.url().protocolIsBlob()) {
+        local = read_local(request.url(), localType);
+        if (!local)
+            return false;
+    } else if (!request.url().protocolIsInHTTPFamily())
         return false;
     // the file is asked for the way the page asked for it, with the address of the page as the referrer
     request.setHTTPMethod("GET"_s);
@@ -496,11 +572,15 @@ bool start(const ResourceRequest& original, const String& suggestedName)
     yozora_download item { };
     item.id = id;
     item.state = YOZORA_DOWNLOAD_QUEUED;
-    auto text = request.url().string().utf8();
+    auto text = (local ? suggestedName : request.url().string()).utf8();
     yozora_transfer_copy_text(item.name, sizeof(item.name), text.data());
     list.push_back(item);
     pthread_mutex_unlock(&items_lock);
-    jobs().push_back(Job::create(id, request, suggestedName));
+    // the address of a data file is the whole file
+    Ref job = Job::create(id, local ? ResourceRequest { } : request, suggestedName);
+    if (local)
+        job->setLocal(WTF::move(*local), localType);
+    jobs().push_back(WTF::move(job));
     pump();
     return true;
 }

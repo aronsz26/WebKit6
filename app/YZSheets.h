@@ -1,5 +1,9 @@
 #import <UIKit/UIKit.h>
 
+/* the lists and pickers look like the ones of ios 7 to 10 (a gray tray with a bar, wheels for a list) instead of the design of the app.
+   set once before the first sheet */
+extern BOOL YZSheetSystemLook;
+
 /* a material 3 bottom sheet: a scrim and a panel with a handle rising on the emphasized curve, a title and an
    optional done button. the scrim or the system cancel closes it. an ipad panel is a column of up to 560
    points. the blocks run once on the main thread after the sheet starts to leave */

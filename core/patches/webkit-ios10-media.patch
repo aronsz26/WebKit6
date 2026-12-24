@@ -1,0 +1,35 @@
+--- a/Source/WebCore/rendering/adwaita/RenderThemeAdwaita.cpp
++++ b/Source/WebCore/rendering/adwaita/RenderThemeAdwaita.cpp
+@@ -27,6 +27,10 @@
+ #include "config.h"
+ #include "RenderThemeAdwaita.h"
+ 
++#if PLATFORM(YOZORA)
++#include "YozoraMediaIcons.h"
++#endif
++
+ #if USE(THEME_ADWAITA)
+ 
+ #include "Adwaita.h"
+@@ -237,6 +241,12 @@
+     if (!data)
+         return nullptr;
+     return SharedBuffer::create(WTF::move(*data));
++#elif PLATFORM(YOZORA)
++    auto* icon = yozoraMediaIcon(makeString(iconName, '.', iconType).latin1().data());
++    auto data = icon ? base64Decode(String::fromLatin1(icon)) : std::nullopt;
++    if (!data)
++        return nullptr;
++    return SharedBuffer::create(WTF::move(*data));
+ #else
+     return nullptr;
+ #endif
+@@ -256,6 +266,8 @@
+     if (!data)
+         return { };
+     return base64EncodeToString(data->span());
++#elif PLATFORM(YOZORA)
++    return String::fromLatin1(yozoraMediaIcon(makeString(iconName, '.', iconType).latin1().data()));
+ #else
+     return { };
+ #endif

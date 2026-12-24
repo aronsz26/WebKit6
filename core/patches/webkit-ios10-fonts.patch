@@ -1,0 +1,64 @@
+--- a/Source/ThirdParty/skia/src/ports/SkFontHost_FreeType.cpp
++++ b/Source/ThirdParty/skia/src/ports/SkFontHost_FreeType.cpp
+@@ -68,6 +68,19 @@
+ 
+ using namespace skia_private;
+ 
++// the fonts of apple count their weight from 0 to 2 around a regular of 1 (San Francisco of ios 10)
++static int yozoraAppleWeight(SkScalar value) {
++    static constexpr struct { float axis; int weight; } steps[] = {
++        { 0, 100 }, { 0.69f, 300 }, { 1, 400 }, { 1.18f, 500 }, { 1.318f, 600 }, { 1.5f, 700 }, { 1.68f, 800 }, { 1.764f, 900 }, { 2, 950 } };
++    for (size_t i = 1; i < std::size(steps); ++i) {
++        if (value <= steps[i].axis) {
++            float part = (value - steps[i - 1].axis) / (steps[i].axis - steps[i - 1].axis);
++            return SkScalarRoundToInt(steps[i - 1].weight + part * (steps[i].weight - steps[i - 1].weight));
++        }
++    }
++    return 950;
++}
++
+ namespace {
+ [[maybe_unused]] static inline const constexpr bool kSkShowTextBlitCoverage = false;
+ 
+@@ -2201,6 +2214,7 @@
+             static constexpr SkFourByteTag wdthTag = SkSetFourByteTag('w', 'd', 't', 'h');
+             static constexpr SkFourByteTag slntTag = SkSetFourByteTag('s', 'l', 'n', 't');
+             std::optional<size_t> wghtIndex;
++            std::optional<size_t> appleWeight;
+             std::optional<size_t> wdthIndex;
+             std::optional<size_t> slntIndex;
+             for(size_t i = 0; i < numAxes; ++i) {
+@@ -2209,6 +2223,8 @@
+                     SkScalar wghtRange = axisDefinitions[i].max - axisDefinitions[i].min;
+                     if (wghtRange > 5 && wghtRange <= 1000 && axisDefinitions[i].max <= 1000) {
+                         wghtIndex = i;
++                    } else if (axisDefinitions[i].max < 5) {
++                        appleWeight = i;
+                     }
+                 }
+                 if (axisDefinitions[i].tag == wdthTag) {
+@@ -2223,11 +2239,14 @@
+                 }
+             }
+             AutoSTMalloc<4, FT_Fixed> coords(numAxes);
+-            if ((wghtIndex || wdthIndex || slntIndex) &&
++            if ((wghtIndex || appleWeight || wdthIndex || slntIndex) &&
+                 !FT_Get_Var_Design_Coordinates(face.get(), numAxes, coords.get())) {
+                 if (wghtIndex) {
+                     SkASSERT(*wghtIndex < numAxes);
+                     weight = SkFixedRoundToInt(coords[*wghtIndex]);
++                }
++                if (appleWeight) {
++                    weight = yozoraAppleWeight(SkFixedToScalar(coords[*appleWeight]));
+                 }
+                 if (wdthIndex) {
+                     SkASSERT(*wdthIndex < numAxes);
+@@ -2405,6 +2424,8 @@
+                 SkScalar wghtRange = axisMax - axisMin;
+                 if (wghtRange > 5 && wghtRange <= 1000 && axisMax <= 1000) {
+                     weight = SkFixedRoundToInt(axisValues[i]);
++                } else if (axisMax < 5) {
++                    weight = yozoraAppleWeight(SkFixedToScalar(axisValues[i]));
+                 }
+             }
+             if (axisDefinition.tag == wdthTag) {

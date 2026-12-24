@@ -30,7 +30,7 @@ esac
 yozora_webgl="${YOZORA_WEBGL:-ON}"
 # the malloc of ios 6 is slow under many small allocations, YOZORA_MALLOC=mimalloc uses the one webkit ships
 yozora_malloc_options="-DUSE_SYSTEM_MALLOC=ON"
-[[ "${YOZORA_MALLOC:-system}" != mimalloc ]] || yozora_malloc_options="-DUSE_SYSTEM_MALLOC=OFF -DUSE_MIMALLOC=ON -DMI_EXTRA_CPPDEFS=MI_DEFAULT_ARENA_RESERVE=32768L"
+[[ "${YOZORA_MALLOC:-system}" != mimalloc ]] || yozora_malloc_options="-DUSE_SYSTEM_MALLOC=OFF -DUSE_MIMALLOC=ON -DMI_NO_OPT_ARCH=ON -DMI_EXTRA_CPPDEFS=MI_DEFAULT_ARENA_RESERVE=32768L"
 # empty: the slice decides (arm64 uses the webassembly of javascriptcore, which the optimizing compiler needs, armv7 has an engine of its own)
 yozora_wasm_choice="${YOZORA_WASM:-}"
 [[ "${yozora_webgl}" == ON || "${yozora_webgl}" == OFF ]] || { echo 'yozora: YOZORA_WEBGL must be ON or OFF' >&2; exit 1; }
@@ -56,7 +56,9 @@ yozora_gperf="${YOZORA_GPERF:-${YOZORA_CORE_TOOLS:-${yozora_deps}/host/tools}/bi
 [[ -x "${yozora_gperf}" ]] || { echo 'yozora: build host gperf with meow build core-tools' >&2; exit 1; }
 python3 -B "${yozora_root}/scripts/fetch_darwin_sources.py"
 python3 -B "${yozora_root}/scripts/fetch_network_sources.py"
-for yozora_patch in webkit-ios webkit-yozora webkit-yozora-media webkit-yozora-ios webkit-yozora-dns webkit-yozora-ios-proxy webkit-yozora-gcm webkit-yozora-jit webkit-yozora-jit-writer webkit-yozora-metal webkit-classic; do
+for yozora_patch in webkit-ios webkit-yozora webkit-yozora-media webkit-yozora-ios webkit-yozora-dns webkit-yozora-ios-proxy webkit-yozora-gcm webkit-yozora-jit webkit-yozora-jit-writer webkit-yozora-metal webkit-classic webkit-ios10 webkit-ios10-touch webkit-ios10-fonts webkit-ios10-tracking webkit-ios10-worker webkit-ios10-loadlog webkit-ios10-media webkit-ios10-mimalloc webkit-ios10-observers webkit-ios10-observers2 webkit-ios10-retry webkit-ios10-retry2 webkit-ios10-cookies webkit-ios10-cookies2 webkit-ios10-verbindungen webkit-ios10-treffer webkit-ios10-treffer2 webkit-ios10-maus webkit-ios10-leisten webkit-ios10-leisten2 webkit-ios10-bloecke webkit-ios10-zeiger webkit-ios10-zeiger2 webkit-ios10-zeiger3 webkit-ios10-zeiger4 webkit-ios10-zeiger5 webkit-ios10-zeiger6 webkit-ios10-jitplatz; do
+    # spacing for the San Francisco of ios 10, armv7 has neither that font nor thread_local
+    [[ "${yozora_patch}" != webkit-ios10-tracking || "${YOZORA_SLICES:-}" != armv7 ]] || continue
     python3 -B "${yozora_root}/scripts/apply_core_patches.py" "${yozora_source}" "${yozora_patch}"
 done
 # YOZORA_SLICES limits the build to one slice, the universal archives need both
@@ -64,7 +66,7 @@ yozora_slices="${YOZORA_SLICES:-armv7 arm64}"
 [[ "${yozora_slices}" == "armv7 arm64" || "${yozora_slices}" == armv7 || "${yozora_slices}" == arm64 ]] || { echo 'yozora: YOZORA_SLICES must be armv7, arm64 or "armv7 arm64"' >&2; exit 1; }
 for YOZORA_SLICE in ${yozora_slices}; do
     export YOZORA_SLICE
-    export YOZORA_SLICE_MIN=7.0
+    export YOZORA_SLICE_MIN="${YOZORA_ARM64_MIN:-7.0}"
     [[ "${YOZORA_SLICE}" != armv7 ]] || export YOZORA_SLICE_MIN=6.0
     if [[ "${YOZORA_SLICE}" == armv7 ]]; then
         export YOZORA_SLICE_SDK="${YOZORA_SDK_V7:-${yozora_deps}/sdk/iPhoneOS-armv7.sdk}"
@@ -104,7 +106,9 @@ for YOZORA_SLICE in ${yozora_slices}; do
         if [[ "${yozora_wasm}" == ON ]]; then
             yozora_js_options="${yozora_js_options} -DENABLE_WEBASSEMBLY_BBQJIT=ON -DENABLE_WEBASSEMBLY_OMGJIT=ON"
         fi
-        yozora_flags="${yozora_flags} -mcpu=apple-a7"
+        yozora_flags="${yozora_flags} -mcpu=${YOZORA_ARM64_CPU:-apple-a7}"
+        # a build that counts what pages run, or one that uses the counts (ios10/pgo)
+        yozora_flags="${yozora_flags} ${YOZORA_PROFILE_FLAGS:-}"
     fi
     # a cmake tree keeps the absolute path it was configured under and cannot be moved: after the project moved, cmake fails or a new tree
     # is built from nothing, so say it here
@@ -127,7 +131,7 @@ for YOZORA_SLICE in ${yozora_slices}; do
     cmake -S "${yozora_source}" -B "${yozora_build}/${YOZORA_SLICE}" -G Ninja \
         -DCMAKE_TOOLCHAIN_FILE="${yozora_root}/core/IOSToolchain.cmake" -DPORT=Yozora -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_FLAGS="${yozora_flags}" \
-        -DCMAKE_CXX_STANDARD_LIBRARIES="\"${yozora_runtime}/lib/libc++.a\" \"${yozora_runtime}/lib/libc++abi.a\"" \
+        -DCMAKE_CXX_STANDARD_LIBRARIES="\"${yozora_runtime}/lib/libc++.a\" \"${yozora_runtime}/lib/libc++abi.a\" ${YOZORA_PROFILE_LIBS:-}" \
         -DCMAKE_PROJECT_INCLUDE="${yozora_root}/core/WebCoreIOSProbe.cmake" \
         -DYOZORA_LLVM_SRC="${yozora_llvm}" -DYOZORA_DARWIN_ROOT="${yozora_root}/core/darwin" -DYOZORA_WEBCORE_ROOT="${yozora_root}/core/webcore" \
         -DYOZORA_ICU_ROOT="${yozora_icu}" -DRuby_EXECUTABLE="${yozora_ruby}" -DGPERF_EXECUTABLE="${yozora_gperf}" \

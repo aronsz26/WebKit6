@@ -1,0 +1,54 @@
+--- a/Source/WebCore/loader/DocumentLoader.cpp
++++ b/Source/WebCore/loader/DocumentLoader.cpp
+@@ -288,6 +288,9 @@
+     protect(frameLoader()->client())->setMainDocumentError(this, error);
+ }
+ 
++// how far the load of the main frame got, for the message about its end
++static int yozoraLoadStep;
++
+ void DocumentLoader::mainReceivedError(const ResourceError& error, LoadWillContinueInAnotherProcess loadWillContinueInAnotherProcess)
+ {
+     ASSERT(!error.isNull());
+@@ -306,6 +309,8 @@
+         protect(frameLoader()->client())->dispatchDidFailLoading(this, *m_identifierForLoadWithoutResourceLoader, error);
+     }
+ 
++    if (m_frame && m_frame->isMainFrame())
++        std::fprintf(stderr, "yozora: main resource error %d first byte %d step %d resource %d loader %d ended %d deferred %d policy %d page %d %s\n", error.errorCode(), m_gotFirstByte, yozoraLoadStep, !!m_mainResource, !!mainResourceLoader(), mainResourceLoader() && mainResourceLoader()->reachedTerminalState(), mainResourceLoader() && mainResourceLoader()->defersLoading(), m_waitingForNavigationPolicy, m_frame->page() && m_frame->page()->defersLoading(), error.localizedDescription().utf8().data());
+     setMainDocumentError(error);
+     clearMainResourceLoader();
+     protect(frameLoader())->receivedMainResourceError(error, loadWillContinueInAnotherProcess);
+@@ -1376,8 +1381,10 @@
+             protect(frameLoader())->receivedFirstData();
+ 
+         // The load could be canceled under receivedFirstData(), which makes delegate calls and even sometimes dispatches DOM events.
+-        if (!isLoading())
++        if (!isLoading()) {
++            std::fprintf(stderr, "yozora: load gone at the first data, %d %s\n", m_mainDocumentError.errorCode(), m_mainDocumentError.localizedDescription().utf8().data());
+             return;
++        }
+ 
+         // Under site isolation, receivedFirstData() commits the provisional frame into the
+         // frame tree via commitProvisionalFrame(), setting the correct parent. Re-register
+@@ -2183,6 +2190,8 @@
+ 
+ void DocumentLoader::startLoadingMainResource()
+ {
++    if (m_frame && m_frame->isMainFrame())
++        yozoraLoadStep = 1;
+     RefPtr frame = m_frame.get();
+     m_canUseServiceWorkers = canUseServiceWorkers(frame.get());
+     m_mainDocumentError = ResourceError();
+@@ -2323,7 +2332,11 @@
+     else
+         mainResourceRequest.resourceRequest().setShouldBlockThirdPartyStorage(frameLoader()->frame().settings().storageBlockingPolicy() == StorageBlockingPolicy::BlockThirdParty);
+ 
++    if (frame->isMainFrame())
++        yozoraLoadStep = 2;
+     auto mainResourceOrError = m_cachedResourceLoader->requestMainResource(WTF::move(mainResourceRequest));
++    if (frame->isMainFrame())
++        yozoraLoadStep = mainResourceOrError ? 3 : 4;
+ 
+     if (!mainResourceOrError) {
+         // The frame may have gone away if this load was cancelled synchronously and this was the last pending load.

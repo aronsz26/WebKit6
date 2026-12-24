@@ -1,0 +1,10 @@
+--- a/Source/WebCore/platform/network/curl/CurlRequest.h
++++ b/Source/WebCore/platform/network/curl/CurlRequest.h
+@@ -155,6 +155,7 @@
+ 
+     CurlResponse m_response;
+     bool m_didStartTransfer { false };
++    bool m_retried { false };
+     bool m_didReceiveResponse { false };
+     bool m_didNotifyResponse { false };
+     bool m_didReturnFromNotify { false };

@@ -1,3 +1,5 @@
+#include <errno.h>
+#include <string.h>
 #import "YZStreamProxy.h"
 #import "YZCertificates.h"
 #import <AVFoundation/AVFoundation.h>
@@ -103,7 +105,7 @@ static void YZFilesRelease(void *context) {
 #endif
     yozora_proxy_status status = yozora_proxy_start(&config, &_proxy);
     if (status != YOZORA_PROXY_OK) {
-        NSLog(@"yozora: the stream proxy did not start (%d)", (int)status);
+        NSLog(@"yozora: the stream proxy did not start (%d, %s)", (int)status, strerror(errno));
         _proxy = NULL;
         return NO;
     }

@@ -6,6 +6,7 @@
 #endif
 
 #include <skia/core/SkCanvas.h>
+#include <skia/core/SkRRect.h>
 #include <skia/core/SkImage.h>
 #include <skia/core/SkPicture.h>
 #include <skia/core/SkM44.h>
@@ -764,7 +765,9 @@ struct Raster::State {
             masks[layer.id] = layer.mask;
             auto parent_solid = solid.find(layer.parent);
             bool layer_solid = (parent_solid == solid.end() || parent_solid->second) && layer.opacity >= 1 && !layer.mask && !mask_layers.count(layer.id)
-                && recorded.animations.empty() && !layer.preserves_3d && !layer.hidden;
+                && recorded.animations.empty() && !layer.preserves_3d && !layer.hidden
+                // what lies under a cut corner shows
+                && !std::any_of(layer.clip_radius, layer.clip_radius + 4, [](float radius) { return radius > 0; });
             solid[layer.id] = layer_solid;
             auto parent_domain = domains.find(layer.parent);
             int domain = layer.fixed || layer.sticky.scroll_id ? 1 : (parent_domain == domains.end() ? 0 : parent_domain->second);
@@ -1111,8 +1114,14 @@ struct Raster::State {
             return;
         canvas.save();
         canvas.concat(layerMatrix(layer));
-        if (layer.clips && !layer.viewport_clip)
-            canvas.clipRect(SkRect::MakeXYWH(layer.bounds_x, layer.bounds_y, layer.width, layer.height));
+        if (layer.clips && !layer.viewport_clip) {
+            SkVector radii[4];
+            for (int i = 0; i < 4; ++i)
+                radii[i] = { layer.clip_radius[i], layer.clip_radius[i] };
+            SkRRect shape;
+            shape.setRectRadii(SkRect::MakeXYWH(layer.bounds_x, layer.bounds_y, layer.width, layer.height), radii);
+            canvas.clipRRect(shape, shape.isRect() ? false : true);
+        }
         bool transparency = layer.opacity < 1 || layer.mask;
         if (transparency)
             canvas.saveLayerAlphaf(nullptr, layer.opacity);
