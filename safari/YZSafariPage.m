@@ -193,7 +193,12 @@ enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScr
     [active show];
     for (YZSafariPage *page in pages)
         [page pumpAtTime:link.timestamp];
-    NSInteger interval = [active busy] ? 1 : 2;
+    static CFTimeInterval lastBusy;
+    BOOL busy = [active busy];
+    if (busy)
+        lastBusy = link.timestamp;
+    // a page that rests is looked at less often. a finger ends that at once
+    NSInteger interval = busy ? 1 : link.timestamp - lastBusy < 1 ? 2 : 4;
     if (link.frameInterval != interval)
         link.frameInterval = interval;
 }
@@ -1580,6 +1585,11 @@ static void YZStartEngine(void) {
     if (_core)
         yozora_core_tap(_core, (int)point.x, (int)point.y);
 }
+- (void)pageViewTouched:(YZPageView *)view {
+    (void)view;
+    YZLink.frameInterval = 1;
+}
+
 - (void)pageViewDidScroll:(YZPageView *)view { (void)view; }
 - (void)pageViewDidChangeRasterFactor:(YZPageView *)view {
     (void)view;

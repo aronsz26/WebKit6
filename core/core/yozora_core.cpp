@@ -64,6 +64,7 @@
 #include "MemoryCache.h"
 #include "MemoryRelease.h"
 #include "PerformanceLogging.h"
+#include "MediaProducer.h"
 #include "PageConfiguration.h"
 #include "PlatformScreen.h"
 #include "RenderBox.h"
@@ -1948,6 +1949,36 @@ static void apply_scroll_request(yozora_core& core)
     core.rendering = true;
 }
 
+// some pages search themselves from a timer for ever, for ads most of the time, and keep a processor busy while nobody touches them. once nothing
+// has been touched or has changed for a few seconds, their repeating timers come together once a second, as webkit does it for a page that is
+// covered. the first change or finger ends that
+static void calm_timers(yozora_core& core, bool changed)
+{
+    static constexpr long long quietMs = 3000, sampleMs = 2000;
+    auto calm = [&core](bool on) {
+        if (core.timers_calm == on)
+            return;
+        core.timers_calm = on;
+        core.page->forEachDocument([on](Document& document) { document.setTimerThrottlingEnabled(on); });
+    };
+    long long now = steady_ms();
+    auto playing = core.page->mediaState();
+    if (changed || core.state == YOZORA_LOAD_LOADING || playing.contains(MediaProducerMediaState::IsPlayingAudio) || playing.contains(MediaProducerMediaState::IsPlayingVideo))
+        core.last_change_ms = now;
+    long long quiet = now - std::max(core.last_change_ms, core.last_input_ms.load());
+    if (quiet < quietMs)
+        calm(false);
+    if (now - core.usage_since_ms < sampleMs)
+        return;
+    long long used = YozoraCoreThread::cpuMilliseconds();
+    double share = static_cast<double>(used - core.usage_ms) / (now - core.usage_since_ms);
+    bool measured = core.usage_since_ms;
+    core.usage_since_ms = now;
+    core.usage_ms = used;
+    if (measured && quiet >= quietMs + sampleMs && share > 0.12)
+        calm(true);
+}
+
 static bool core_thread_tick()
 {
     auto stamp_pass = makeScopeExit([] { last_pass_ms = steady_ms(); });
@@ -1975,7 +2006,7 @@ static bool core_thread_tick()
             core->stats.longest_tick_gap_ms = std::max(core->stats.longest_tick_gap_ms, gap_ms);
         }
         apply_scroll_request(*core);
-        tick_core(*core);
+        calm_timers(*core, tick_core(*core));
         publish_selection(*core);
         publish_state(*core);
     }
@@ -2073,6 +2104,8 @@ extern "C" void yozora_core_read_stats(yozora_core* core, yozora_core_stats* sta
 // the move is decided here against the limits the core thread published, so a page that is busy still follows the finger
 extern "C" int yozora_core_scroll(yozora_core* core, int delta_y)
 {
+    if (core)
+        core->last_input_ms = steady_ms();
     if (!core)
         return 0;
     pthread_mutex_lock(&core->lock);
@@ -2088,8 +2121,9 @@ extern "C" int yozora_core_scroll(yozora_core* core, int delta_y)
     }
     pthread_mutex_unlock(&core->lock);
     if (moved) {
-        core->raster->scroll(target, revision);
-        YozoraCoreThread::pageMoves();
+        float speed = core->raster->scroll(target, revision);
+        // half of the screen that is recorded beyond the visible one may pass by until the page is recorded anew
+        YozoraCoreThread::pageMoves(static_cast<int64_t>(core->height * 0.5f / std::max(speed, 1.0f) * 1000000));
         YozoraCoreThread::wake();
     }
     return moved;
@@ -2153,6 +2187,8 @@ extern "C" int yozora_core_scroll_offset(yozora_core* core, uint64_t id, int* x,
 
 extern "C" int yozora_core_scroll_inner(yozora_core* core, int x, int y, int dx, int dy, int* rest_dx, int* rest_dy)
 {
+    if (core)
+        core->last_input_ms = steady_ms();
     int remaining_x = dx, remaining_y = dy;
     bool consumed = false;
     if (core) {
@@ -2646,6 +2682,8 @@ static void cancel_open_touch(yozora_core&, LocalFrame&);
 
 extern "C" void yozora_core_long_press(yozora_core* core, int x, int y)
 {
+    if (core)
+        core->last_input_ms = steady_ms();
     if (!core)
         return;
     int document_y = yozora_core_scroll_y(core) + y;
@@ -3029,6 +3067,8 @@ static void find_touch_action(yozora_core& core, LocalFrame& frame, const IntPoi
 
 extern "C" void yozora_core_tap(yozora_core* core, int x, int y)
 {
+    if (core)
+        core->last_input_ms = steady_ms();
     if (!core)
         return;
     int document_y = yozora_core_scroll_y(core) + y;
@@ -3081,6 +3121,8 @@ extern "C" void yozora_core_long_press_release(yozora_core* core, int x, int y)
 
 extern "C" void yozora_core_touch(yozora_core* core, int phase, int x, int y)
 {
+    if (core)
+        core->last_input_ms = steady_ms();
     if (!core || phase < 0 || phase > 3)
         return;
     int document_y = yozora_core_scroll_y(core) + y;
@@ -3276,6 +3318,8 @@ static void type_character(LocalFrame& frame, char32_t character)
 
 extern "C" int yozora_core_insert_text(yozora_core* core, const char* text)
 {
+    if (core)
+        core->last_input_ms = steady_ms();
     if (!core || !text || yozora_core_input_kind(core) == YOZORA_INPUT_NONE)
         return 0;
     std::string copy(text);
@@ -3292,6 +3336,8 @@ extern "C" int yozora_core_insert_text(yozora_core* core, const char* text)
 
 extern "C" int yozora_core_delete_backward(yozora_core* core)
 {
+    if (core)
+        core->last_input_ms = steady_ms();
     if (!core || yozora_core_input_kind(core) == YOZORA_INPUT_NONE)
         return 0;
     YozoraCoreThread::post([core] {

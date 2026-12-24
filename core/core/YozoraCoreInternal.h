@@ -55,6 +55,12 @@ struct yozora_core {
     std::atomic<bool> empty_page { false };
     // while the page loads on a slow phone no pass draws before this. a touch or a scroll clears it
     MonotonicTime next_loading_pass;
+    // calm_timers: when the page changed last, when it was touched last and the processor time of the thread at the last look
+    bool timers_calm { false };
+    long long last_change_ms { 0 };
+    std::atomic<long long> last_input_ms { 0 };
+    long long usage_since_ms { 0 };
+    long long usage_ms { 0 };
     std::atomic<unsigned> skipped_scripts { 0 };
     RefPtr<WebCore::Page> page;
     // answers to the page for the position of the device, see YozoraGeolocation.cpp. the page lets go of it when it is destroyed

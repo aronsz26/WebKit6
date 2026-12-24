@@ -348,6 +348,8 @@ typedef struct {
 }
 
 - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
+    if ([_delegate respondsToSelector:@selector(pageViewTouched:)])
+        [_delegate pageViewTouched:self];
     // a finger that only holds a block on its way to rest lets it go on afterwards
     _snapHeld = _snaps[0].area || _snaps[1].area;
     // the last slow points of a way do not count, a tap then means the link

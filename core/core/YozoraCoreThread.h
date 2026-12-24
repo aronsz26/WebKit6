@@ -18,8 +18,8 @@ void wake();
 // the time between two passes over a busy page, in microseconds
 void setTickInterval(int64_t);
 // any thread: the interface moves the page under a finger or in a fling. it does that without the core thread, whose passes come less often
-// until the page rests, so the processors are free for the tiles
-void pageMoves();
+// until the page rests, so the processors are free for the tiles. they may stay away for as long as given, in microseconds
+void pageMoves(int64_t);
 // core thread, from inside a pass: the next one follows as soon as waiting events have run
 void hurry();
 // returns true while another frame is needed, quiet pages publish state at a lower rate and timers and

@@ -105,7 +105,12 @@ static float coarse_scale_for(float scale)
 
 namespace Yozora {
 namespace {
+#if defined(__APPLE__) && defined(__arm__)
+// as wide as these phones are held upright. two tiles side by side cost twice the surfaces and layers for the same pixels
+constexpr int tileWidth = 320;
+#else
 constexpr int tileWidth = 256;
+#endif
 constexpr int tileHeight = 128;
 // what a tile costs the budget at least: a page with hundreds of small layers makes hundreds of tiles of a
 // few hundred bytes, each an image and a native layer, so the count is paid in the same budget as the pixels
@@ -248,6 +253,8 @@ struct TileJob {
     void* surface { nullptr };
     size_t budget { 0 };
     bool failed { false };
+    // what the paint took
+    std::chrono::nanoseconds took { 0 };
     // read and written under the lock of the pool
     bool done { false };
 };
@@ -291,7 +298,16 @@ void drawTile(SkCanvas& canvas, SkImage* previous, void* argument)
     canvas.drawPicture(job.picture);
 }
 
+void paintPixels(TileJob&);
+
 void paintTile(TileJob& job)
+{
+    auto began = Clock::now();
+    paintPixels(job);
+    job.took = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - began);
+}
+
+void paintPixels(TileJob& job)
 {
     if (long delay = tileDelayMicroseconds())
         usleep(static_cast<useconds_t>(delay));
@@ -529,6 +545,8 @@ struct Raster::State {
     std::atomic<int> scroll_now { 0 };
     // how fast the page moves, in points a second
     float speed { 0 };
+    // nanoseconds one pixel of a new tile takes, over the last tiles. only the pass thread knows it
+    float pixel_cost { 0 };
     // the side the page moved to last: the margin is wider there and its rows are made first
     int direction { 1 };
     // the document rows the last finished pass held tiles for, a scroll that stays inside needs no pass for the viewport alone
@@ -586,6 +604,14 @@ struct Raster::State {
             || target + static_cast<int>(source.height) > settled_bottom;
     }
 
+    // true when tiles of the screen scale take more than half of the time the page gives them at its speed. they are painted in one go then,
+    // cheap tiles first would only paint everything twice
+    bool tooFastForCrisp(const Scene& source, float points_per_second) const
+    {
+        float pixels = points_per_second * source.width * source.scale * source.scale;
+        return !pixel_cost || pixels * pixel_cost > 0.5e9f;
+    }
+
     // called with the lock held: the page is at y now
     void moved(int y)
     {
@@ -626,9 +652,9 @@ struct Raster::State {
     // a page over the pixel budget gives up tiles beyond the screen, never the frame. a viewport pass makes
     // only the tiles on screen and shows cached margin tiles, so a fast scroll sees pixels before the margin
     // is made
-    std::shared_ptr<yozora_scene> render(const Scene& source, int target, bool flat, uint64_t ticket, bool viewport_only, bool coarse)
+    std::shared_ptr<yozora_scene> render(const Scene& source, int target, bool flat, uint64_t ticket, bool viewport_only, bool fast, bool coarse)
     {
-        return renderPass(source, target, flat, ticket, margin(source), viewport_only, coarse);
+        return renderPass(source, target, flat, ticket, margin(source), viewport_only, fast, coarse);
     }
 
     // a matrix that only scales and moves keeps a rectangle a rectangle, so a covered rectangle is the pixels it says
@@ -637,7 +663,7 @@ struct Raster::State {
         return matrix.isScaleTranslate() && matrix.getScaleX() > 0 && matrix.getScaleY() > 0;
     }
 
-    std::shared_ptr<yozora_scene> renderPass(const Scene& source, int target, bool flat, uint64_t ticket, Margin reach, bool viewport_only, bool coarse)
+    std::shared_ptr<yozora_scene> renderPass(const Scene& source, int target, bool flat, uint64_t ticket, Margin reach, bool viewport_only, bool fast, bool coarse)
     {
         auto result = std::shared_ptr<yozora_scene>(new yozora_scene, yozora_scene_release);
         result->scroll_y = target;
@@ -683,15 +709,15 @@ struct Raster::State {
         std::set<uint64_t> faded;
         auto viewport = SkRect::MakeXYWH(0, -reach.top, source.width, source.height + reach.top + reach.bottom);
         auto screen = SkRect::MakeWH(source.width, source.height);
-        // while the page moves coarse tiles reach half a screen past it on the side it moves to. crisp margin
+        // while the page moves fast tiles reach half a screen past it on the side it moves to. crisp margin
         // tiles are not made during a fling (a pass that finds the page moved again leaves after two tiles),
         // so rows about to come into view were made only on screen and the place stayed empty meanwhile
-        auto coarse_zone = screen;
-        if (coarse) {
+        auto fast_zone = screen;
+        if (fast) {
             if (direction > 0)
-                coarse_zone.fBottom += source.height * 0.5f;
+                fast_zone.fBottom += source.height * 0.5f;
             else
-                coarse_zone.fTop -= source.height * 0.5f;
+                fast_zone.fTop -= source.height * 0.5f;
         }
         size_t pixel_bytes = 0;
         for (size_t i = 0; i < source.layers.size(); ++i) {
@@ -866,6 +892,8 @@ struct Raster::State {
                     ok = false;
                     break;
                 }
+                if (!job.previous)
+                    pixel_cost += (std::min(static_cast<float>(job.took.count()) / (job.width * job.height), 1000.0f) - pixel_cost) * (pixel_cost ? 0.1f : 1.0f);
                 size_t cost = job.empty ? emptyTileCost : entry.charge;
                 trim(cost);
                 auto cached = cache.emplace(entry.key, CachedTile { job.empty ? nullptr : job.image, ++sequence, entry.coverage, cost, job.opaque, job.surface });
@@ -942,7 +970,7 @@ struct Raster::State {
                     // tile is made in its place, cheaper by the square of the scale and there in time,
                     // waiting for the crisp one left the place white. a crisp pass follows when the page
                     // stops
-                    if (found == cache.end() && coarse && placed && SkRect::Intersects(tile_on_screen, coarse_zone)) {
+                    if (found == cache.end() && coarse && placed && SkRect::Intersects(tile_on_screen, fast_zone)) {
                         const bool visible = SkRect::Intersects(tile_on_screen, screen);
                         const float low_scale = coarse_scale_for(source.scale);
                         unsigned low_width = std::ceil(logical_width * low_scale), low_height = std::ceil(logical_height * low_scale);
@@ -1039,7 +1067,7 @@ struct Raster::State {
                         if (!image)
                             continue;
                     } else {
-                        if (viewport_only && placed && !SkRect::Intersects(tile_on_screen, screen))
+                        if (viewport_only && placed && !SkRect::Intersects(tile_on_screen, fast_zone))
                             continue;
                         if (over && placed && !SkRect::Intersects(tile_on_screen, screen))
                             continue;
@@ -1305,7 +1333,8 @@ struct Raster::State {
             // the page moved within the last moments: tiles of the screen that are missing are made coarse
             // only when it moves faster than crisp ones can be made, a slow drag would pay for every tile twice
             bool moving = state.last_scroll_move != Clock::time_point() && Clock::now() - state.last_scroll_move < std::chrono::milliseconds(150);
-            bool coarse = !flat && moving && scene->scale > 1.01f && state.speed > scene->height * 2.0f;
+            bool fast = !flat && moving && state.speed > scene->height * 2.0f;
+            bool coarse = fast && scene->scale > 1.01f && state.tooFastForCrisp(*scene, state.speed);
             state.requested = false;
             // this pass is the refinement that was waited for
             if (state.refine_pending && Clock::now() >= state.refine_at)
@@ -1318,7 +1347,7 @@ struct Raster::State {
             unsigned first_coarse = 0;
             if (viewport_pass) {
                 // the viewport reaches the screen before the margin is made
-                auto first = state.render(*scene, scroll, flat, ticket, true, coarse);
+                auto first = state.render(*scene, scroll, flat, ticket, true, fast, coarse);
                 first_tiles = first ? first->images.size() : 0;
                 first_coarse = first ? first->coarse : 0;
                 pthread_mutex_lock(&state.lock);
@@ -1326,7 +1355,7 @@ struct Raster::State {
                 pthread_mutex_unlock(&state.lock);
                 began = Clock::now();
             }
-            auto output = state.render(*scene, scroll, flat, ticket, false, coarse);
+            auto output = state.render(*scene, scroll, flat, ticket, false, fast, coarse);
             unsigned coarse_tiles = first_coarse + (output ? output->coarse : 0);
             auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count();
             pthread_mutex_lock(&state.lock);
@@ -1410,7 +1439,7 @@ void Raster::submit(std::shared_ptr<const Scene> scene)
     pthread_mutex_unlock(&state.lock);
 }
 
-void Raster::scroll(int y, uint64_t revision)
+float Raster::scroll(int y, uint64_t revision)
 {
     auto& state = *m_state;
     pthread_mutex_lock(&state.lock);
@@ -1419,12 +1448,16 @@ void Raster::scroll(int y, uint64_t revision)
     if (revision > state.scroll_revision) {
         state.scroll_revision = revision;
         state.moved(y);
+        bool waits = state.refine_pending;
         if (state.needsPass())
             state.requested = true;
-        // also without a pass: the thread sleeps until the refinement that was just put off
-        pthread_cond_signal(&state.wake);
+        // the thread has to know of a refinement that is new. one that was only put off it finds out about when it wakes for it
+        if (state.requested || state.refine_pending != waits)
+            pthread_cond_signal(&state.wake);
     }
+    float speed = state.speed;
     pthread_mutex_unlock(&state.lock);
+    return speed;
 }
 
 void Raster::follow(int y, uint64_t revision)

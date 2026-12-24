@@ -14,7 +14,8 @@ public:
     explicit Raster(size_t byte_limit, unsigned raster_threads = 0);
     ~Raster();
     void submit(std::shared_ptr<const Scene>);
-    void scroll(int y, uint64_t revision = 0);
+    // gives the speed of the page in points a second
+    float scroll(int y, uint64_t revision = 0);
     // a page that moved and changed nothing else: the scene submitted last stays, its place follows as with a scene of that revision
     void follow(int y, uint64_t revision);
     void reset();

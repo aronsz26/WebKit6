@@ -33,7 +33,9 @@ if 'loader' not in sys.argv:
     need = objs+[w for w in words if w.startswith('/')]
     listing = W/'work/link-safari.txt'; listing.write_text('\n'.join(sorted({rel(p) for p in need}))+'\n')
     subprocess.run(['rsync', '-aL', '--files-from', str(listing), str(W)+'/', host+':'+R+'/'], check=True)
-    subprocess.run(['rsync', '-a', '--exclude', '*.h', SDK+'/', host+':'+R+'/'+rel(SDK)+'/'], check=True)
+    stamp = W/'work/link-sdk.stamp'
+    if not stamp.exists() or stamp.read_text() != SDK:
+        subprocess.run(['rsync', '-a', '--exclude', '*.h', SDK+'/', host+':'+R+'/'+rel(SDK)+'/'], check=True); stamp.write_text(SDK)
     # only the entry points are exported, or dyld merges our weak c++ symbols with those of apple's javascriptcore
     args = ['-dylib', '-install_name', '/private/var/lib/webkit6/WebKit6Safari.dylib', '-exported_symbol', '_webkit6_safari_start', '-exported_symbol', '_webkit6_apps_start',
             '-arch', 'armv7', '-iphoneos_version_min', '5.0', '-sdk_version', '6.1', '-syslibroot', rel(SDK), '-search_paths_first', '-headerpad_max_install_names', '-dead_strip',
@@ -48,9 +50,9 @@ if 'loader' not in sys.argv:
     print('\n'.join(l[:300] for l in lines[:60]))
     if r.returncode: sys.exit('link failed')
     shutil.rmtree(out, ignore_errors=True); res.mkdir(parents=True)
-    subprocess.run(['rsync', '-az', host+':'+R+'/WebKit6Safari.dylib', str(lib)], check=True)
-    subprocess.run(['rsync', '-az', host+':'+R+'/WebKit6Safari.map', 'build/armv7/WebKit6Safari.map'], check=True)
-    subprocess.run(['cp', str(lib), 'build/armv7/WebKit6Safari.unstripped'], check=True)
+    # the last build is still here, so only what changed travels
+    subprocess.run(['rsync', '-az', host+':'+R+'/WebKit6Safari.dylib', 'build/armv7/WebKit6Safari.unstripped'], check=True)
+    subprocess.run(['cp', 'build/armv7/WebKit6Safari.unstripped', str(lib)], check=True)
     subprocess.run([TC+'/strip', '-x', '-S', str(lib)], check=True)
     # asserts carry the build folder, nobody needs to know it. same length, so nothing moves
     here = str(W).encode(); lib.write_bytes(lib.read_bytes().replace(here, b'/build'.ljust(len(here), b'/')))

@@ -165,12 +165,17 @@ static NSArray *YZAllPages(void) {
 
 @implementation YZAppsLink
 + (void)fire:(CADisplayLink *)link {
+    static CFTimeInterval lastBusy;
     BOOL busy = NO;
-    for (YZAppsPage *page in YZAllPages()) {
+    NSArray *pages = YZAllPages();
+    for (YZAppsPage *page in pages) {
         [page pumpAtTime:link.timestamp];
         busy = busy || [page busy];
     }
-    NSInteger interval = busy ? 1 : 2;
+    if (busy)
+        lastBusy = link.timestamp;
+    // a page that rests is looked at less often, a finger ends that at once. an app without a page has nothing to look at
+    NSInteger interval = busy ? 1 : ![pages count] ? 15 : link.timestamp - lastBusy < 1 ? 2 : 4;
     if (link.frameInterval != interval)
         link.frameInterval = interval;
 }
@@ -898,7 +903,14 @@ static NSString *YZJSONText(NSString *text) {
 - (CGFloat)lowestOffset { return MAX((CGFloat)0, _scroll.contentSize.height - _scroll.bounds.size.height); }
 
 // the scroll view moved: the view stays over its visible part and the core goes to the same row. at both ends the view moves along
+- (void)pageViewTouched:(YZPageView *)view {
+    (void)view;
+    YZLink.frameInterval = 1;
+}
+
 - (void)followScroll {
+    if (_shown && YZLink.frameInterval != 1)
+        YZLink.frameInterval = 1;
     if (!_active || _syncing)
         return;
     int row = (int)floorf(MIN(MAX((CGFloat)0, _scroll.contentOffset.y), [self lowestOffset]));

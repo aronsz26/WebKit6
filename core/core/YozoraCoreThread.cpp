@@ -21,6 +21,7 @@ namespace YozoraCoreThread {
 namespace {
 
 constexpr int64_t movingIntervalUs = 83333;
+constexpr int64_t movingLongestUs = 250000;
 constexpr int64_t movingHoldUs = 120000;
 constexpr int64_t idleIntervalUs = 100000;
 constexpr size_t stackBytes = 8 * 1024 * 1024;
@@ -45,6 +46,9 @@ struct State {
     std::atomic<bool> tickQueued { false };
     int64_t intervalUs { 16667 };
     std::atomic<int64_t> lastMoveUs { 0 };
+    std::atomic<int64_t> moveAllowsUs { 0 };
+    // what a pass takes while the page moves, over the last ones
+    int64_t movingCostUs { 0 };
     bool hurry { false };
     int64_t nextTickUs { 0 };
     int64_t scheduledTickUs { 0 };
@@ -136,17 +140,25 @@ void tickAndReschedule()
     auto& s = state();
     s.scheduledTickUs = 0;
     s.nextTickUs = yozora_frame_deadline(monotonicMicroseconds(), s.nextTickUs, s.intervalUs);
+    auto began = monotonicMicroseconds();
     bool busy = runTick();
     auto now = monotonicMicroseconds();
-    // a slow phone only: with the short interval of a fast one a pass costs little and scroll events stay smooth
-    bool moving = s.intervalUs > 16667 && now - s.lastMoveUs.load() < movingHoldUs;
+    // the interface moves the layers by itself, a pass only brings the page after it. a light page gets one with every frame of a fast phone,
+    // one that takes long to lay out gets a fifth of the time, as long as the rows that are recorded reach for the speed of the finger
+    bool moving = now - s.lastMoveUs.load() < movingHoldUs;
+    int64_t movingWaitUs = 0;
+    if (moving) {
+        s.movingCostUs += (now - began - s.movingCostUs) / 4;
+        movingWaitUs = std::max(s.intervalUs > 16667 ? movingIntervalUs : 0, std::min({ s.movingCostUs * 4, s.moveAllowsUs.load(), movingLongestUs }));
+        moving = movingWaitUs > s.intervalUs;
+    }
     if (s.hurry) {
         s.hurry = false;
         s.nextTickUs = now + 2000;
         scheduleTick(s.nextTickUs);
         return;
     }
-    s.nextTickUs = moving ? now + movingIntervalUs : yozora_frame_deadline(now, s.nextTickUs, s.intervalUs);
+    s.nextTickUs = moving ? now + movingWaitUs : yozora_frame_deadline(now, s.nextTickUs, s.intervalUs);
     scheduleTick(busy ? s.nextTickUs : now + idleIntervalUs);
 }
 
@@ -276,8 +288,9 @@ void setTickInterval(int64_t microseconds)
     state().intervalUs = std::max<int64_t>(1000, microseconds);
 }
 
-void pageMoves()
+void pageMoves(int64_t allowsUs)
 {
+    state().moveAllowsUs = allowsUs;
     state().lastMoveUs = monotonicMicroseconds();
 }
 
