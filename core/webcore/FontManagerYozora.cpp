@@ -53,7 +53,8 @@ static bool font_filename(const char* name)
 // the app is complete without them. the files are part of the system and never change under a running process, so they are mapped
 static void append_system_fonts(std::vector<sk_sp<SkData>>& data, SkFontScanner& scanner)
 {
-#if defined(__APPLE__) && defined(__LP64__)
+#if defined(__APPLE__) && (defined(__LP64__) || defined(__arm__))
+#if defined(__LP64__)
     static const char* const names[] = { "CoreUI/SFUIText.ttf", "CoreUI/SFUITextItalic.ttf", "CoreUI/Menlo.ttc", "Core/Helvetica.ttc",
         "Core/HelveticaNeue.ttc", "Core/HelveticaNeueLights.ttc", "Core/Courier.ttc", "Core/CourierNew.ttf", "Core/CourierNewBold.ttf", "Core/CourierNewItalic.ttf",
         "Core/CourierNewBoldItalic.ttf", "Core/TimesNewRoman.ttf", "Core/TimesNewRomanBold.ttf", "Core/TimesNewRomanItalic.ttf", "Core/TimesNewRomanBoldItalic.ttf",
@@ -62,6 +63,14 @@ static void append_system_fonts(std::vector<sk_sp<SkData>>& data, SkFontScanner&
         "CoreAddition/GeorgiaBoldItalic.ttf", "CoreAddition/Verdana.ttf", "CoreAddition/VerdanaBold.ttf", "CoreAddition/VerdanaItalic.ttf",
         "CoreAddition/VerdanaBoldItalic.ttf", "CoreUI/TrebuchetMS.ttf", "CoreUI/TrebuchetMSBold.ttf", "CoreUI/TrebuchetMSItalic.ttf",
         "CoreUI/TrebuchetMSBoldItalic.ttf", "AppFonts/Palatino.ttc" };
+#else
+    // ios 6 keeps them all in one place
+    static const char* const names[] = { "Cache/_H_Helvetica.ttc", "Cache/_H_HelveticaNeue.ttc", "Cache/_H_Courier.ttc", "Cache/CourierNew.ttf", "Cache/CourierNewBold.ttf",
+        "Cache/CourierNewItalic.ttf", "Cache/CourierNewBoldItalic.ttf", "Cache/TimesNewRoman.ttf", "Cache/TimesNewRomanBold.ttf", "Cache/TimesNewRomanItalic.ttf",
+        "Cache/TimesNewRomanBoldItalic.ttf", "Cache/Arial.ttf", "Cache/ArialBold.ttf", "Cache/ArialItalic.ttf", "Cache/ArialBoldItalic.ttf", "Cache/Georgia.ttf",
+        "Cache/GeorgiaBold.ttf", "Cache/GeorgiaItalic.ttf", "Cache/GeorgiaBoldItalic.ttf", "Cache/Verdana.ttf", "Cache/VerdanaBold.ttf", "Cache/VerdanaItalic.ttf",
+        "Cache/VerdanaBoldItalic.ttf", "Cache/TrebuchetMS.ttf", "Cache/TrebuchetMSBold.ttf", "Cache/TrebuchetMSItalic.ttf", "Cache/TrebuchetMSBoldItalic.ttf" };
+#endif
     for (auto* name : names) {
         auto bytes = SkData::MakeFromFileName((std::string("/System/Library/Fonts/") + name).c_str());
         if (!bytes)
@@ -220,8 +229,8 @@ sk_sp<SkTypeface> matchYozoraFont(SkFontMgr& manager, const char* family, const 
     const char* const sans[] = { "Helvetica", "Arial", "Roboto", "Noto Sans", "DejaVu Sans" };
     const char* const serif[] = { "Times New Roman", "Times", "Noto Serif", "DejaVu Serif", "Amiri" };
     // freetype names San Francisco after the full name in the file. the cut for headlines has the same name and is not read
-    const char* const system[] = { "System Font", "Roboto", "Helvetica", "Arial", "Noto Sans" };
-    const char* const mono[] = { "Menlo", "Courier New", "Courier", "Roboto Mono", "Noto Sans Mono", "DejaVu Sans Mono" };
+    const char* const system[] = { "System Font", "Helvetica Neue", "Roboto", "Helvetica", "Arial", "Noto Sans" };
+    const char* const mono[] = { "Menlo", "Courier", "Courier New", "Roboto Mono", "Noto Sans Mono", "DejaVu Sans Mono" };
     std::span<const char* const> candidates;
     if (!strcasecmp(family, "Times"))
         candidates = serif;
@@ -243,7 +252,10 @@ sk_sp<SkTypeface> matchYozoraFont(SkFontMgr& manager, const char* family, const 
     }
     if (candidates.data() == mono) {
         for (int i = 0; i < manager.countFamilies(); ++i) {
-            auto face = manager.createStyleSet(i)->matchStyle(style);
+            // the color font has a fixed pitch too, and pictures for digits
+            SkString found;
+            manager.getFamilyName(i, &found);
+            auto face = equal_family(found.c_str(), emoji_family) ? nullptr : manager.createStyleSet(i)->matchStyle(style);
             if (face && face->isFixedPitch())
                 return face;
         }
