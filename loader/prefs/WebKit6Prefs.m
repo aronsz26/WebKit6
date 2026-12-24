@@ -1,4 +1,4 @@
-// "Other Apps" in the settings: one switch for each app that may use the engine
+// "Choose Apps" in the settings: one switch for each app that may use the engine
 #import <UIKit/UIKit.h>
 
 #define SETTINGS CFSTR("com.aronsz26.webkit6.safari")
@@ -64,6 +64,9 @@ enum { SwitchCell = 6 };
 // through the preferences and not into the file: the switches of the page before do the same, and one would undo the other
 - (id)valueFor:(PSSpecifier *)row {
     id value = [(id)CFPreferencesCopyAppValue((CFStringRef)[row propertyForKey:@"key"], SETTINGS) autorelease];
+    // an app nobody decided about follows the switch for all
+    if (!value)
+        value = [(id)CFPreferencesCopyAppValue(CFSTR("AllApps"), SETTINGS) autorelease];
     return [NSNumber numberWithBool:[value boolValue]];
 }
 - (void)set:(id)value for:(PSSpecifier *)row {

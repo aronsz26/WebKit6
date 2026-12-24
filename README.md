@@ -30,7 +30,7 @@ Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connec
 
 - **New Engine**: turn it off to get Apple's engine back. Applies the next time Safari starts.
 - **Wi-Fi Login** and **Home Screen Websites**: on by default.
-- **Other Apps**: off by default, one switch per app. Close the app in the app switcher first.
+- **All Apps**: off by default, turns the engine on in every app that shows websites. **Choose Apps** sets a single one. Close the app in the app switcher first.
 - **Large Scripts**: off by default. Very big JavaScript files are skipped because they make these phones slow and eat their memory. YouTube, sign-in pages, chats and captchas may always load them. You can allow them for one more site with the share button in Safari.
 
 If Safari or another app crashes three times right after starting, it goes back to Apple's engine by itself and tells you.
