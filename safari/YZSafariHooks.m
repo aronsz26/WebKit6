@@ -1,5 +1,6 @@
 // where Safari 6 hands its pages to the new engine. every hook falls back to Safari's own code for a tab without a page of ours
 #import "YZSafari.h"
+#import "../apps/YZWebClip.h"
 #import "../app/YZSettings.h"
 #import <objc/runtime.h>
 #include "yozora_core.h"
@@ -149,6 +150,24 @@ static id new_snapshot(id self, SEL _cmd, id document, CGSize size, BOOL aspect)
         return old_snapshot(self, _cmd, document, size, aspect);
     return [[[NSClassFromString(@"TabSnapshot") alloc] initWithImage:(id)[image CGImage]] autorelease];
 }
+
+// the page in the web view of the tab in front, for "Add to Home Screen"
+static yozora_core *YZCoreOfView(id view) {
+    id document = [[[NSClassFromString(@"BrowserController") sharedBrowserController] tabController] activeTabDocument];
+    return view && [document browserView] == view ? [[YZSafariPage pageOfDocument:document] core] : NULL;
+}
+static void (*old_iconSnapshot)(id, SEL, id, void (^)(id));
+static void new_iconSnapshot(id self, SEL _cmd, id document, void (^done)(id)) {
+    UIImage *image = [[YZSafariPage pageOfDocument:document] pictureOfSize:CGSizeMake(57, 57)];
+    if (!image || !done) {
+        old_iconSnapshot(self, _cmd, document, done);
+        return;
+    }
+    id snapshot = [[[NSClassFromString(@"TabSnapshot") alloc] initWithImage:(id)[image CGImage]] autorelease];
+    done = [[done copy] autorelease];
+    dispatch_async(dispatch_get_main_queue(), ^{ done(snapshot); });
+}
+
 static CGSize (*old_contentSize)(id, SEL);
 static CGSize new_contentSize(id self, SEL _cmd) {
     if (![[YZSafariPage activePage] isShown])
@@ -271,6 +290,7 @@ __attribute__((visibility("default"))) void webkit6_safari_start(void) {
     YZTake(supportsFind, "TabDocument", "supportsFindOnPage");
     YZTake(thumbnail, "TabDocument", "updateTabThumbnailAnimated:synchronous:");
     YZTake(snapshot, "BrowserController", "snapshotForTabDocument:withSize:maintainAspectRatio:");
+    YZTake(iconSnapshot, "BrowserController", "iconSizedSnapshotForTabDocument:withCompletion:");
     YZTake(contentSize, "BrowserController", "scrollViewContentSize");
     YZTake(scrollToTop, "BrowserController", "scrollViewShouldScrollToTop:");
     YZTake(private, "BrowserController", "_setPrivateBrowsingEnabled:");
@@ -279,6 +299,7 @@ __attribute__((visibility("default"))) void webkit6_safari_start(void) {
     YZTake(doFind, "AddressView", "doFindOnPage:inWebView:");
     YZTake(cancelFind, "AddressView", "cancelFindOnPage");
     YZTake(activities, "ActionPanelActivityItemsSource", "_customActivities");
+    YZWebClipStart(YZCoreOfView, YES);
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
     [center addObserver:[YZSafariWatcher class] selector:@selector(memory) name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
     [center addObserver:[YZSafariWatcher class] selector:@selector(background) name:UIApplicationDidEnterBackgroundNotification object:nil];

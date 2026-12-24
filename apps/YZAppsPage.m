@@ -19,6 +19,8 @@
 - (void)setURLString:(NSString *)url;
 - (void)setPageTitle:(NSString *)title;
 - (void)swapWebViewForImageViewOnlyIfReady;
+- (void)uiWebView:(UIWebView *)web didFirstLayoutInFrame:(id)frame;
+- (id)_documentView;
 - (id)progressDelegate;
 - (void)webView:(UIWebView *)web progressDidChange:(float)progress;
 @end
@@ -340,6 +342,14 @@ static void YZCookiesCame(const yozora_cookie *list, int count) {
     objc_setAssociatedObject(web, &YZPageKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
++ (yozora_core *)coreOfDocumentView:(id)view {
+    for (YZAppsPage *page in YZAllPages()) {
+        if (page->_active && [page->_web respondsToSelector:@selector(_documentView)] && [(id)page->_web _documentView] == view)
+            return page->_core;
+    }
+    return NULL;
+}
+
 + (void)releaseMemory {
     for (YZAppsPage *page in YZAllPages()) {
         if (!page->_shown)
@@ -650,10 +660,7 @@ static void YZCookiesCame(const yozora_cookie *list, int count) {
             [delegate webView:_web didFailLoadWithError:error];
         // apple ends the progress after a failure too, the app takes its stop button back by it
         [self showProgress:1];
-    } else if ([delegate respondsToSelector:@selector(swapWebViewForImageViewOnlyIfReady)])
-        // a page of the home screen: the rest of its call reads the style of the bar out of the page the system does not have, and stores that
-        [(id)delegate swapWebViewForImageViewOnlyIfReady];
-    else if ([delegate respondsToSelector:@selector(webViewDidFinishLoad:)])
+    } else if ([delegate respondsToSelector:@selector(webViewDidFinishLoad:)])
         [delegate webViewDidFinishLoad:_web];
 }
 
@@ -1131,6 +1138,9 @@ static NSString *YZJSONText(NSString *text) {
         if (!_wiped)
             [_view showScene:scene];
         yozora_scene_release(scene);
+        // a page of the home screen keeps the picture of its start up until it hears of this
+        if (_committed && !_wiped && [_web.delegate respondsToSelector:@selector(swapWebViewForImageViewOnlyIfReady)])
+            [(id)_web.delegate uiWebView:_web didFirstLayoutInFrame:nil];
     } else if (_shown)
         [_view syncScrollOffset];
     [_view showMediaPlayers:[_players allValues] excluding:_video ? _video.mediaID : _leavingVideo];

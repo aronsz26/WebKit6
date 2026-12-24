@@ -1,4 +1,5 @@
 #import "YZApps.h"
+#import "YZWebClip.h"
 #import <objc/runtime.h>
 #include "yozora_core.h"
 #undef standardUserDefaults
@@ -177,6 +178,8 @@ void YZAppsTakeUserAgent(void) {
 
 #define YZTake(name, message) old_##name = (__typeof__(old_##name))YZHook(@"UIWebView", @message, (IMP)new_##name)
 
+static yozora_core *YZCoreOfView(id view) { return [YZAppsPage coreOfDocumentView:view]; }
+
 // folder is where the pages of this app keep their things
 __attribute__((visibility("default"))) void webkit6_apps_start(const char *folder) {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
@@ -200,6 +203,8 @@ __attribute__((visibility("default"))) void webkit6_apps_start(const char *folde
         old_sheetLoad = (__typeof__(old_sheetLoad))YZHook(@"WebSheetView", @"_loadRequest:inFrame:", (IMP)new_sheetLoad);
         old_sheetInterface = (__typeof__(old_sheetInterface))YZHook(@"WebSheetView", @"setInterfaceName:", (IMP)new_sheetInterface);
     }
+    if (NSClassFromString(@"WebAppController"))
+        YZWebClipStart(YZCoreOfView, NO);
     if (NSClassFromString(@"GMOSearchDomainManager"))
         old_cookiesCleared = (__typeof__(old_cookiesCleared))YZHook(@"GMOSearchDomainManager", @"cookiesCleared", (IMP)new_cookiesCleared);
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];

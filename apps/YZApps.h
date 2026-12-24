@@ -9,6 +9,8 @@
 + (YZAppsPage *)takeOver:(UIWebView *)web;
 + (void)webViewGoes:(UIWebView *)web;
 + (void)start;
+/* the page in the place of a document view of the system, NULL when there is none */
++ (yozora_core *)coreOfDocumentView:(id)view;
 + (void)releaseMemory;
 + (void)enterBackground;
 + (void)leaveBackground;

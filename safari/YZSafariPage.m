@@ -570,6 +570,7 @@ static void YZStartEngine(void) {
 
 - (BOOL)isShown { return _shown && _core; }
 
+- (yozora_core *)core { return _core; }
 - (NSString *)host { return [[NSURL URLWithString:_url] host]; }
 
 #pragma mark loading

@@ -581,8 +581,9 @@ public:
             yozora_wasm_js_install(::toRef(static_cast<JSC::JSGlobalObject*>(global)));
 #endif
         yozora_install_gamepad(m_frame, world);
-        if (standalone_pages && m_frame.isMainFrame())
-            m_frame.script().executeScriptIgnoringException("Object.defineProperty(navigator,'standalone',{value:true,enumerable:true})"_s, JSC::SourceTaintedOrigin::Untainted);
+        // every page of an iphone finds it, false in a browser
+        if (m_frame.isMainFrame())
+            m_frame.script().executeScriptIgnoringException(standalone_pages ? "Object.defineProperty(navigator,'standalone',{value:true,enumerable:true})"_s : "Object.defineProperty(navigator,'standalone',{value:false,enumerable:true})"_s, JSC::SourceTaintedOrigin::Untainted);
         YozoraUserscripts::inject(m_frame);
     }
     bool canHandleRequest(const ResourceRequest& request) const final

@@ -93,6 +93,7 @@ NSString *YZSafariText(NSString *english);
 - (int)find:(NSString *)text direction:(int)direction;
 - (void)endFind;
 - (NSString *)host;
+- (yozora_core *)core;
 /* whether scripts were left out, or were allowed on this site by the person */
 - (BOOL)offersLargeScripts;
 - (void)toggleLargeScripts;
