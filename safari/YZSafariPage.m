@@ -613,6 +613,9 @@ static void YZStartEngine(void) {
     [self showProgress:0];
     NSError *error = failed ? [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorUnknown userInfo:nil] : nil;
     [_document browserLoadingController:_controller didFinishLoadingWithError:error dataSource:nil];
+    // without a title nothing changed for Safari and the bar would stay at "Loading"
+    if (failed)
+        [_document browserLoadingControllerDidUpdateTitle:_controller];
 }
 
 // the bar of Safari waits for tiles of the web view, which is empty

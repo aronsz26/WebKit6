@@ -54,6 +54,7 @@ void YZSafariReloadSettings(void);
 - (void)browserLoadingControllerDidStartLoading:(id)controller;
 - (void)browserLoadingController:(id)controller didFinishLoadingWithError:(NSError *)error dataSource:(id)source;
 - (void)browserLoadingControllerDidUpdateSecurity:(id)controller;
+- (void)browserLoadingControllerDidUpdateTitle:(id)controller;
 - (void)browserLoadingController:(id)controller willLoadRequest:(NSURLRequest *)request userDriven:(BOOL)userDriven;
 - (void)updateUI;
 - (void)updateTitle:(BOOL)force forTabDocument:(id)document;
