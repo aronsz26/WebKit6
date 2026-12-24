@@ -68,6 +68,7 @@
 #include "PageConfiguration.h"
 #include "PlatformScreen.h"
 #include "RenderBox.h"
+#include "ContainerNodeInlines.h"
 #include "RenderBoxInlines.h"
 #include "RenderLayer.h"
 #include "RenderLayerScrollableArea.h"
@@ -1556,6 +1557,68 @@ void core_set_title(yozora_core& core, const String& title)
 }
 static std::atomic<int> economy_raster { 0 };
 
+// what is read when the phone turns: the first thing near the top that belongs to the page and not to a bar that stays in place
+struct ReadPlace {
+    RefPtr<Element> element;
+    float part { 0 };
+    int below { 0 };
+};
+
+static ReadPlace read_place(yozora_core& core)
+{
+    RefPtr frame = core.page->localMainFrame();
+    RefPtr view = frame ? frame->view() : nullptr;
+    if (!view || !frame->document())
+        return { };
+    pthread_mutex_lock(&core.lock);
+    int scroll = core.shared.scroll_y, top = core.shared.scroll_min;
+    pthread_mutex_unlock(&core.lock);
+    if (scroll <= top)
+        return { };
+    for (int step = 1; step < 6; ++step) {
+        int below = static_cast<int>(core.height) * step / 10;
+        auto hit = frame->eventHandler().hitTestResultAtPoint(IntPoint(core.width / 3, scroll + below), { HitTestRequest::Type::ReadOnly });
+        RefPtr node = hit.innerNode();
+        RefPtr element = dynamicDowncast<Element>(node.get());
+        if (node && !element)
+            element = node->parentElement();
+        if (!element || !element->renderer() || element == frame->document()->documentElement() || element == frame->document()->bodyOrFrameset())
+            continue;
+        bool stays = false;
+        for (auto* renderer = element->renderer(); renderer && !stays; renderer = renderer->parent())
+            stays = renderer->isFixedPositioned() || renderer->isStickilyPositioned();
+        auto rect = element->renderer()->absoluteBoundingBoxRect();
+        if (stays || rect.height() <= 0 || rect.height() > 3 * static_cast<int>(core.height))
+            continue;
+        return { element, static_cast<float>(scroll + below - rect.y()) / rect.height(), below };
+    }
+    return { };
+}
+
+static void return_to_place(yozora_core& core, const ReadPlace& place)
+{
+    RefPtr frame = core.page->localMainFrame();
+    RefPtr view = frame ? frame->view() : nullptr;
+    if (!view || !place.element)
+        return;
+    view->updateLayoutAndStyleIfNeededRecursive();
+    if (!place.element->renderer())
+        return;
+    auto rect = place.element->renderer()->absoluteBoundingBoxRect();
+    int minimum = view->minimumScrollPosition().y(), maximum = view->maximumScrollPosition().y();
+    int target = std::clamp(static_cast<int>(rect.y() + place.part * rect.height()) - place.below, minimum, std::max(minimum, maximum));
+    auto position = view->scrollPosition();
+    position.setY(target);
+    view->setScrollPosition(position);
+    pthread_mutex_lock(&core.lock);
+    core.shared.scroll_y = target;
+    core.shared.scroll_min = minimum;
+    core.shared.scroll_max = maximum;
+    core.shared.scroll_pending = false;
+    pthread_mutex_unlock(&core.lock);
+    core.rendering = true;
+}
+
 static void core_resize(yozora_core& core, unsigned width, unsigned height, float device_scale, float scale)
 {
     if (core.width == width && core.height == height && core.page->deviceScaleFactor() == device_scale && core.scale == scale)
@@ -1568,6 +1631,10 @@ static void core_resize(yozora_core& core, unsigned width, unsigned height, floa
     core.recorded_scene.reset();
     core.scale = scale;
     bool turned = core.width != width;
+    ReadPlace place;
+    if (turned)
+        place = read_place(core);
+    int zoom = core.viewport_zoom_percent;
     core.width = width;
     core.height = height;
     core.page->setDeviceScaleFactor(device_scale);
@@ -1578,8 +1645,12 @@ static void core_resize(yozora_core& core, unsigned width, unsigned height, floa
         view->setNeedsLayoutAfterViewConfigurationChange();
     }
     update_screen(width, height);
-    if (turned)
+    if (turned) {
         fit_new_width(core);
+        // a new zoom keeps the row at the top by itself
+        if (core.viewport_zoom_percent == zoom)
+            return_to_place(core, place);
+    }
     core.dirty = true;
 }
 
