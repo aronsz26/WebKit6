@@ -20,6 +20,8 @@ Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connec
 - YouTube: search, playing, seeking and full screen
 - Sign-in pages of GitHub, Microsoft, Facebook and others open, and the checks of Cloudflare, hCaptcha and reCAPTCHA show up
 - Pop-ups, `alert()` and `confirm()`, select lists, long press menus, PDF and MP4 files
+- Wi-Fi login pages, and websites on the home screen with their own icon and start picture
+- Web pages inside other apps, for every app you switch on. Tried with the Google app, Amazon, Burger King, Wikipedia and a few more
 - Smooth scrolling. The page is drawn on its own thread, so it keeps moving while scripts run
 
 ## Settings
@@ -27,27 +29,30 @@ Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connec
 **Settings > WebKit6**
 
 - **New Engine**: turn it off to get Apple's engine back. Applies the next time Safari starts.
+- **Wi-Fi Login** and **Home Screen Websites**: on by default.
+- **Other Apps**: off by default, one switch per app. Close the app in the app switcher first.
 - **Large Scripts**: off by default. Very big JavaScript files are skipped because they make these phones slow and eat their memory. YouTube, sign-in pages, chats and captchas may always load them. You can allow them for one more site with the share button in Safari.
 
-If Safari crashes three times right after starting, it goes back to Apple's engine by itself and tells you.
+If Safari or another app crashes three times right after starting, it goes back to Apple's engine by itself and tells you.
 
 ## Compatibility
 
-- iPhone 4S on iOS 6.1.3, tested with 1.0
-- iPhone 5 on iOS 6.1.4, last tested with 1.0 beta 1
-- Jailbreak with MobileSubstrate and PreferenceLoader
+- iPhone 4S on iOS 6.1.3, Safari tested with 1.1 beta 1
+- iPhone 5 on iOS 6.1.4, tested with 1.1 beta 1
+- Jailbreak with MobileSubstrate, PreferenceLoader and AppList
 - About 120 MB of free space
 - Other iOS 6 devices are untested. The iPhone 3GS is not supported, it is too slow
 
 ## Known limitations
 
-- Only Safari changes. Mail, the App Store and web views in other apps keep Apple's WebKit
+- Apps that reach deep into Apple's web view may not work with the new engine, leave those off. Pages an app brings along itself keep Apple's WebKit, and so does Cydia
+- A Wi-Fi login page with a broken certificate is shown by Apple's engine
 - Sites that need large scripts stay empty or show placeholders until you allow them
 - Some sites are too big for these phones even then. Discord loads 21 MB of scripts and stays white, the Apple Account page gives up before it is ready
 - A YouTube video needs about 20 seconds to start on the 4S. After about a minute YouTube holds it back, it stands for up to half a minute and then goes on. YouTube players inside other sites are blocked
 - Google refuses to sign you in: "This browser or app may not be secure"
 - Reader does not work
-- "Clear Cookies and Data" in Apple's Safari settings does not clear the new engine. Its data is in `/private/var/lib/webkit6/data`
+- "Clear Cookies and Data" in Apple's Safari settings does not clear the new engine. Its data is in `/private/var/lib/webkit6/data`, other apps keep theirs apart from that
 - After a fast scroll the page can stay white for a moment
 - Not tested yet: landscape, file uploads, chats behind a sign-in, long everyday use
 
@@ -59,16 +64,17 @@ Removing the package in Cydia brings back the stock Safari and deletes the cooki
 
 ## How it works
 
-iOS 6 apps talk to WebKit through an old interface that current WebKit no longer has, so the system copy cannot be replaced. Safari itself is split cleanly, though: one class loads pages, one is a tab, one is the interface. A small Substrate loader opens the new engine in Safari only, hooks these classes, puts its own page view where Apple's web view was and keeps the tab's back and forward list in sync. Safari does the rest as it always did.
+iOS 6 apps talk to WebKit through an old interface that current WebKit no longer has, so the system copy cannot be replaced. Safari itself is split cleanly, though: one class loads pages, one is a tab, one is the interface. A small Substrate loader opens the new engine in Safari, hooks these classes, puts its own page view where Apple's web view was and keeps the tab's back and forward list in sync. Safari does the rest as it always did. In other apps the engine takes the place of the page inside a `UIWebView`, and the app hears the same calls as before.
 
 To make it usable on an A5 and A6 chip:
 
 - scrolling moves finished tiles instead of drawing the page again, and the page gets less time while a finger is down
+- a page that keeps itself busy while nobody touches it gets its timers bundled
 - tiles live in IOSurfaces, so nothing is copied on the way to the screen
 - the code is built for armv7 with the JavaScript JIT, and mimalloc replaces the system allocator
 - script size and run time have limits per device (`core/yozora_budget.c`)
 
-The Safari part is in `safari/`, the engine in `core/`.
+The Safari part is in `safari/`, the one for other apps in `apps/`, the engine in `core/`.
 
 ## Building
 
