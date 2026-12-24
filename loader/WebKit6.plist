@@ -66,45 +66,12 @@
 			<string>Home Screen Websites</string>
 		</dict>
 		<dict>
-			<key>ALAllowsSelection</key>
-			<false/>
-			<key>ALChangeNotification</key>
-			<string>com.aronsz26.webkit6.safari.changed</string>
-			<key>ALSectionDescriptors</key>
-			<array>
-				<dict>
-					<key>cell-class-name</key>
-					<string>ALSwitchCell</string>
-					<key>icon-size</key>
-					<integer>29</integer>
-					<key>predicate</key>
-					<string>isSystemApplication = FALSE</string>
-					<key>suppress-hidden-apps</key>
-					<true/>
-					<key>title</key>
-					<string>Apps</string>
-				</dict>
-				<dict>
-					<key>cell-class-name</key>
-					<string>ALSwitchCell</string>
-					<key>icon-size</key>
-					<integer>29</integer>
-					<key>predicate</key>
-					<string>isSystemApplication = TRUE AND NOT displayIdentifier IN {"com.apple.mobilesafari","com.apple.webapp","com.apple.WebSheet&quot;,&quot;com.saurik.Cydia"}</string>
-					<key>suppress-hidden-apps</key>
-					<true/>
-					<key>title</key>
-					<string>System</string>
-				</dict>
-			</array>
-			<key>ALSettingsKeyPrefix</key>
-			<string>App-</string>
-			<key>ALSettingsPath</key>
-			<string>/var/mobile/Library/Preferences/com.aronsz26.webkit6.safari.plist</string>
 			<key>bundle</key>
-			<string>AppList</string>
+			<string>WebKit6Prefs</string>
 			<key>cell</key>
 			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>WK6AppsController</string>
 			<key>isController</key>
 			<true/>
 			<key>label</key>

@@ -76,6 +76,13 @@ subprocess.run(['ssh', host, 'cd '+R+' && '+LD+' -dylib -install_name /Library/M
 subprocess.run(['rsync', '-a', host+':'+R+'/loader.dylib', str(small)], check=True); subprocess.run([TC+'/ldid', '-S', str(small)], check=True)
 (sub/'WebKit6Safari.plist').write_text('{ Filter = { Bundles = ( "com.apple.UIKit" ); }; }\n')
 pane = out/'Preferences'; pane.mkdir(exist_ok=True); [shutil.copy('loader/'+n, pane/n) for n in ('WebKit6.plist', 'WebKit6.png', 'WebKit6@2x.png')]
+# the list of apps in the settings
+box = out/'PreferenceBundles/WebKit6Prefs.bundle'; box.mkdir(parents=True, exist_ok=True); o = objdir/'prefs.o'
+subprocess.run(base+['-fno-objc-arc', '-fPIC', '-Os', '-Wall', '-Wextra', '-c', 'loader/prefs/WebKit6Prefs.m', '-o', str(o)], check=True)
+subprocess.run(['rsync', '-a', str(o), host+':'+R+'/prefs.o'], check=True)
+subprocess.run(['ssh', host, 'cd '+R+' && '+LD+' -bundle -undefined dynamic_lookup -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o prefs.bundle prefs.o -framework Foundation -framework CoreFoundation -framework UIKit -lobjc -lSystem'], check=True)
+subprocess.run(['rsync', '-a', host+':'+R+'/prefs.bundle', str(box/'WebKit6Prefs')], check=True); subprocess.run([TC+'/ldid', '-S', str(box/'WebKit6Prefs')], check=True)
+shutil.copy('loader/prefs/Info.plist', box)
 # the relay for videos
 relay = out/'relay'; relay.mkdir(exist_ok=True); tool = relay/'webkit6-relay'; o = objdir/'relay.o'
 subprocess.run(base+['-Os', '-Wall', '-Wextra', '-c', 'safari/relay/relay.c', '-o', str(o)], check=True)
