@@ -11,6 +11,7 @@ WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_END
 namespace WebCore {
 
 sk_sp<SkFontMgr> createYozoraFontManager(const char* directory, char* error, size_t capacity);
+void startYozoraFonts(const char* directory);
 bool initializeYozoraFonts(const char* directory, char* error, size_t capacity);
 sk_sp<SkFontMgr> yozoraFontManager();
 sk_sp<SkTypeface> matchYozoraFont(SkFontMgr&, const char* family, const SkFontStyle&);

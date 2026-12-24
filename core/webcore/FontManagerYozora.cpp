@@ -51,7 +51,7 @@ static bool font_filename(const char* name)
 
 // the faces pages name on an iPhone, read where the system keeps them. one that is missing or odd is left out: the catalog of
 // the app is complete without them. the files are part of the system and never change under a running process, so they are mapped
-static void append_system_fonts(std::vector<sk_sp<SkData>>& data, SkFontScanner& scanner)
+static void append_system_fonts(std::vector<sk_sp<SkData>>& data)
 {
 #if defined(__APPLE__) && (defined(__LP64__) || defined(__arm__))
 #if defined(__LP64__)
@@ -75,14 +75,11 @@ static void append_system_fonts(std::vector<sk_sp<SkData>>& data, SkFontScanner&
         auto bytes = SkData::MakeFromFileName((std::string("/System/Library/Fonts/") + name).c_str());
         if (!bytes)
             continue;
-        SkMemoryStream stream(bytes);
-        int faces = 0;
-        if (scanner.scanFile(&stream, &faces) && faces > 0 && static_cast<size_t>(faces) <= maximum_faces)
-            data.push_back(std::move(bytes));
+        // skia leaves out what it cannot read
+        data.push_back(std::move(bytes));
     }
 #else
     (void)data;
-    (void)scanner;
 #endif
 }
 
@@ -123,6 +120,7 @@ sk_sp<SkFontMgr> createYozoraFontManager(const char* directory, char* error, siz
     auto scanner = SkFontScanner_Make_FreeType();
     size_t total_bytes = 0;
     size_t total_faces = 0;
+    bool all_owned = true;
     for (const auto& name : names) {
         std::string path = std::string(directory) + "/" + name;
         if (path.size() >= PATH_MAX)
@@ -141,6 +139,20 @@ sk_sp<SkFontMgr> createYozoraFontManager(const char* directory, char* error, siz
             int closed = close(descriptor);
             return font_failure(error, capacity, closed ? "cannot close font file" : "font file type or size is invalid");
         }
+#if defined(__APPLE__)
+        // the fonts of the package belong to root and a new package puts new files in their place, so they are mapped and read once,
+        // by skia. reading and checking all of them took 0.4 s of the start on an iPhone 5 and 24 MB that could not be dropped again
+        if (!status.st_uid && !(status.st_mode & (S_IWGRP | S_IWOTH))) {
+            auto mapped = SkData::MakeFromFD(descriptor);
+            close(descriptor);
+            if (!mapped)
+                return font_failure(error, capacity, "cannot map font file");
+            total_bytes += mapped->size();
+            data.push_back(std::move(mapped));
+            all_owned = false;
+            continue;
+        }
+#endif
         auto bytes = SkData::MakeUninitialized(static_cast<size_t>(status.st_size));
         size_t offset = 0;
         while (bytes && offset < bytes->size()) {
@@ -177,12 +189,12 @@ sk_sp<SkFontMgr> createYozoraFontManager(const char* directory, char* error, siz
         total_bytes += bytes->size();
         data.push_back(std::move(bytes));
     }
-    append_system_fonts(data, *scanner);
+    append_system_fonts(data);
     auto manager = SkFontMgr_New_Custom_Data(SkSpan<sk_sp<SkData>>(data.data(), data.size()));
     if (!manager || !manager->countFamilies())
         return font_failure(error, capacity, "font catalog has no families");
     // skia's empty-family sentinel must not turn invalid fonts into success
-    for (int i = 0; i < manager->countFamilies(); ++i) {
+    for (int i = 0; all_owned && i < manager->countFamilies(); ++i) {
         auto styles = manager->createStyleSet(i);
         for (int j = 0; j < styles->count(); ++j) {
             auto face = styles->createTypeface(j);

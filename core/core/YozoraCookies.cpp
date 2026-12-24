@@ -202,14 +202,13 @@ extern "C" void yozora_cookies_put(const yozora_cookie* list, int count)
             waitingCookies().appendVector(cookies);
             return;
         }
-        for (auto& cookie : cookies)
-            YozoraCookies::put(cookie);
+        YozoraCookies::current().cookieDatabase().setCookies(cookies);
     });
 }
 
 void YozoraCookies::start()
 {
     store_usable = true;
-    for (auto& cookie : std::exchange(waitingCookies(), { }))
-        put(cookie);
+    if (auto cookies = std::exchange(waitingCookies(), { }); !cookies.isEmpty())
+        current().cookieDatabase().setCookies(cookies);
 }

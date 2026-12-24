@@ -369,8 +369,12 @@ static bool initialize_process(const char* fonts, const char* roots, char* error
         std::snprintf(error, capacity, "Не найден набор корневых сертификатов");
         return false;
     }
-    if (!initializeYozoraFonts(fonts, error, capacity))
+    static bool failed = false;
+    if (failed) {
+        std::snprintf(error, capacity, "cannot read the fonts");
         return false;
+    }
+    startYozoraFonts(fonts);
     auto limits = memory_limits();
     initialize_javascript_on_core();
     WTF::initializeMainThread();
@@ -406,6 +410,11 @@ static bool initialize_process(const char* fonts, const char* roots, char* error
 #endif
     yozora_translate_set_roots(roots);
     yozora_media_install();
+    if (!yozoraFontManager()) {
+        failed = true;
+        std::snprintf(error, capacity, "cannot read the fonts");
+        return false;
+    }
     ready = true;
     YozoraCookies::start();
     return true;

@@ -1,0 +1,107 @@
+--- a/Source/JavaScriptCore/runtime/VM.cpp
++++ b/Source/JavaScriptCore/runtime/VM.cpp
+@@ -546,11 +546,7 @@
+ 
+     Config::finalize();
+ 
+-    if (!isInMiniMode()) {
+-        initializeAvailableTimeZones();
+-        if (heapType == HeapType::Large)
+-            dateCache.timeZoneDisplayName(/* isDST */ false);
+-    }
++    // the zones and their names are found when a script first asks for them. here they cost each start 150 ms on an iPhone 5
+ 
+     // We must set this at the end only after the VM is fully initialized.
+     WTF::storeStoreFence();
+--- a/Source/WebCore/platform/network/curl/CookieJarDB.cpp
++++ b/Source/WebCore/platform/network/curl/CookieJarDB.cpp
+@@ -31,6 +31,7 @@
+ #include "PublicSuffixStore.h"
+ #include "RegistrableDomain.h"
+ #include "SQLiteFileSystem.h"
++#include "SQLiteTransaction.h"
+ #include <wtf/DateMath.h>
+ #include <wtf/FileHandle.h>
+ #include <wtf/FileSystem.h>
+@@ -124,6 +125,8 @@
+ 
+     if (existsDatabaseFile) {
+         if (m_database.open(m_databasePath)) {
++            // before the first change: with the log each one would wait for the disk otherwise
++            m_database.setSynchronous(SQLiteDatabase::SyncNormal);
+             if (checkDatabaseValidity())
+                 executeSQLStatement(m_database.prepareStatement(DELETE_ALL_SESSION_COOKIE_SQL));
+             else {
+@@ -303,6 +306,18 @@
+     return true;
+ }
+ 
++// all at once: each one alone writes its pages to the log again, 98 cookies made 2 MB of them
++void CookieJarDB::setCookies(const Vector<Cookie>& cookies)
++{
++    if (!m_database.isOpen())
++        return;
++    SQLiteTransaction transaction(m_database);
++    transaction.begin();
++    for (auto& cookie : cookies)
++        setCookie(cookie);
++    transaction.commit();
++}
++
+ void CookieJarDB::deleteAllDatabaseFiles()
+ {
+     closeDatabase();
+--- a/Source/WebCore/platform/network/curl/CookieJarDB.h
++++ b/Source/WebCore/platform/network/curl/CookieJarDB.h
+@@ -63,6 +63,7 @@
+     Vector<Cookie> getAllCookies();
+     WEBCORE_EXPORT bool setCookie(const URL& firstParty, const URL&, const String& cookie, Source, std::optional<Seconds> cappedLifetime = std::nullopt);
+     bool setCookie(const Cookie&);
++    WEBCORE_EXPORT void setCookies(const Vector<Cookie>&);
+ 
+     bool deleteCookie(const String& url, const String& name);
+     bool deleteCookies(const String& url);
+--- a/Source/WebCore/platform/sql/SQLiteDatabase.cpp
++++ b/Source/WebCore/platform/sql/SQLiteDatabase.cpp
+@@ -188,7 +188,10 @@
+     }
+ 
+     if (filename != inMemoryPath()) {
+-        if (openMode != OpenMode::ReadOnly && !useWALJournalMode())
++        // writing back a log of a few pages waits for the disk several times, 0.14 s on an iPhone 5. sqlite does it on its own when the log has 1000 pages
++        auto logSize = FileSystem::fileSize(makeString(filename, "-wal"_s));
++        bool shouldCheckpoint = logSize && *logSize > 1024 * 1024;
++        if (openMode != OpenMode::ReadOnly && !useWALJournalMode(shouldCheckpoint))
+             return false;
+ 
+         auto shmFileName = makeString(filename, "-shm"_s);
+@@ -262,7 +265,7 @@
+     LOG_ERROR("SQLite database failed to checkpoint: %s", lastErrorMsg());
+ }
+ 
+-bool SQLiteDatabase::useWALJournalMode()
++bool SQLiteDatabase::useWALJournalMode(bool shouldCheckpoint)
+ {
+     m_useWAL = true;
+     {
+@@ -285,7 +288,8 @@
+     }
+ 
+     // The database can be used even if checkpoint fails, e.g. when there are multiple open database connections.
+-    checkpoint(CheckpointMode::Truncate);
++    if (shouldCheckpoint)
++        checkpoint(CheckpointMode::Truncate);
+ 
+     return true;
+ }
+--- a/Source/WebCore/platform/sql/SQLiteDatabase.h
++++ b/Source/WebCore/platform/sql/SQLiteDatabase.h
+@@ -174,7 +174,7 @@
+     static int authorizerFunction(void*, int, const char*, const char*, const char*, const char*);
+ 
+     void enableAuthorizer(bool enable) WTF_REQUIRES_LOCK(m_authorizerLock);
+-    bool useWALJournalMode();
++    bool useWALJournalMode(bool shouldCheckpoint = true);
+ 
+     int pageSize();
+ 

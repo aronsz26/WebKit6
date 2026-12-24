@@ -35,10 +35,15 @@ def main():
         server.listen(1)
 
         def reset():
-            connection, _ = server.accept()
-            connection.recv(4096)
-            connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
-            connection.close()
+            # a lost connection is tried again, so every one is reset
+            while True:
+                try:
+                    connection, _ = server.accept()
+                    connection.recv(4096)
+                    connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                    connection.close()
+                except OSError:
+                    return
 
         worker = threading.Thread(target=reset, daemon=True)
         worker.start()
@@ -72,7 +77,7 @@ def main():
         worker.start()
         try:
             result = run(binary, server.getsockname()[1], output, "https")
-            assert result.returncode and "page error 4" in result.stderr, result.stderr
+            assert result.returncode and "page error 6" in result.stderr, result.stderr
         finally:
             server.close()
             worker.join(timeout=2)

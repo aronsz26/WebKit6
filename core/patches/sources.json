@@ -1070,5 +1070,32 @@
       "before": "7162e0a7f1a96fcf14d12798c545149489a3140e0f83f9289c3305c8db63eb1f",
       "after": "47bfc7989e76b54082d76b18b71596f9e60f5578404c2ac05df88d7fc9fc0615"
     }
+  ],
+  "webkit-start": [
+    {
+      "path": "Source/JavaScriptCore/runtime/VM.cpp",
+      "before": "08fae2ccb9e69008f1f7625d73e91a74332d1e386f48f8dbbc03f87c07e283bd",
+      "after": "46f8d44f4f08327a4a3e81b4f5f2436df0b79f2c898500671366b97a1c00ca66"
+    },
+    {
+      "path": "Source/WebCore/platform/network/curl/CookieJarDB.cpp",
+      "before": "f495dc1c9abd7c3ac268a8f9cbf80f47605dcc14b045fb72062438e5fa294eb8",
+      "after": "e8ef1de17728ddbd74e0410cb066f019df84521135f9067d69fcdf48babde512"
+    },
+    {
+      "path": "Source/WebCore/platform/network/curl/CookieJarDB.h",
+      "before": "c568ac190bf19391608035ff836ab9b42cfbfdecd5e358be38b687bd588326a8",
+      "after": "540719bac02c7ca7535963a7f3119db8bf82b17c7e35f1d5260b23ec06c768c5"
+    },
+    {
+      "path": "Source/WebCore/platform/sql/SQLiteDatabase.cpp",
+      "before": "fa1ef8915c0372230ba14dc6a73320fafbe9dad90503d3eef04287060fcbb67c",
+      "after": "6816ead50c320ba7a38121f76ad832818ba23ebbd9a1c17b32f96cbf3f55a05e"
+    },
+    {
+      "path": "Source/WebCore/platform/sql/SQLiteDatabase.h",
+      "before": "fc7c52cafd6249ac2a663666cec5c765adc795ddc24af0584c93f779e4ed5241",
+      "after": "2190603be38efcaf71e9e8978d84e2d9981f816d1def4863d299721791e8285f"
+    }
   ]
 }
