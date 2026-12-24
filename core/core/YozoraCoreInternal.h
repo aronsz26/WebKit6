@@ -128,6 +128,8 @@ struct yozora_core {
     bool can_go_forward { false };
     // counts the changes of the list, the interface compares it with the one it copied last
     unsigned history_serial { 0 };
+    // loads that began, also those that were over before anybody looked
+    unsigned navigations { 0 };
     unsigned published_history { 0 };
     bool handoff { false };
     bool visit_ready { false };
@@ -188,6 +190,7 @@ struct yozora_core {
         bool secure { false };
         bool can_go_back { false };
         bool can_go_forward { false };
+        unsigned navigations { 0 };
         unsigned history_serial { 0 };
         int history_current { 0 };
         std::vector<std::string> history;

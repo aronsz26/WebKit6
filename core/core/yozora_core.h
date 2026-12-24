@@ -154,6 +154,8 @@ int yozora_core_reload(yozora_core *core);
 void yozora_core_seed_history(yozora_core *core, const char *const *urls, int count, int current);
 int yozora_core_go(yozora_core *core, int offset);
 unsigned yozora_core_history_serial(yozora_core *core);
+/* grows with every load that begins. a small page can begin and finish between two looks at the state: read this first and the state after it */
+unsigned yozora_core_navigations(yozora_core *core);
 int yozora_core_history(yozora_core *core, char *out, size_t capacity, int *current);
 /* a load of the page itself that is no page is not kept as a file but left to the interface, for one that can show a PDF or knows an
    installer. take_handoff gives its address, 0 when there is none */

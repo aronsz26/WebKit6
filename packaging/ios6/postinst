@@ -8,5 +8,5 @@ launchctl list | grep -q com.aronsz26.webkit6.relay || launchctl load /Library/L
 # from builds before the package
 rm -f $D/fonts/AppleColorEmoji.ttf $D/NOTICE-Emoji.txt
 launchctl list | grep -q com.aronsz26.webkit6.relay || echo "Restart the iPhone once, videos need it."
-echo "Close Safari in the app switcher and open it again."
+echo "Close Safari and your other apps in the app switcher and open them again."
 exit 0

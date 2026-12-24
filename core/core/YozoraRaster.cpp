@@ -108,6 +108,8 @@ namespace {
 #if defined(__APPLE__) && defined(__arm__)
 // as wide as these phones are held upright. two tiles side by side cost twice the surfaces and layers for the same pixels
 constexpr int tileWidth = 320;
+#elif defined(__APPLE__) && defined(__arm64__)
+constexpr int tileWidth = 384;
 #else
 constexpr int tileWidth = 256;
 #endif

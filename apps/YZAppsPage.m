@@ -85,6 +85,7 @@ static CADisplayLink *YZLink;
     int _goingTo;
     BOOL _committed;
     BOOL _systemOnly;
+    unsigned _navigations;
     // one page has come
     BOOL _arrived;
     // the first row of the page and where the core was sent last
@@ -492,6 +493,7 @@ static void YZCookiesCame(const yozora_cookie *list, int count) {
     _state = YOZORA_LOAD_IDLE;
     _committed = NO;
     _historySerial = yozora_core_history_serial(core);
+    _navigations = yozora_core_navigations(core);
     _coreSize = CGSizeZero;
     _coreY = 0;
     _view.core = core;
@@ -1203,7 +1205,11 @@ static int YZErrorCode(yozora_page_error error) {
 
 - (void)followState {
     int before = _state;
+    unsigned navigations = yozora_core_navigations(_core);
     _state = yozora_core_state(_core);
+    // a small page came and was complete since the last look, the app hears of it all the same
+    BOOL missed = navigations != _navigations && _state == YOZORA_LOAD_COMPLETE && !_loading && !_pending;
+    _navigations = navigations;
     unsigned serial = yozora_core_history_serial(_core);
     const char *text = yozora_core_url(_core);
     BOOL committed = serial != _historySerial;
@@ -1243,6 +1249,10 @@ static int YZErrorCode(yozora_page_error error) {
         [self startLoading];
         [self showProgress:yozora_core_progress(_core)];
         return;
+    }
+    if (missed) {
+        [_view resetZoom];
+        [self startLoading];
     }
     if ((_stopping || (_state == YOZORA_LOAD_FAILED && before != YOZORA_LOAD_FAILED)) && !_pending) {
         // a host that is not there fails before a frame has seen it load

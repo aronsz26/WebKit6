@@ -1271,6 +1271,16 @@ extern "C" int yozora_core_go(yozora_core* core, int offset)
     return 1;
 }
 
+extern "C" unsigned yozora_core_navigations(yozora_core* core)
+{
+    if (!core)
+        return 0;
+    pthread_mutex_lock(&core->lock);
+    unsigned count = core->shared.navigations;
+    pthread_mutex_unlock(&core->lock);
+    return count;
+}
+
 extern "C" unsigned yozora_core_history_serial(yozora_core* core)
 {
     if (!core)
@@ -1355,6 +1365,7 @@ extern "C" void yozora_core_stop(yozora_core* core)
 void core_nav_started(yozora_core& core, const URL& url)
 {
     core.download_navigation = false;
+    ++core.navigations;
     core.state = YOZORA_LOAD_LOADING;
     core.committed = false;
     core.progress = 0.05f;
@@ -1875,6 +1886,7 @@ static void publish_state(yozora_core& core)
     auto& shared = core.shared;
     if (shared.loads_requested == shared.loads_started) {
         shared.state = core.state;
+        shared.navigations = core.navigations;
         shared.download_navigation = core.download_navigation;
         shared.progress = core.progress;
         shared.page_error = core.page_error;
