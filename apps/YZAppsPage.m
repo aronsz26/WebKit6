@@ -1169,6 +1169,7 @@ static int YZErrorCode(yozora_page_error error) {
     case YOZORA_PAGE_ERROR_DNS: return NSURLErrorCannotFindHost;
     case YOZORA_PAGE_ERROR_CONNECTION: return NSURLErrorCannotConnectToHost;
     case YOZORA_PAGE_ERROR_TIMEOUT: return NSURLErrorTimedOut;
+    case YOZORA_PAGE_ERROR_CERTIFICATE: return NSURLErrorServerCertificateUntrusted;
     case YOZORA_PAGE_ERROR_TLS: return NSURLErrorSecureConnectionFailed;
     case YOZORA_PAGE_ERROR_INTERRUPTED: return NSURLErrorNetworkConnectionLost;
     default: return NSURLErrorUnknown;

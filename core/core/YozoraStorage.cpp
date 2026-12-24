@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <pal/SessionID.h>
 #include <algorithm>
+#include <mutex>
 #include <wtf/WorkQueue.h>
 #include <wtf/HashMap.h>
 #include <wtf/RunLoop.h>
@@ -152,7 +153,7 @@ public:
                 entry.value->wipe();
         }
         // one that is being written must not come back after this
-        m_writer->dispatchSync([] { });
+        writer().dispatchSync([] { });
         if (!m_path.empty())
             unlink(m_path.c_str());
     }
@@ -170,7 +171,14 @@ private:
     std::string m_path;
     bool m_scheduled { false };
     // the file is made and written there. a page that keeps megabytes stood still with each change of them
-    const Ref<WorkQueue> m_writer { WorkQueue::create("yozora local storage"_s) };
+    // made with the first change: a thread from before the core is up takes the place of the main one
+    static WorkQueue& writer()
+    {
+        static std::once_flag once;
+        static WorkQueue* queue;
+        std::call_once(once, [] { queue = &WorkQueue::create("yozora local storage"_s).leakRef(); });
+        return *queue;
+    }
 };
 
 Persistence& persistence()
@@ -249,9 +257,9 @@ void Persistence::write(bool wait)
     }
     auto work = [path = m_path, areas = WTF::move(areas)] { save(path, areas); };
     if (wait)
-        m_writer->dispatchSync(WTF::move(work));
+        writer().dispatchSync(WTF::move(work));
     else
-        m_writer->dispatch(WTF::move(work));
+        writer().dispatch(WTF::move(work));
 }
 
 void Persistence::escape(const String& text, std::string& out)

@@ -57,6 +57,7 @@
         case YOZORA_PAGE_ERROR_DNS: _detail.text = YZT(@"Не удалось найти сервер. Проверьте адрес и подключение к интернету."); break;
         case YOZORA_PAGE_ERROR_CONNECTION: _detail.text = YZT(@"Не удалось подключиться к серверу. Проверьте подключение к интернету."); break;
         case YOZORA_PAGE_ERROR_TIMEOUT: _detail.text = YZT(@"Сервер слишком долго не отвечает. Попробуйте ещё раз."); break;
+        case YOZORA_PAGE_ERROR_CERTIFICATE:
         case YOZORA_PAGE_ERROR_TLS: _detail.text = YZT(@"Не удалось установить защищённое соединение. Проверьте дату и время на устройстве."); break;
         case YOZORA_PAGE_ERROR_INTERRUPTED: _detail.text = YZT(@"Соединение было прервано. Проверьте подключение и попробуйте ещё раз."); break;
         default: _detail.text = YZT(@"Не удалось загрузить страницу. Попробуйте ещё раз."); break;

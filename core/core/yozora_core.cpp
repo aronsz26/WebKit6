@@ -17,6 +17,7 @@
 #include "YozoraLoaderStrategy.h"
 #include "CurlContext.h"
 #include "CurlSSLHandle.h"
+#include "CurlSSLVerifier.h"
 #include "CommonVM.h"
 #include "Document.h"
 #include "DocumentMarker.h"
@@ -1494,7 +1495,8 @@ void core_nav_committed(yozora_core& core, const URL& url)
     core.committed = true;
     core.document_shown = true;
     core.title = CString();
-    core.secure = url.protocolIs("https"_s);
+    // no lock for a server that was let through
+    core.secure = url.protocolIs("https"_s) && !hasAcceptedCertificate(url.hostAndPort());
     refresh_history_flags(core);
 }
 
@@ -1983,6 +1985,7 @@ static void publish_state(yozora_core& core)
         shared.download_navigation = core.download_navigation;
         shared.progress = core.progress;
         shared.page_error = core.page_error;
+        shared.refused = core.refused.data() ? core.refused.data() : "";
         while (!core.download_events.empty()) {
             if (shared.download_events.size() >= 32) {
                 yozora_log(YOZORA_LOG_WARN, "download", "the interface did not read a download event");
@@ -3979,6 +3982,22 @@ extern "C" const char* yozora_core_url(yozora_core* core)
     core->ui_url = core->shared.url;
     pthread_mutex_unlock(&core->lock);
     return core->ui_url.c_str();
+}
+
+extern "C" const char* yozora_core_refused_address(yozora_core* core)
+{
+    if (!core)
+        return "";
+    pthread_mutex_lock(&core->lock);
+    core->ui_refused = core->shared.refused;
+    pthread_mutex_unlock(&core->lock);
+    return core->ui_refused.c_str();
+}
+
+extern "C" int yozora_accept_certificate(const char* address)
+{
+    URL url { String::fromUTF8(address ? address : "") };
+    return url.protocolIs("https"_s) && acceptSeenCertificate(url.hostAndPort());
 }
 
 extern "C" const char* yozora_core_title(yozora_core* core)

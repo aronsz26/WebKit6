@@ -1,0 +1,128 @@
+--- a/Source/WebCore/platform/network/curl/CurlContext.cpp
++++ b/Source/WebCore/platform/network/curl/CurlContext.cpp
+@@ -336,7 +336,7 @@
+         setSslVerifyHost(CurlHandle::VerifyHost::LooseNameCheck);
+     } else {
+         setSslVerifyPeer(CurlHandle::VerifyPeer::Enable);
+-        setSslVerifyHost(CurlHandle::VerifyHost::StrictNameCheck);
++        setSslVerifyHost(hasAcceptedCertificate(m_url.hostAndPort()) ? CurlHandle::VerifyHost::LooseNameCheck : CurlHandle::VerifyHost::StrictNameCheck);
+     }
+ 
+     setSslCipherList(sslHandle.cipherList().data());
+@@ -368,7 +368,7 @@
+         return CURLE_ABORTED_BY_CALLBACK;
+ 
+     if (!m_sslVerifier)
+-        m_sslVerifier = makeUnique<CurlSSLVerifier>(sslCtx);
++        m_sslVerifier = makeUnique<CurlSSLVerifier>(sslCtx, m_url.hostAndPort());
+ 
+     return CURLE_OK;
+ }
+--- a/Source/WebCore/platform/network/curl/CurlSSLVerifier.cpp
++++ b/Source/WebCore/platform/network/curl/CurlSSLVerifier.cpp
+@@ -31,13 +31,45 @@
+ #if USE(CURL)
+ #include "CurlContext.h"
+ #include "CurlSSLHandle.h"
++#include <array>
++#include <map>
++#include <wtf/Lock.h>
++#include <wtf/NeverDestroyed.h>
+ 
+ namespace WebCore {
+ 
+ WTF_MAKE_TZONE_ALLOCATED_IMPL(x);
+ 
+-CurlSSLVerifier::CurlSSLVerifier(void* sslCtx)
++using CertificateDigest = std::array<unsigned char, 32>;
++static Lock certificatesLock;
++static std::map<std::string, CertificateDigest>& seenCertificates() { static NeverDestroyed<std::map<std::string, CertificateDigest>> map; return map.get(); }
++static std::map<std::string, CertificateDigest>& acceptedCertificates() { static NeverDestroyed<std::map<std::string, CertificateDigest>> map; return map.get(); }
++
++static std::string placeName(const String& place)
+ {
++    auto name = place.utf8();
++    return { name.data(), name.length() };
++}
++
++bool acceptSeenCertificate(const String& place)
++{
++    Locker locker { certificatesLock };
++    auto seen = seenCertificates().find(placeName(place));
++    if (seen == seenCertificates().end())
++        return false;
++    acceptedCertificates()[seen->first] = seen->second;
++    return true;
++}
++
++bool hasAcceptedCertificate(const String& place)
++{
++    Locker locker { certificatesLock };
++    return acceptedCertificates().count(placeName(place));
++}
++
++CurlSSLVerifier::CurlSSLVerifier(void* sslCtx, const String& place)
++    : m_place(placeName(place))
++{
+     auto* ctx = static_cast<SSL_CTX*>(sslCtx);
+ 
+     SSL_CTX_set_app_data(ctx, this);
+@@ -76,6 +108,26 @@
+     auto verifier = static_cast<CurlSSLVerifier*>(SSL_CTX_get_app_data(sslCtx));
+ 
+     verifier->collectInfo(ctx);
++    CertificateDigest digest;
++    unsigned length = 0;
++    auto* leaf = X509_STORE_CTX_get0_cert(ctx);
++    bool known = leaf && X509_digest(leaf, EVP_sha256(), digest.data(), &length) && length == digest.size();
++    {
++        Locker locker { certificatesLock };
++        auto accepted = acceptedCertificates().find(verifier->m_place);
++        if (known) {
++            if (seenCertificates().size() > 64)
++                seenCertificates().clear();
++            seenCertificates()[verifier->m_place] = digest;
++        }
++        // the name is not checked at such a host, so nothing but the accepted certificate passes, a valid one of someone else neither
++        if (accepted != acceptedCertificates().end()) {
++            bool same = known && accepted->second == digest;
++            X509_STORE_CTX_set_error(ctx, same ? X509_V_OK : X509_V_ERR_CERT_REJECTED);
++            return same;
++        }
++    }
++
+     // whether the verification of the certificate in question was passed (preverified=1) or not (preverified=0)
+     return preverified;
+ }
+--- a/Source/WebCore/platform/network/curl/CurlSSLVerifier.h
++++ b/Source/WebCore/platform/network/curl/CurlSSLVerifier.h
+@@ -28,6 +28,7 @@
+ 
+ #include "CertificateInfo.h"
+ #include "OpenSSLHelper.h"
++#include <string>
+ #include <wtf/Noncopyable.h>
+ #include <wtf/TZoneMalloc.h>
+ #include <wtf/text/WTFString.h>
+@@ -38,7 +39,7 @@
+     WTF_MAKE_TZONE_ALLOCATED(CurlSSLVerifier);
+     WTF_MAKE_NONCOPYABLE(CurlSSLVerifier);
+ public:
+-    CurlSSLVerifier(void* sslCtx);
++    CurlSSLVerifier(void* sslCtx, const String& place);
+ 
+     std::unique_ptr<WebCore::CertificateInfo> createCertificateInfo(std::optional<long>&&);
+ 
+@@ -47,6 +48,12 @@
+     void collectInfo(X509_STORE_CTX*);
+ 
+     CertificateInfo::CertificateChain m_certificateChain;
++    std::string m_place;
+ };
++
++// A person may go on to a server whose certificate does not check out. That holds for this one certificate at this host and port,
++// until the process ends. Any other certificate there is refused.
++bool acceptSeenCertificate(const String& place);
++bool hasAcceptedCertificate(const String& place);
+ 
+ } // namespace WebCore

@@ -123,6 +123,7 @@ struct yozora_core {
     char status[256] { };
     yozora_load_state state { YOZORA_LOAD_IDLE };
     yozora_page_error page_error { YOZORA_PAGE_ERROR_OTHER };
+    CString refused;
     float progress { 0 };
     bool secure { false };
     bool can_go_back { false };
@@ -187,6 +188,7 @@ struct yozora_core {
         bool download_navigation { false };
         std::deque<int> download_events;
         yozora_page_error page_error { YOZORA_PAGE_ERROR_OTHER };
+        std::string refused;
         float progress { 0 };
         bool secure { false };
         bool can_go_back { false };
@@ -270,6 +272,7 @@ struct yozora_core {
     } shared;
     // the interface thread's copies behind the string getters
     std::string ui_url;
+    std::string ui_refused;
     std::string ui_title;
     std::string ui_status;
 };

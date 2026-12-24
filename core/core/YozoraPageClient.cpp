@@ -875,6 +875,9 @@ private:
                 case CURLE_COULDNT_CONNECT: m_core.page_error = YOZORA_PAGE_ERROR_CONNECTION; break;
                 case CURLE_OPERATION_TIMEDOUT: m_core.page_error = YOZORA_PAGE_ERROR_TIMEOUT; break;
                 case CURLE_PEER_FAILED_VERIFICATION:
+                    m_core.page_error = YOZORA_PAGE_ERROR_CERTIFICATE;
+                    m_core.refused = error.failingURL().string().utf8();
+                    break;
                 case CURLE_SSL_CONNECT_ERROR:
                 case CURLE_SSL_CERTPROBLEM: m_core.page_error = YOZORA_PAGE_ERROR_TLS; break;
                 case CURLE_RECV_ERROR:

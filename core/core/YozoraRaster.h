@@ -26,6 +26,8 @@ public:
     yozora_scene* takeScene();
     bool takeFrame(yozora_frame&);
     void statistics(yozora_core_stats&) const;
+    // for tests: as on a phone that takes this many nanoseconds for a pixel, 0 measures
+    void pretendPixelCost(float);
 private:
     struct State;
     std::unique_ptr<State> m_state;

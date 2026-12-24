@@ -997,6 +997,7 @@ static void testTrimUnused()
 static void testCoarseWhileMoving()
 {
     Yozora::Raster raster(24 * 1024 * 1024, 1);
+    raster.pretendPixelCost(1000);
     auto source = std::make_shared<Yozora::Scene>();
     source->width = 320;
     source->height = 400;

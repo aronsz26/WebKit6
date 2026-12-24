@@ -549,6 +549,7 @@ struct Raster::State {
     float speed { 0 };
     // nanoseconds one pixel of a new tile takes, over the last tiles. only the pass thread knows it
     float pixel_cost { 0 };
+    std::atomic<float> pretended_cost { 0 };
     // the side the page moved to last: the margin is wider there and its rows are made first
     int direction { 1 };
     // the document rows the last finished pass held tiles for, a scroll that stays inside needs no pass for the viewport alone
@@ -611,7 +612,10 @@ struct Raster::State {
     bool tooFastForCrisp(const Scene& source, float points_per_second) const
     {
         float pixels = points_per_second * source.width * source.scale * source.scale;
-        return !pixel_cost || pixels * pixel_cost > 0.5e9f;
+        float cost = pretended_cost.load(std::memory_order_relaxed);
+        if (!cost)
+            cost = pixel_cost;
+        return !cost || pixels * cost > 0.5e9f;
     }
 
     // called with the lock held: the page is at y now
@@ -1561,6 +1565,8 @@ bool Raster::takeFrame(yozora_frame& frame)
     pthread_mutex_unlock(&state.lock);
     return changed;
 }
+
+void Raster::pretendPixelCost(float nanoseconds) { m_state->pretended_cost = nanoseconds; }
 
 void Raster::statistics(yozora_core_stats& stats) const
 {

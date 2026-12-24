@@ -18,8 +18,13 @@ typedef struct yozora_core yozora_core;
 /* called on the core thread with plain text valid for the duration of the call */
 void yozora_set_clipboard_writer(void (*writer)(const char *bytes, size_t length));
 typedef enum { YOZORA_LOAD_IDLE, YOZORA_LOAD_LOADING, YOZORA_LOAD_COMPLETE, YOZORA_LOAD_FAILED } yozora_load_state;
-typedef enum { YOZORA_PAGE_ERROR_OTHER, YOZORA_PAGE_ERROR_DNS, YOZORA_PAGE_ERROR_CONNECTION, YOZORA_PAGE_ERROR_TIMEOUT, YOZORA_PAGE_ERROR_TLS, YOZORA_PAGE_ERROR_INTERRUPTED } yozora_page_error;
+typedef enum { YOZORA_PAGE_ERROR_OTHER, YOZORA_PAGE_ERROR_DNS, YOZORA_PAGE_ERROR_CONNECTION, YOZORA_PAGE_ERROR_TIMEOUT, YOZORA_PAGE_ERROR_TLS, YOZORA_PAGE_ERROR_INTERRUPTED, YOZORA_PAGE_ERROR_CERTIFICATE } yozora_page_error;
 yozora_page_error yozora_core_page_error(yozora_core *core);
+/* after YOZORA_PAGE_ERROR_CERTIFICATE: the address that was refused */
+const char *yozora_core_refused_address(yozora_core *core);
+/* the person goes on to a server whose certificate does not check out. holds for the certificate it showed and until the process ends,
+   0 when none was seen there */
+int yozora_accept_certificate(const char *address);
 /* what the phone is: the core sizes its caches, tiles and decoding threads from it */
 typedef struct {
     unsigned cores;

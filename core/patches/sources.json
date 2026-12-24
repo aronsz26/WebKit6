@@ -1053,5 +1053,22 @@
       "before": "73b1bea3824238537b1f226f87487e88e6deb2525eb468b1c80902a7186863ac",
       "after": "b174f3e965b1c40fe1984e9299fb34dae94b95c410c567036d8bbba8153ce26f"
     }
+  ],
+  "webkit-certificate": [
+    {
+      "path": "Source/WebCore/platform/network/curl/CurlContext.cpp",
+      "before": "77ae534c0858187ff13832fabd25f48be700777f1f335b23c746700402ed162b",
+      "after": "f663e4159a6a45d9fa50216e4632304e828e33e4feb2c9982172db69f7659efe"
+    },
+    {
+      "path": "Source/WebCore/platform/network/curl/CurlSSLVerifier.cpp",
+      "before": "4d1fcdb5350601f7d17cf4d47208650a1f73ce153677359d3379c9dd174efe68",
+      "after": "c06d1041ecc37044dde7ccaeb658fff178ce85275b167fc2c27317c8005b55c0"
+    },
+    {
+      "path": "Source/WebCore/platform/network/curl/CurlSSLVerifier.h",
+      "before": "7162e0a7f1a96fcf14d12798c545149489a3140e0f83f9289c3305c8db63eb1f",
+      "after": "47bfc7989e76b54082d76b18b71596f9e60f5578404c2ac05df88d7fc9fc0615"
+    }
   ]
 }
