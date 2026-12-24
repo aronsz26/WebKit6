@@ -63,10 +63,10 @@ __attribute__((constructor)) static void Start(void) {
         Folder = @"/private/var/lib/webkit6/data";
         Guard = @"/private/var/mobile/Library/Preferences/com.aronsz26.webkit6.safari.guard.plist";
     } else {
-        // an app of the store keeps it in its own container, those of the system have none
+        // an app of the store keeps it in its own container. those of the system have none, and this is the one place all of their sandboxes let them write
         NSString *home = NSHomeDirectory();
         BOOL shared = [home hasSuffix:@"/var/mobile"] || [home hasSuffix:@"/var/root"];
-        Folder = [[home stringByAppendingPathComponent:shared ? [@"Library/WebKit6/Apps/" stringByAppendingString:app] : @"Library/WebKit6"] retain];
+        Folder = [[home stringByAppendingPathComponent:shared ? [@"Library/WebKit/WebKit6/Apps/" stringByAppendingString:app] : @"Library/WebKit6"] retain];
         Guard = [[Folder stringByAppendingPathComponent:@"guard.plist"] retain];
         [[NSFileManager defaultManager] createDirectoryAtPath:Folder withIntermediateDirectories:YES attributes:nil error:NULL];
     }

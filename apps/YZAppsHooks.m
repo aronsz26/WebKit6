@@ -24,6 +24,7 @@ static YZAppsPage *YZActive(UIWebView *web) {
 }
 
 static void (*old_loadRequest)(id, SEL, NSURLRequest *);
+void YZAppsSystemLoad(UIWebView *web, NSURLRequest *request) { old_loadRequest(web, @selector(loadRequest:), request); }
 static BOOL YZLoad(UIWebView *web, NSURLRequest *request) {
     YZAppsPage *page = [YZAppsPage handlesURL:[request URL]] && ![request HTTPBodyStream] ? [YZAppsPage takeOver:web] : nil;
     [page loadRequest:request];

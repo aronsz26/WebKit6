@@ -32,6 +32,8 @@
 - (NSString *)evaluate:(NSString *)script;
 @end
 
+/* loads past our engine */
+void YZAppsSystemLoad(UIWebView *web, NSURLRequest *request);
 /* the name the app gives itself to its pages */
 void YZAppsTakeUserAgent(void);
 @interface NSBundle (YZApps)

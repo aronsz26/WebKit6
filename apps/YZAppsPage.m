@@ -84,6 +84,9 @@ static CADisplayLink *YZLink;
     int _place;
     int _goingTo;
     BOOL _committed;
+    BOOL _systemOnly;
+    // one page has come
+    BOOL _arrived;
     // the first row of the page and where the core was sent last
     int _top;
     int _coreY;
@@ -312,6 +315,8 @@ static void YZCookiesCame(const yozora_cookie *list, int count) {
 
 + (YZAppsPage *)takeOver:(UIWebView *)web {
     YZAppsPage *page = [self pageOfWebView:web];
+    if (page && page->_systemOnly)
+        return nil;
     if (page || !web || ![self mayTake:web])
         return page;
     [self start];
@@ -620,6 +625,15 @@ static void YZCookiesCame(const yozora_cookie *list, int count) {
     if (!_loading)
         return;
     _loading = _stopping = NO;
+    // the login of a hotspot must come up in any case. the system knows what to do about a certificate of its own making, for example
+    if (error && !_arrived && [error code] != NSURLErrorCancelled && [_web.delegate isKindOfClass:NSClassFromString(@"WebSheetView")]) {
+        NSLog(@"webkit6: the system takes over: %@", [error localizedDescription]);
+        NSURLRequest *request = [self requestForAddress:_agreed ? _agreed : _url];
+        _systemOnly = YES;
+        [self leave];
+        YZAppsSystemLoad(_web, request);
+        return;
+    }
     [self setAgreed:nil];
     if (!error)
         [self showProgress:1];
@@ -1185,6 +1199,7 @@ static int YZErrorCode(yozora_page_error error) {
         _historySerial = serial;
         _wiped = NO;
         _committed = YES;
+        _arrived = _arrived || _state != YOZORA_LOAD_FAILED;
         [self tookPlace];
         if (!_restoreScroll && _scroll.contentInset.top > 0 && !_scroll.dragging)
             [_scroll setContentOffset:CGPointMake(_scroll.contentOffset.x, -_scroll.contentInset.top) animated:NO];
