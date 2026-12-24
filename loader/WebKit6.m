@@ -1,0 +1,107 @@
+// the small part Substrate loads into every app: decides whether the engine is used there and then loads it. the apps themselves stay as they are
+#import <UIKit/UIKit.h>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define SETTINGS @"/private/var/mobile/Library/Preferences/com.aronsz26.webkit6.safari.plist"
+#define ENGINE "/private/var/lib/webkit6/WebKit6Safari.dylib"
+
+static BOOL Safari;
+static NSString *Folder, *Guard;
+
+static void WriteGuard(int starts) {
+    [[NSDictionary dictionaryWithObject:[NSNumber numberWithInt:starts] forKey:@"starts"] writeToFile:Guard atomically:YES];
+}
+
+@interface WK6Guard : NSObject
+@end
+@implementation WK6Guard
++ (void)fine { WriteGuard(0); }
++ (void)tellOff {
+    BOOL german = [[[NSLocale preferredLanguages] objectAtIndex:0] hasPrefix:@"de"];
+    NSString *name = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+    if (Safari || ![name length])
+        name = Safari ? @"Safari" : [[NSProcessInfo processInfo] processName];
+    NSString *text = german ? @"%@ ist mehrmals gleich nach dem Start abgestürzt. WebKit6 ist hier deshalb aus. Einstellungen → WebKit6 schaltet es wieder ein."
+                            : @"%@ crashed several times right after its start, so WebKit6 is off here. Settings → WebKit6 turns it on again.";
+    UIAlertView *alert = [[UIAlertView alloc] initWithTitle:@"WebKit6" message:[NSString stringWithFormat:text, name]
+        delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil];
+    [alert show];
+    [alert release];
+}
+@end
+
+static time_t Changed(NSString *path) {
+    struct stat info;
+    return stat([path fileSystemRepresentation], &info) ? 0 : info.st_mtime;
+}
+
+// the login of a hotspot and the pages of the home screen are on as safari is, every other app has a switch
+static BOOL Wanted(NSString *app, NSDictionary *settings) {
+    id value = Safari ? [settings objectForKey:@"Enabled"] : [settings objectForKey:[@"App-" stringByAppendingString:app]];
+    if (value)
+        return [value boolValue];
+    return Safari || [app isEqualToString:@"com.apple.WebSheet"] || [app isEqualToString:@"com.apple.webapp"];
+}
+
+__attribute__((constructor)) static void Start(void) {
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    NSBundle *bundle = [NSBundle mainBundle];
+    NSString *app = [bundle bundleIdentifier];
+    Safari = !strcmp(getprogname(), "MobileSafari");
+    // the service for the bookmarks carries the same identifier as safari and shows no pages
+    if (![app length] || ![[bundle bundlePath] hasSuffix:@".app"] || [app isEqualToString:@"com.apple.springboard"] || (!Safari && [app isEqualToString:@"com.apple.mobilesafari"])
+        || !Wanted(app, [NSDictionary dictionaryWithContentsOfFile:SETTINGS])) {
+        [pool drain];
+        return;
+    }
+    if (Safari) {
+        Folder = @"/private/var/lib/webkit6/data";
+        Guard = @"/private/var/mobile/Library/Preferences/com.aronsz26.webkit6.safari.guard.plist";
+    } else {
+        // an app of the store keeps it in its own container, those of the system have none
+        NSString *home = NSHomeDirectory();
+        BOOL shared = [home hasSuffix:@"/var/mobile"] || [home hasSuffix:@"/var/root"];
+        Folder = [[home stringByAppendingPathComponent:shared ? [@"Library/WebKit6/Apps/" stringByAppendingString:app] : @"Library/WebKit6"] retain];
+        Guard = [[Folder stringByAppendingPathComponent:@"guard.plist"] retain];
+        [[NSFileManager defaultManager] createDirectoryAtPath:Folder withIntermediateDirectories:YES attributes:nil error:NULL];
+    }
+    NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+    int starts = [[[NSDictionary dictionaryWithContentsOfFile:Guard] objectForKey:@"starts"] intValue];
+    // a switch moved after the last start is a new try
+    if (starts && Changed(SETTINGS) > Changed(Guard))
+        starts = 0;
+    if (starts >= 3) {
+        [center addObserver:[WK6Guard class] selector:@selector(tellOff) name:UIApplicationDidFinishLaunchingNotification object:nil];
+    } else {
+        // counted before anything can go wrong, forgotten when the app ran for a while or was left
+        WriteGuard(starts + 1);
+        // an existing file asks for the messages of the engine, for looking into a fault
+        int log = open([[Folder stringByAppendingPathComponent:@"log.txt"] fileSystemRepresentation], O_WRONLY | O_TRUNC);
+        if (log >= 0) {
+            dup2(log, 2);
+            close(log);
+        }
+        void *engine = dlopen(ENGINE, RTLD_NOW | RTLD_LOCAL);
+        if (!engine)
+            NSLog(@"webkit6: %s", dlerror());
+        else if (Safari) {
+            void (*start)(void) = NULL;
+            *(void **)&start = dlsym(engine, "webkit6_safari_start");
+            if (start)
+                start();
+        } else {
+            void (*start)(const char *) = NULL;
+            *(void **)&start = dlsym(engine, "webkit6_apps_start");
+            if (start)
+                start([Folder fileSystemRepresentation]);
+        }
+        [center addObserver:[WK6Guard class] selector:@selector(fine) name:UIApplicationDidEnterBackgroundNotification object:nil];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [WK6Guard fine]; });
+    }
+    [pool drain];
+}

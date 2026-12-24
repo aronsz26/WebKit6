@@ -3,11 +3,6 @@
 
 // the library, its fonts and pictures, and what pages keep. on the data partition: the system partition of a 4S has no room for it
 #define YZSafariResources @"/private/var/lib/webkit6"
-// google/YZGooglePrefix.h has places of its own for these two
-#ifndef YZSafariData
-#define YZSafariData @"/private/var/lib/webkit6/data"
-#define YZSafariSettingsPath @"/private/var/mobile/Library/Preferences/com.aronsz26.webkit6.safari.plist"
-#endif
 
 // reads the settings file again, the settings pane wrote it
 void YZSafariReloadSettings(void);

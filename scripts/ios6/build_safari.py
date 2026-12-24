@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""builds the engine as a library for safari: . env.sh && python3 scripts/ios6/build_safari.py  ->  out/safari/
-same sources and flags as the app (meow.toml) plus safari/*.m. linked with ld64 on a linux box, apple's current linker makes no branch islands for more than 16 MB of armv7 code"""
+"""builds the engine as a library for safari and the other apps: . env.sh && python3 scripts/ios6/build_safari.py  ->  out/safari/
+same sources and flags as the app (meow.toml) plus safari/*.m and apps/*.m. linked with ld64 on a linux box, apple's current linker makes no branch islands for more than 16 MB of armv7 code"""
 import os, sys, tomllib, subprocess, shutil, shlex, pathlib, concurrent.futures as cf
 S = pathlib.Path(__file__).resolve().parents[2]; os.chdir(S)
 W = pathlib.Path(os.environ['WEBKIT6_ROOT']).resolve()
@@ -13,8 +13,8 @@ subprocess.run([sys.executable, '-B', 'scripts/export_link_line.py', str(pathlib
 host = os.environ['WEBKIT6_LD_HOST']; R = 'webkit6-link'; LD = os.environ.get('WEBKIT6_LD', '~/theos/toolchain/linux/iphone/bin/ld'); rel = lambda p: os.path.relpath(p, W); out = W/'out/safari'; res = out/'webkit6'; lib = res/'WebKit6Safari.dylib'
 # with the word loader only the small loader is built
 if 'loader' not in sys.argv:
-    files = [f for src in app['src'] for f in src['files'] if not f.endswith('app_main.m')]+['safari/YZSafariEnvironment.m', 'safari/YZSafariPage.m', 'safari/YZSafariHooks.m']
-    hdr = max(p.stat().st_mtime for d in ('app', 'core', 'core/core', 'safari') for p in pathlib.Path(d).glob('*.h'))
+    files = [f for src in app['src'] for f in src['files'] if not f.endswith('app_main.m')]+['safari/YZSafariEnvironment.m', 'safari/YZSafariPage.m', 'safari/YZSafariHooks.m', 'apps/YZAppsPage.m', 'apps/YZAppsHooks.m']
+    hdr = max(p.stat().st_mtime for d in ('app', 'core', 'core/core', 'safari', 'apps') for p in pathlib.Path(d).glob('*.h'))
     def cc(f):
         o = objdir/(f.replace('/', '_')+'.o')
         if o.exists() and o.stat().st_mtime > max(hdr, os.stat(f).st_mtime): return o, 0, ''
@@ -34,8 +34,8 @@ if 'loader' not in sys.argv:
     listing = W/'work/link-safari.txt'; listing.write_text('\n'.join(sorted({rel(p) for p in need}))+'\n')
     subprocess.run(['rsync', '-aL', '--files-from', str(listing), str(W)+'/', host+':'+R+'/'], check=True)
     subprocess.run(['rsync', '-a', '--exclude', '*.h', SDK+'/', host+':'+R+'/'+rel(SDK)+'/'], check=True)
-    # only the entry point is exported, or dyld merges our weak c++ symbols with those of apple's javascriptcore
-    args = ['-dylib', '-install_name', '/private/var/lib/webkit6/WebKit6Safari.dylib', '-exported_symbol', '_webkit6_safari_start',
+    # only the entry points are exported, or dyld merges our weak c++ symbols with those of apple's javascriptcore
+    args = ['-dylib', '-install_name', '/private/var/lib/webkit6/WebKit6Safari.dylib', '-exported_symbol', '_webkit6_safari_start', '-exported_symbol', '_webkit6_apps_start',
             '-arch', 'armv7', '-iphoneos_version_min', '5.0', '-sdk_version', '6.1', '-syslibroot', rel(SDK), '-search_paths_first', '-headerpad_max_install_names', '-dead_strip',
             '-map', 'WebKit6Safari.map', '-o', 'WebKit6Safari.dylib']+[rel(o) for o in objs]
     for w in words:
@@ -68,12 +68,12 @@ if 'loader' not in sys.argv:
 # the small loader for substrate
 sub = out/'DynamicLibraries'; sub.mkdir(exist_ok=True); small = sub/'WebKit6Safari.dylib'
 o = objdir/'loader.o'
-subprocess.run(base+['-fno-objc-arc', '-fPIC', '-Os', '-Wall', '-Wextra', '-c', 'safari/loader/WebKit6Safari.m', '-o', str(o)], check=True)
+subprocess.run(base+['-fno-objc-arc', '-fPIC', '-Os', '-Wall', '-Wextra', '-c', 'loader/WebKit6.m', '-o', str(o)], check=True)
 subprocess.run(['rsync', '-a', str(o), host+':'+R+'/loader.o'], check=True)
 subprocess.run(['ssh', host, 'cd '+R+' && '+LD+' -dylib -install_name /Library/MobileSubstrate/DynamicLibraries/WebKit6Safari.dylib -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o loader.dylib loader.o -framework Foundation -framework UIKit -lobjc -lSystem'], check=True)
 subprocess.run(['rsync', '-a', host+':'+R+'/loader.dylib', str(small)], check=True); subprocess.run([TC+'/ldid', '-S', str(small)], check=True)
-(sub/'WebKit6Safari.plist').write_text('{ Filter = { Bundles = ( "com.apple.mobilesafari" ); }; }\n')
-pane = out/'Preferences'; pane.mkdir(exist_ok=True); [shutil.copy('safari/loader/'+n, pane/n) for n in ('WebKit6.plist', 'WebKit6.png', 'WebKit6@2x.png')]
+(sub/'WebKit6Safari.plist').write_text('{ Filter = { Bundles = ( "com.apple.UIKit" ); }; }\n')
+pane = out/'Preferences'; pane.mkdir(exist_ok=True); [shutil.copy('loader/'+n, pane/n) for n in ('WebKit6.plist', 'WebKit6.png', 'WebKit6@2x.png')]
 # the relay for videos
 relay = out/'relay'; relay.mkdir(exist_ok=True); tool = relay/'webkit6-relay'; o = objdir/'relay.o'
 subprocess.run(base+['-Os', '-Wall', '-Wextra', '-c', 'safari/relay/relay.c', '-o', str(o)], check=True)

@@ -1,12 +1,12 @@
 #import <UIKit/UIKit.h>
 #import "../app/YZPageView.h"
 
-// one page of the new engine inside a UIWebView of the google app. the scroll view of the web view does the scrolling, so the bars of the
+// one page of the new engine inside a UIWebView of an app. the scroll view of the web view does the scrolling, so the bars of the
 // app move as before, and the delegate hears what it heard from the engine of the system
-@interface YZGooglePage : NSObject
-+ (YZGooglePage *)pageOfWebView:(UIWebView *)web;
-/* the page of a view that may have one, made when there is none yet. nil for the views of the sign-in */
-+ (YZGooglePage *)takeOver:(UIWebView *)web;
+@interface YZAppsPage : NSObject
++ (YZAppsPage *)pageOfWebView:(UIWebView *)web;
+/* the page of a view that may have one, made when there is none yet. nil for a view that stays with the system */
++ (YZAppsPage *)takeOver:(UIWebView *)web;
 + (void)webViewGoes:(UIWebView *)web;
 + (void)start;
 + (void)releaseMemory;
@@ -30,4 +30,10 @@
 - (BOOL)canGo:(int)offset;
 - (NSURLRequest *)request;
 - (NSString *)evaluate:(NSString *)script;
+@end
+
+/* the name the app gives itself to its pages */
+void YZAppsTakeUserAgent(void);
+@interface NSBundle (YZApps)
++ (NSBundle *)yz_appBundle;
 @end

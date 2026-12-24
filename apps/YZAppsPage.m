@@ -1,4 +1,4 @@
-#import "YZGoogle.h"
+#import "YZApps.h"
 #import "../app/YZSettings.h"
 #import "../app/YZStrings.h"
 #import "../app/YZSceneView.h"
@@ -7,6 +7,7 @@
 #import "../app/YZVideoController.h"
 #import "../app/YZLocation.h"
 #import "../app/YZCertificates.h"
+#import "yozora_core.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #include <sys/stat.h>
@@ -14,7 +15,10 @@
 #define YZSafariResources @"/private/var/lib/webkit6"
 
 // what the app itself asks of its web views
-@interface NSObject (YZGoogleCalls)
+@interface NSObject (YZAppsCalls)
+- (void)setURLString:(NSString *)url;
+- (void)setPageTitle:(NSString *)title;
+- (void)swapWebViewForImageViewOnlyIfReady;
 - (id)progressDelegate;
 - (void)webView:(UIWebView *)web progressDidChange:(float)progress;
 @end
@@ -40,12 +44,20 @@ static NSString *YZText(NSString *english) {
 
 enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScript };
 
+// the one app with a set of rules of its own
+static BOOL YZIsGoogle(void) {
+    static int known = -1;
+    if (known < 0)
+        known = NSClassFromString(@"GMOWebView") != nil;
+    return known;
+}
+
 static CGRect YZKeyboardFrame;
 static CFMutableArrayRef YZPages;
 static char YZPageKey;
 static CADisplayLink *YZLink;
 
-@interface YZGooglePage () <YZPageViewDelegate, YZVideoControllerDelegate, UIGestureRecognizerDelegate, UIActionSheetDelegate, UIAlertViewDelegate, UIDocumentInteractionControllerDelegate> {
+@interface YZAppsPage () <YZPageViewDelegate, YZVideoControllerDelegate, UIGestureRecognizerDelegate, UIActionSheetDelegate, UIAlertViewDelegate, UIDocumentInteractionControllerDelegate> {
     // the web view owns the page
     UIWebView *_web;
     UIScrollView *_scroll;
@@ -116,6 +128,7 @@ static CADisplayLink *YZLink;
 - (void)pumpAtTime:(CFTimeInterval)time;
 - (BOOL)busy;
 - (void)drop;
+- (void)tellSheet:(BOOL)title;
 - (void)destroyCore;
 - (void)dropWindow;
 - (void)layout;
@@ -134,7 +147,7 @@ static CADisplayLink *YZLink;
 - (void)dismissVideoAnimated:(BOOL)animated;
 @end
 
-@interface YZGoogleLink : NSObject
+@interface YZAppsLink : NSObject
 + (void)fire:(CADisplayLink *)link;
 + (void)keyboardShown:(NSNotification *)note;
 + (void)keyboardHidden:(NSNotification *)note;
@@ -147,10 +160,10 @@ static NSArray *YZAllPages(void) {
     return pages;
 }
 
-@implementation YZGoogleLink
+@implementation YZAppsLink
 + (void)fire:(CADisplayLink *)link {
     BOOL busy = NO;
-    for (YZGooglePage *page in YZAllPages()) {
+    for (YZAppsPage *page in YZAllPages()) {
         [page pumpAtTime:link.timestamp];
         busy = busy || [page busy];
     }
@@ -185,7 +198,55 @@ static NSError *YZError(int code, NSString *url, NSString *text) {
     return [NSError errorWithDomain:NSURLErrorDomain code:code userInfo:info];
 }
 
-@implementation YZGooglePage
+#pragma mark cookies
+
+// an app signs in by its own requests and shows a page then, or reads what the page got. both see one set of cookies
+static void YZGiveCookies(NSArray *cookies) {
+    NSUInteger count = [cookies count];
+    if (!count)
+        return;
+    yozora_cookie *list = calloc(count, sizeof *list);
+    int used = 0;
+    for (NSHTTPCookie *cookie in cookies) {
+        yozora_cookie *entry = &list[used];
+        entry->name = [[cookie name] UTF8String];
+        entry->value = [[cookie value] UTF8String];
+        entry->domain = [[cookie domain] UTF8String];
+        entry->path = [[cookie path] UTF8String];
+        entry->expires = [cookie expiresDate] && ![cookie isSessionOnly] ? [[cookie expiresDate] timeIntervalSince1970] : 0;
+        entry->secure = [cookie isSecure];
+        entry->http_only = [cookie isHTTPOnly];
+        if (entry->name && entry->value && entry->domain)
+            ++used;
+    }
+    yozora_cookies_put(list, used);
+    free(list);
+}
+
+static void YZCookiesCame(const yozora_cookie *list, int count) {
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    NSHTTPCookieStorage *storage = [NSHTTPCookieStorage sharedHTTPCookieStorage];
+    for (int i = 0; i < count; ++i) {
+        NSString *name = [NSString stringWithUTF8String:list[i].name], *value = [NSString stringWithUTF8String:list[i].value];
+        NSString *domain = [NSString stringWithUTF8String:list[i].domain], *path = [NSString stringWithUTF8String:list[i].path];
+        if (!name || !value || !domain)
+            continue;
+        NSMutableDictionary *values = [NSMutableDictionary dictionaryWithObjectsAndKeys:name, NSHTTPCookieName, value, NSHTTPCookieValue, domain, NSHTTPCookieDomain,
+                                       [path length] ? path : @"/", NSHTTPCookiePath, nil];
+        if (list[i].expires > 0)
+            [values setObject:[NSDate dateWithTimeIntervalSince1970:list[i].expires] forKey:NSHTTPCookieExpires];
+        if (list[i].secure)
+            [values setObject:@"TRUE" forKey:NSHTTPCookieSecure];
+        if (list[i].http_only)
+            [values setObject:@"TRUE" forKey:@"HttpOnly"];
+        NSHTTPCookie *cookie = [NSHTTPCookie cookieWithProperties:values];
+        if (cookie)
+            [storage setCookie:cookie];
+    }
+    [pool drain];
+}
+
+@implementation YZAppsPage
 @synthesize active = _active;
 @synthesize loading = _loading;
 @synthesize sizing = _syncing;
@@ -205,7 +266,10 @@ static NSError *YZError(int code, NSString *url, NSString *text) {
     if (YZEnsureFolder(YZSafariData) && !yozora_set_site_data([YZSafariData fileSystemRepresentation], error, sizeof error))
         NSLog(@"webkit6: cookies are kept in memory only: %s", error);
     // the system may empty this folder when it needs room
-    NSString *caches = [[[YZSafariData stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"Caches"] stringByAppendingPathComponent:@"WebKit6"];
+    // an app of the store has a Library of its own, those of the system share one
+    NSString *parent = [YZSafariData stringByDeletingLastPathComponent], *name = [YZSafariData lastPathComponent];
+    BOOL alone = [[parent lastPathComponent] isEqualToString:@"Library"];
+    NSString *caches = [[(alone ? parent : [parent stringByDeletingLastPathComponent]) stringByAppendingPathComponent:@"Caches"] stringByAppendingPathComponent:alone ? name : [@"WebKit6/" stringByAppendingString:name]];
     NSString *pages = [caches stringByAppendingPathComponent:@"Pages"], *scripts = [caches stringByAppendingPathComponent:@"Scripts"];
     if (YZEnsureFolder(pages) && !yozora_set_http_cache([pages fileSystemRepresentation], 48 * 1024 * 1024, error, sizeof error))
         NSLog(@"webkit6: no page cache: %s", error);
@@ -215,41 +279,50 @@ static NSError *YZError(int code, NSString *url, NSString *text) {
     [[NSFileManager defaultManager] removeItemAtPath:files error:NULL];
     yozora_downloads_set_directory([files fileSystemRepresentation]);
     [YZSettings applyToCore];
+    YZAppsTakeUserAgent();
+    yozora_cookies_set_observer(YZCookiesCame);
+    YZGiveCookies([[NSHTTPCookieStorage sharedHTTPCookieStorage] cookies]);
+    yozora_set_standalone([[[NSBundle yz_appBundle] bundleIdentifier] isEqualToString:@"com.apple.webapp"]);
     // the picture viewer, the cookie question and the translator are each one large script
     // not all of google.com: news takes a minute and then all the memory
     static const char *const large[] = { "www.google.com", "www.google.at", "consent.google.com", "consent.google.at", "translate.google.com", "translate.google.at" };
-    for (size_t i = 0; i < sizeof large / sizeof large[0]; ++i)
+    for (size_t i = 0; YZIsGoogle() && i < sizeof large / sizeof large[0]; ++i)
         yozora_large_scripts_set_site(large[i], 1);
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
-    [center addObserver:[YZGoogleLink class] selector:@selector(keyboardShown:) name:UIKeyboardWillShowNotification object:nil];
-    [center addObserver:[YZGoogleLink class] selector:@selector(keyboardHidden:) name:UIKeyboardWillHideNotification object:nil];
-    YZLink = [[CADisplayLink displayLinkWithTarget:[YZGoogleLink class] selector:@selector(fire:)] retain];
+    [center addObserver:[YZAppsLink class] selector:@selector(keyboardShown:) name:UIKeyboardWillShowNotification object:nil];
+    [center addObserver:[YZAppsLink class] selector:@selector(keyboardHidden:) name:UIKeyboardWillHideNotification object:nil];
+    YZLink = [[CADisplayLink displayLinkWithTarget:[YZAppsLink class] selector:@selector(fire:)] retain];
     [YZLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
 }
 
-+ (YZGooglePage *)pageOfWebView:(UIWebView *)web { return web ? objc_getAssociatedObject(web, &YZPageKey) : nil; }
++ (YZAppsPage *)pageOfWebView:(UIWebView *)web { return web ? objc_getAssociatedObject(web, &YZPageKey) : nil; }
 
-// the pages of the app and the ones its settings open. google refuses a sign-in here, so the views for that stay as they are
 + (BOOL)mayTake:(UIWebView *)web {
+    if (!YZIsGoogle()) {
+        // counters and ads load in views nobody sees. one without a size gets it later
+        CGSize size = web.bounds.size;
+        return CGSizeEqualToSize(size, CGSizeZero) || (size.width >= 100 && size.height >= 80);
+    }
+    // the pages of the google app and the ones its settings open. google refuses a sign-in here, so the views for that stay as they are
     if ([web isKindOfClass:NSClassFromString(@"GMOWebView")])
         return YES;
     Class settings = NSClassFromString(@"GOOWebViewController");
     return settings && [web.delegate isKindOfClass:settings];
 }
 
-+ (YZGooglePage *)takeOver:(UIWebView *)web {
-    YZGooglePage *page = [self pageOfWebView:web];
++ (YZAppsPage *)takeOver:(UIWebView *)web {
+    YZAppsPage *page = [self pageOfWebView:web];
     if (page || !web || ![self mayTake:web])
         return page;
     [self start];
-    page = [[YZGooglePage alloc] initWithWebView:web];
+    page = [[YZAppsPage alloc] initWithWebView:web];
     objc_setAssociatedObject(web, &YZPageKey, page, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [page release];
     return page;
 }
 
 + (void)webViewGoes:(UIWebView *)web {
-    YZGooglePage *page = [self pageOfWebView:web];
+    YZAppsPage *page = [self pageOfWebView:web];
     if (!page)
         return;
     [page detach];
@@ -257,7 +330,7 @@ static NSError *YZError(int code, NSString *url, NSString *text) {
 }
 
 + (void)releaseMemory {
-    for (YZGooglePage *page in YZAllPages()) {
+    for (YZAppsPage *page in YZAllPages()) {
         if (!page->_shown)
             [page drop];
     }
@@ -532,10 +605,10 @@ static NSError *YZError(int code, NSString *url, NSString *text) {
 }
 
 - (void)startLoading {
-    _stopping = NO;
     _reportedEmpty = NO;
     if (_loading)
         return;
+    _stopping = NO;
     _loading = YES;
     _progress = 0;
     id<UIWebViewDelegate> delegate = _web.delegate;
@@ -556,7 +629,10 @@ static NSError *YZError(int code, NSString *url, NSString *text) {
             [delegate webView:_web didFailLoadWithError:error];
         // apple ends the progress after a failure too, the app takes its stop button back by it
         [self showProgress:1];
-    } else if ([delegate respondsToSelector:@selector(webViewDidFinishLoad:)])
+    } else if ([delegate respondsToSelector:@selector(swapWebViewForImageViewOnlyIfReady)])
+        // a page of the home screen: the rest of its call reads the style of the bar out of the page the system does not have, and stores that
+        [(id)delegate swapWebViewForImageViewOnlyIfReady];
+    else if ([delegate respondsToSelector:@selector(webViewDidFinishLoad:)])
         [delegate webViewDidFinishLoad:_web];
 }
 
@@ -579,10 +655,15 @@ static NSError *YZError(int code, NSString *url, NSString *text) {
     [_askedURL release];
     _asked = _askedURL = nil;
     unsigned load = ++_loads;
+    if (![request mainDocumentURL]) {
+        request = [[request mutableCopy] autorelease];
+        [(NSMutableURLRequest *)request setMainDocumentURL:[request URL]];
+    }
     work = [[work copy] autorelease];
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!_web || load != _loads || ![self askDelegate:request type:UIWebViewNavigationTypeOther] || load != _loads)
             return;
+        _stopping = NO;
         [self startLoading];
         if (load != _loads)
             return;
@@ -628,8 +709,24 @@ static NSString *YZAddress(NSURL *url) {
 }
 
 - (void)loadRequest:(NSURLRequest *)request {
+    NSString *method = [request HTTPMethod];
+    NSMutableString *lines = [NSMutableString string];
+    NSDictionary *fields = [request allHTTPHeaderFields];
+    for (NSString *name in fields) {
+        // cookies come from the store of the app
+        if ([name caseInsensitiveCompare:@"Cookie"] && [name caseInsensitiveCompare:@"Accept-Encoding"])
+            [lines appendFormat:@"%@: %@\n", name, [fields objectForKey:name]];
+    }
+    NSData *body = [[[request HTTPBody] retain] autorelease];
+    BOOL plain = (!method || [method isEqualToString:@"GET"]) && ![lines length];
     [self beginWith:request work:^BOOL {
         char error[256] = { 0 };
+        YZGiveCookies([[NSHTTPCookieStorage sharedHTTPCookieStorage] cookiesForURL:[request URL]]);
+        if (!plain) {
+            NSString *full = [[request URL] absoluteString];
+            [self setAgreed:full];
+            return yozora_core_load_request(_core, [full UTF8String], [method UTF8String], [lines UTF8String], [body bytes], [body length], error, sizeof error) != 0;
+        }
         NSString *address = YZAddress([request URL]);
         [self setAgreed:address];
         if (![address isEqualToString:[[request URL] absoluteString]])
@@ -670,6 +767,9 @@ static NSString *YZAddress(NSURL *url) {
 }
 
 - (void)reload {
+    if (_url && ![self askDelegate:[self request] type:UIWebViewNavigationTypeReload])
+        return;
+    _stopping = NO;
     if (!_core) {
         [self loadAgain];
         return;
@@ -744,7 +844,7 @@ static NSString *YZJSONText(NSString *text) {
 - (NSString *)evaluate:(NSString *)script {
     if (![script length])
         return @"";
-    // asked twice a second, a busy page would hold the app up each time
+    // asked twice a second by the google app, a busy page would hold it up each time
     if ([script hasPrefix:@"JSON.stringify({"] && [script rangeOfString:@"window.location.href.replace(window.location.hash, '')"].length && [script rangeOfString:@"document.title"].length) {
         NSString *address = _url ? [self address] : @"about:blank";
         NSRange hash = [address rangeOfString:@"#"];
@@ -757,8 +857,12 @@ static NSString *YZJSONText(NSString *text) {
         _wiped = YES;
         [_view clearFrame];
     }
-    if (!_core || !_url || _parked)
+    if (!_core || !_url || (_parked && YZIsGoogle()))
         return @"";
+    if (_parked) {
+        _parkedAt = CACurrentMediaTime();
+        [self wake];
+    }
     CFTimeInterval began = CACurrentMediaTime();
     char *text = yozora_core_evaluate(_core, [script UTF8String], wipe ? 0 : _loading ? 600 : 2500);
     NSString *answer = text ? [NSString stringWithUTF8String:text] : nil;
@@ -828,7 +932,8 @@ static NSString *YZJSONText(NSString *text) {
     if (!jumped)
         return;
     _coreY = now;
-    CGPoint offset = CGPointMake(_scroll.contentOffset.x, now - _top);
+    // the first row lies under a bar the app lets the page shine through
+    CGPoint offset = CGPointMake(_scroll.contentOffset.x, now == _top ? -_scroll.contentInset.top : now - _top);
     if (fabs(offset.y - _scroll.contentOffset.y) >= 1)
         [_scroll setContentOffset:offset animated:NO];
     [self followScroll];
@@ -905,7 +1010,7 @@ static NSString *YZJSONText(NSString *text) {
 }
 
 // the app leaves the results where they are when a page comes over them
-- (BOOL)under:(YZGooglePage *)other {
+- (BOOL)under:(YZAppsPage *)other {
     if (other->_web.window != _web.window || ![other onStage])
         return NO;
     CGRect mine = [self place], its = [other place], both = CGRectIntersection(mine, its);
@@ -925,7 +1030,7 @@ static NSString *YZJSONText(NSString *text) {
     if (![self onStage])
         return NO;
     for (CFIndex i = 0; i < CFArrayGetCount(YZPages); ++i) {
-        YZGooglePage *other = (id)CFArrayGetValueAtIndex(YZPages, i);
+        YZAppsPage *other = (id)CFArrayGetValueAtIndex(YZPages, i);
         if (other != self && [self under:other])
             return NO;
     }
@@ -938,7 +1043,7 @@ static NSString *YZJSONText(NSString *text) {
     if (_parked)
         return;
     if (!_parking) {
-        if (time - _parkedAt < 3 || _loading || yozora_core_state(_core) == YOZORA_LOAD_LOADING)
+        if (time - _parkedAt < (YZIsGoogle() ? 3 : 20) || _loading || yozora_core_state(_core) == YOZORA_LOAD_LOADING)
             return;
         _parkedAt = time;
         _parking = YES;
@@ -1051,6 +1156,25 @@ static int YZErrorCode(yozora_page_error error) {
     return found;
 }
 
+// the window for the login of a hotspot asks the engine of the system for the address and the title over its page
+- (void)tellSheet:(BOOL)title {
+    id sheet = _web.delegate;
+    if (![sheet isKindOfClass:NSClassFromString(@"WebSheetView")])
+        return;
+    static const char *const names[] = { "titleView", "headerView", "_titleView", "_headerView" };
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i) {
+        Ivar ivar = class_getInstanceVariable(object_getClass(sheet), names[i]);
+        id bar = ivar ? object_getIvar(sheet, ivar) : nil;
+        if (![bar respondsToSelector:@selector(setURLString:)])
+            continue;
+        if (title)
+            [bar setPageTitle:_title];
+        else
+            [bar setURLString:_url];
+        return;
+    }
+}
+
 - (void)followState {
     int before = _state;
     _state = yozora_core_state(_core);
@@ -1062,6 +1186,8 @@ static int YZErrorCode(yozora_page_error error) {
         _wiped = NO;
         _committed = YES;
         [self tookPlace];
+        if (!_restoreScroll && _scroll.contentInset.top > 0 && !_scroll.dragging)
+            [_scroll setContentOffset:CGPointMake(_scroll.contentOffset.x, -_scroll.contentInset.top) animated:NO];
     }
     // while a page is on its way the address of the core is already the new one
     if ((committed || (_state == YOZORA_LOAD_COMPLETE && _url)) && text && *text && !(_url && !strcmp(text, [_url UTF8String]))) {
@@ -1071,6 +1197,8 @@ static int YZErrorCode(yozora_page_error error) {
             _url = [now retain];
         }
     }
+    if (committed)
+        [self tellSheet:NO];
     if (committed && _asked && !_askedURL)
         _askedURL = [_url copy];
     const char *title = yozora_core_title(_core);
@@ -1079,6 +1207,8 @@ static int YZErrorCode(yozora_page_error error) {
     if (!_title || strcmp(title, [_title UTF8String])) {
         [_title release];
         _title = [[NSString alloc] initWithUTF8String:title];
+        if (_committed)
+            [self tellSheet:YES];
     }
     if (_state == YOZORA_LOAD_LOADING) {
         if (before != YOZORA_LOAD_LOADING)
@@ -1087,7 +1217,7 @@ static int YZErrorCode(yozora_page_error error) {
         [self showProgress:yozora_core_progress(_core)];
         return;
     }
-    if (_state == YOZORA_LOAD_FAILED && before != YOZORA_LOAD_FAILED && !_pending) {
+    if ((_stopping || (_state == YOZORA_LOAD_FAILED && before != YOZORA_LOAD_FAILED)) && !_pending) {
         // a host that is not there fails before a frame has seen it load
         [self startLoading];
         // the page from before is still the one on the screen
@@ -1175,6 +1305,12 @@ static int YZErrorCode(yozora_page_error error) {
     NSMutableURLRequest *request = (NSMutableURLRequest *)[self requestForAddress:address];
     if (_url)
         [request setValue:_url forHTTPHeaderField:@"Referer"];
+    size_t length = 0;
+    void *body = yozora_core_external_post(_core, &length);
+    if (body) {
+        [request setHTTPMethod:@"POST"];
+        [request setHTTPBody:[NSData dataWithBytesNoCopy:body length:length]];
+    }
     unsigned load = _loads;
     BOOL wanted = !request || [self askDelegate:request type:type];
     if (!_core)
@@ -1193,7 +1329,13 @@ static int YZErrorCode(yozora_page_error error) {
 }
 
 - (void)openOutside:(NSString *)address {
-    if (![self askDelegate:[self requestForAddress:address] type:UIWebViewNavigationTypeLinkClicked])
+    NSMutableURLRequest *request = (NSMutableURLRequest *)[self requestForAddress:address];
+    [request setMainDocumentURL:_url ? [NSURL URLWithString:_url] : nil];
+    BOOL tapped = yozora_core_external_kind(_core) == YOZORA_NAVIGATION_LINK;
+    if (!request || ![self askDelegate:request type:tapped ? UIWebViewNavigationTypeLinkClicked : UIWebViewNavigationTypeOther])
+        return;
+    // most of these are words from the page to its app, only a tap opens another one
+    if (!tapped)
         return;
     // the phone asks before it calls
     if ([[address lowercaseString] hasPrefix:@"tel:"])
@@ -1230,15 +1372,15 @@ static int YZErrorCode(yozora_page_error error) {
 - (void)watchQuestions {
     char address[4096];
     int universal = 0;
-    if (yozora_core_take_external(_core, address, sizeof address, &universal)) {
+    while (_core && yozora_core_take_external(_core, address, sizeof address, &universal)) {
         NSString *text = [NSString stringWithUTF8String:address];
         if (universal)
             [self followAddress:text kind:yozora_core_external_kind(_core)];
         else
             [self openOutside:text];
-        if (!_core)
-            return;
     }
+    if (!_core)
+        return;
     if (!_shown)
         return;
     [self watchWindow];

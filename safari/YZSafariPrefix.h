@@ -11,10 +11,18 @@
 + (NSUserDefaults *)yz_standardUserDefaults;
 @end
 NSString *YZSafariHome(void);
+/* what pages keep and the settings: one place for safari, one in the container of every other app */
+NSString *YZDataFolder(void);
+NSString *YZSettingsFile(void);
+/* called before anything else asks for the places */
+void YZUseFolder(NSString *folder);
+#define YZSafariData YZDataFolder()
+#define YZSafariSettingsPath YZSettingsFile()
 #define NSHomeDirectory YZSafariHome
 #define mainBundle yz_mainBundle
 #define standardUserDefaults yz_standardUserDefaults
 #endif
-// the sandbox of safari takes no port, safari/relay stands on this one
-#define YZ_RELAY_SOCKET "/private/var/lib/webkit6/data/stream"
-#define YZ_RELAY_PORT 28627
+// the sandbox of safari takes no port, safari/relay stands on this one. an app of the store listens on a port of its own
+const char *YZRelaySocket(void);
+#define YZ_RELAY_SOCKET YZRelaySocket()
+#define YZ_RELAY_PORT (YZRelaySocket() ? 28627 : 0)

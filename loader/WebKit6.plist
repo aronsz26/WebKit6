@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>entry</key>
+	<dict>
+		<key>cell</key>
+		<string>PSLinkCell</string>
+		<key>icon</key>
+		<string>WebKit6.png</string>
+		<key>label</key>
+		<string>WebKit6</string>
+	</dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Safari shows websites with the new engine. The switch takes effect when Safari starts again: close it in the app switcher.</string>
+			<key>label</key>
+			<string>Safari</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.aronsz26.webkit6.safari</string>
+			<key>key</key>
+			<string>Enabled</string>
+			<key>label</key>
+			<string>New Engine</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Websites inside other apps. An app has to be closed in the app switcher first. Apps with a sign-in from Google or Facebook may refuse the new engine, then leave them off.</string>
+			<key>label</key>
+			<string>Apps</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.aronsz26.webkit6.safari</string>
+			<key>key</key>
+			<string>App-com.apple.WebSheet</string>
+			<key>label</key>
+			<string>Wi-Fi Login</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.aronsz26.webkit6.safari</string>
+			<key>key</key>
+			<string>App-com.apple.webapp</string>
+			<key>label</key>
+			<string>Home Screen Websites</string>
+		</dict>
+		<dict>
+			<key>ALAllowsSelection</key>
+			<false/>
+			<key>ALChangeNotification</key>
+			<string>com.aronsz26.webkit6.safari.changed</string>
+			<key>ALSectionDescriptors</key>
+			<array>
+				<dict>
+					<key>cell-class-name</key>
+					<string>ALSwitchCell</string>
+					<key>icon-size</key>
+					<integer>29</integer>
+					<key>predicate</key>
+					<string>isSystemApplication = FALSE</string>
+					<key>suppress-hidden-apps</key>
+					<true/>
+					<key>title</key>
+					<string>Apps</string>
+				</dict>
+				<dict>
+					<key>cell-class-name</key>
+					<string>ALSwitchCell</string>
+					<key>icon-size</key>
+					<integer>29</integer>
+					<key>predicate</key>
+					<string>isSystemApplication = TRUE AND NOT displayIdentifier IN {"com.apple.mobilesafari","com.apple.webapp","com.apple.WebSheet"}</string>
+					<key>suppress-hidden-apps</key>
+					<true/>
+					<key>title</key>
+					<string>System</string>
+				</dict>
+			</array>
+			<key>ALSettingsKeyPrefix</key>
+			<string>App-</string>
+			<key>ALSettingsPath</key>
+			<string>/var/mobile/Library/Preferences/com.aronsz26.webkit6.safari.plist</string>
+			<key>bundle</key>
+			<string>AppList</string>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>isController</key>
+			<true/>
+			<key>label</key>
+			<string>Other Apps</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Large scripts make pages slow and need a lot of memory. For a single website use the share button in Safari.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.aronsz26.webkit6.safari</string>
+			<key>key</key>
+			<string>YZLargeScripts</string>
+			<key>label</key>
+			<string>Large Scripts</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>WebKit6</string>
+</dict>
+</plist>

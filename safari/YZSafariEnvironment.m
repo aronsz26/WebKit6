@@ -4,6 +4,17 @@
 #undef mainBundle
 #undef standardUserDefaults
 
+#define YZMainSettings @"/private/var/mobile/Library/Preferences/com.aronsz26.webkit6.safari.plist"
+static NSString *YZFolder;
+
+void YZUseFolder(NSString *folder) {
+    [YZFolder autorelease];
+    YZFolder = [folder copy];
+}
+NSString *YZDataFolder(void) { return YZFolder ? YZFolder : @"/private/var/lib/webkit6/data"; }
+NSString *YZSettingsFile(void) { return YZFolder ? [YZFolder stringByAppendingPathComponent:@"settings.plist"] : YZMainSettings; }
+const char *YZRelaySocket(void) { return YZFolder ? NULL : "/private/var/lib/webkit6/data/stream"; }
+
 @interface YZSafariDefaults : NSObject {
     NSMutableDictionary *_values;
 }
@@ -27,6 +38,10 @@
         _values = [[NSMutableDictionary alloc] initWithContentsOfFile:YZSafariSettingsPath];
         if (!_values)
             _values = [[NSMutableDictionary alloc] init];
+        // the switch in the settings app counts for every app
+        id large = YZFolder ? [[NSDictionary dictionaryWithContentsOfFile:YZMainSettings] objectForKey:@"YZLargeScripts"] : nil;
+        if (large)
+            [_values setObject:large forKey:@"YZLargeScripts"];
         // the lists and pickers of the pages look like the rest of the system
         if (![_values objectForKey:@"YZDesign"])
             [_values setObject:[NSNumber numberWithInt:YZDesignClassic] forKey:@"YZDesign"];
