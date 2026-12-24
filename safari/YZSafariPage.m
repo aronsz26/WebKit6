@@ -1,3 +1,4 @@
+#import "../app/YZCompat.h"
 #import "YZSafari.h"
 #import "../app/YZSettings.h"
 #import "../app/YZStrings.h"
@@ -103,6 +104,7 @@ static CADisplayLink *YZLink;
     CFTimeInterval _lastPicture;
     CGSize _coreSize;
     float _coreRaster;
+    int _held; // window.orientation of the page + 1, 0 before the first size
     int _restoreScroll;
     // how far down each page of the tab stood when it was left, and the place in the tab a way back or forward goes to
     NSMutableDictionary *_rows;
@@ -244,6 +246,8 @@ static void YZStartEngine(void) {
     started = YES;
     yozora_dialogs_enable(1);
     char error[256] = { 0 };
+    CGSize glass = [[UIScreen mainScreen] bounds].size;
+    yozora_set_screen_size((unsigned)MIN(glass.width, glass.height), (unsigned)MAX(glass.width, glass.height));
     if (YZEnsureFolder(YZSafariData) && !yozora_set_site_data([YZSafariData fileSystemRepresentation], error, sizeof error))
         NSLog(@"webkit6: cookies are kept in memory only: %s", error);
     NSString *pages = [YZSafariData stringByAppendingPathComponent:@"Pages"], *scripts = [YZSafariData stringByAppendingPathComponent:@"Scripts"];
@@ -826,6 +830,14 @@ static void YZStartEngine(void) {
     return [browser interfaceFillsScreen] ? MIN(top, [browser minimumVerticalContentOffset]) : 0;
 }
 
+- (void)tellHeld {
+    int held = YZPageDegrees() + 1;
+    if (held == _held)
+        return;
+    _held = held;
+    yozora_core_set_orientation(_core, held - 1);
+}
+
 - (void)layout {
     UIScrollView *scroll = YZScroll();
     CGSize size = scroll.bounds.size;
@@ -855,8 +867,10 @@ static void YZStartEngine(void) {
     height = MAX((CGFloat)80, floorf(height));
     float raster = _view.rasterFactor;
     BOOL first = _coreSize.width < 1;
-    if (!first && fabs(_coreSize.width - size.width) < 1 && fabs(_coreSize.height - height) < 1 && raster == _coreRaster)
+    if (!first && fabs(_coreSize.width - size.width) < 1 && fabs(_coreSize.height - height) < 1 && raster == _coreRaster) {
+        [self tellHeld];
         return;
+    }
     // it gets lower only when the finger let go
     if (!first && !turned && raster == _coreRaster && height < _coreSize.height && _view.active)
         return;
@@ -864,6 +878,7 @@ static void YZStartEngine(void) {
     _coreRaster = raster;
     float scale = _view.contentScaleFactor;
     yozora_core_resize_display(_core, (unsigned)size.width, (unsigned)height, scale, scale * raster);
+    [self tellHeld];
     if (typing)
         yozora_core_reveal_input(_core);
 }

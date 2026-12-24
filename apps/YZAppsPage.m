@@ -1,3 +1,4 @@
+#import "../app/YZCompat.h"
 #import "YZApps.h"
 #import "../app/YZSettings.h"
 #import "../app/YZStrings.h"
@@ -80,6 +81,7 @@ static CADisplayLink *YZLink;
     CFTimeInterval _lastScene;
     CGSize _coreSize;
     float _coreRaster;
+    int _held; // window.orientation of the page + 1, 0 before the first size
     int _restoreScroll;
     // the core loads a page again on the way back, so the rows it was left at are kept here, by place in the history
     NSMutableDictionary *_rows;
@@ -293,6 +295,8 @@ static void YZCookiesCame(const yozora_cookie *list, int count) {
     YZAppsTakeUserAgent();
     yozora_cookies_set_observer(YZCookiesCame);
     YZGiveCookies([[NSHTTPCookieStorage sharedHTTPCookieStorage] cookies]);
+    CGSize glass = [[UIScreen mainScreen] bounds].size;
+    yozora_set_screen_size((unsigned)MIN(glass.width, glass.height), (unsigned)MAX(glass.width, glass.height));
     yozora_set_standalone([[[NSBundle yz_appBundle] bundleIdentifier] isEqualToString:@"com.apple.webapp"]);
     // the picture viewer, the cookie question and the translator are each one large script
     // not all of google.com: news takes a minute and then all the memory
@@ -994,6 +998,14 @@ static NSString *YZJSONText(NSString *text) {
     return gesture == _pan && !_innerPan && ![other isKindOfClass:[UITapGestureRecognizer class]] && ![other.view isDescendantOfView:_view] && other != _scroll.panGestureRecognizer;
 }
 
+- (void)tellHeld {
+    int held = YZPageDegrees() + 1;
+    if (held == _held)
+        return;
+    _held = held;
+    yozora_core_set_orientation(_core, held - 1);
+}
+
 - (void)layout {
     CGSize size = _scroll.bounds.size;
     if (size.width < 1 || size.height < 1)
@@ -1019,12 +1031,15 @@ static NSString *YZJSONText(NSString *text) {
     height = MAX((CGFloat)80, floorf(height));
     float raster = _view.rasterFactor;
     BOOL first = _coreSize.width < 1;
-    if (!first && fabs(_coreSize.width - size.width) < 1 && fabs(_coreSize.height - height) < 1 && raster == _coreRaster)
+    if (!first && fabs(_coreSize.width - size.width) < 1 && fabs(_coreSize.height - height) < 1 && raster == _coreRaster) {
+        [self tellHeld];
         return;
+    }
     _coreSize = CGSizeMake(size.width, height);
     _coreRaster = raster;
     float scale = _view.contentScaleFactor;
     yozora_core_resize_display(_core, (unsigned)size.width, (unsigned)height, scale, scale * raster);
+    [self tellHeld];
     if (typing)
         yozora_core_reveal_input(_core);
 }

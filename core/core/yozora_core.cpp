@@ -1437,9 +1437,28 @@ static void fit_wide_page(yozora_core& core)
     frame->document()->updateLayout();
     int wide = view->contentsWidth();
     if (wide > static_cast<int>(core.width) + 8) {
-        core_viewport_changed(core, std::min(wide + 4, 1280));
+        core.fitted_width = std::min(wide + 4, 1280);
+        core_viewport_changed(core, core.fitted_width);
         core.viewport_free = true;
     }
+}
+
+// the phone was turned: what filled the old width has to fill the new one
+static void fit_new_width(yozora_core& core)
+{
+    RefPtr frame = core.page->localMainFrame();
+    RefPtr document = frame ? frame->document() : nullptr;
+    if (!document || core.desktop)
+        return;
+    auto arguments = document->viewportArguments();
+    float width = yozora_zoom_viewport_width(static_cast<int>(core.width), arguments.width, arguments.zoom, arguments.minZoom, arguments.maxZoom);
+    if (width > 0)
+        core_viewport_changed(core, width);
+    else if (core.viewport_zoom_percent != YOZORA_ZOOM_DEFAULT) {
+        core_viewport_changed(core, core.fitted_width);
+        core.viewport_free = true;
+    } else
+        fit_wide_page(core);
 }
 
 // when the last page took the place of another one, 0 once its garbage is gone
@@ -1548,6 +1567,7 @@ static void core_resize(yozora_core& core, unsigned width, unsigned height, floa
         core.raster->reset();
     core.recorded_scene.reset();
     core.scale = scale;
+    bool turned = core.width != width;
     core.width = width;
     core.height = height;
     core.page->setDeviceScaleFactor(device_scale);
@@ -1558,6 +1578,8 @@ static void core_resize(yozora_core& core, unsigned width, unsigned height, floa
         view->setNeedsLayoutAfterViewConfigurationChange();
     }
     update_screen(width, height);
+    if (turned)
+        fit_new_width(core);
     core.dirty = true;
 }
 

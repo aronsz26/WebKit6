@@ -448,6 +448,9 @@ void yozora_flush_site_data(void);
 void yozora_clear_site_data(void);
 /* every connection goes over this interface ("en0"), NULL leaves the way to the system */
 void yozora_set_interface(const char *name);
+/* how the phone is held: 0, 90 (home button right), -90 or 180. pages find it as window.orientation and get orientationchange.
+   call it after the new size */
+void yozora_core_set_orientation(yozora_core *core, int degrees);
 /* pages find navigator.standalone true, as on the home screen */
 void yozora_set_standalone(int enabled);
 /* cookies an app shares with its pages. expires counts seconds since 1970, 0 lasts as long as the process */

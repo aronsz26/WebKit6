@@ -116,6 +116,16 @@ static inline UIInterfaceOrientation YZRootOrientation(void) {
     return [[UIApplication sharedApplication] statusBarOrientation];
 }
 
+/* the same in the degrees of window.orientation */
+static inline int YZPageDegrees(void) {
+    switch ([[UIApplication sharedApplication] statusBarOrientation]) {
+    case UIInterfaceOrientationLandscapeRight: return 90;
+    case UIInterfaceOrientationLandscapeLeft: return -90;
+    case UIInterfaceOrientationPortraitUpsideDown: return 180;
+    default: return 0;
+    }
+}
+
 /* a presented screen follows the window, its default is portrait */
 static inline UIInterfaceOrientation YZPresentedOrientation(void) {
     return [[UIApplication sharedApplication] statusBarOrientation];

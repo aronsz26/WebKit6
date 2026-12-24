@@ -107,6 +107,7 @@ struct yozora_core {
     int viewport_zoom_percent { 100 };
     // the page has no viewport tag
     bool viewport_free { false };
+    float fitted_width { 0 };
     WTF::String zoom_host;
     yozora_navigation* navigation { nullptr };
     // the entries of that list that the open document made itself, owned by the page
