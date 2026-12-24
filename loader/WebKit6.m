@@ -42,6 +42,9 @@ static time_t Changed(NSString *path) {
 
 // the login of a hotspot and the pages of the home screen are on as safari is, every other app has a switch
 static BOOL Wanted(NSString *app, NSDictionary *settings) {
+    // the pages of cydia call into the app through the web view of the system. without them nobody gets rid of a tweak
+    if ([app isEqualToString:@"com.saurik.Cydia"])
+        return NO;
     id value = Safari ? [settings objectForKey:@"Enabled"] : [settings objectForKey:[@"App-" stringByAppendingString:app]];
     if (value)
         return [value boolValue];
