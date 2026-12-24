@@ -38,7 +38,7 @@ If Safari or another app crashes three times right after starting, it goes back 
 ## Compatibility
 
 - iPhone 4S on iOS 6.1.3, Safari tested with 1.1 beta 1
-- iPhone 5 on iOS 6.1.4, tested with 1.1 beta 1
+- iPhone 5 on iOS 6.1.4, tested with 1.1 beta 3
 - Jailbreak with MobileSubstrate and PreferenceLoader
 - About 120 MB of free space
 - Other iOS 6 devices are untested. The iPhone 3GS is not supported, it is too slow
@@ -54,9 +54,11 @@ If Safari or another app crashes three times right after starting, it goes back 
 - Reader does not work
 - "Clear Cookies and Data" in Apple's Safari settings does not clear the new engine. Its data is in `/private/var/lib/webkit6/data`, other apps keep theirs apart from that
 - After a fast scroll the page can stay white for a moment
-- Not tested yet: landscape, file uploads, chats behind a sign-in, long everyday use
+- Not tested yet: signing in inside other apps, a real hotspot login, file uploads, chats behind a sign-in, long everyday use
 
 ## Installation
+
+1.1 is a beta and only on the releases page, marked as pre-release. The stable version is 1.0.1, it changes Safari only and has none of the settings for other apps.
 
 Get the `.deb` from the [releases](https://github.com/aronsz26/WebKit6/releases) and install it with iFile, or over ssh with `dpkg -i`. Then close Safari in the app switcher and open it again. No respring needed.
 
