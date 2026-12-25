@@ -1,0 +1,12 @@
+--- a/Source/ThirdParty/skia/WebKitSkiaConfig.h
++++ b/Source/ThirdParty/skia/WebKitSkiaConfig.h
+@@ -27,3 +27,9 @@
+ 
+ // Reduce the CPU usage by improving the batching of path tessellator.
+ #define GR_AA_TESSELLATOR_MAX_VERB_COUNT 100
++
++// yozora: pictures that are drawn at another size went through the general pipeline, half of the time a page of text and pictures took to paint.
++// the older way for them has a loop of its own for NEON
++#if defined(__arm__)
++#define SK_ENABLE_LEGACY_SHADERCONTEXT
++#endif

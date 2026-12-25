@@ -1164,5 +1164,12 @@
       "before": "7477f3805b034ccd87ff90ad32baa9259df0cd83fd50f1db39343417515469ee",
       "after": "f791c7a927347b43c745748c29e046c23ea85d55f9c24c3afff55b0745c964f1"
     }
+  ],
+  "webkit-ios6-skia": [
+    {
+      "path": "Source/ThirdParty/skia/WebKitSkiaConfig.h",
+      "before": "57fec88cae6b7c74645a69a257fe660bc009707772f5b2a57904c7f2b9476f9d",
+      "after": "66569288b348248805ea40027fcba7a454436bc4c0619afc803fe716c1b61611"
+    }
   ]
 }
