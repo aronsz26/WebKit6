@@ -31,8 +31,11 @@
 #include <string>
 #include <tuple>
 #include <mutex>
+#if defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 #include "../yozora_log.h"
-#if defined(__APPLE__) && defined(__arm__)
+#if defined(__APPLE__) && (defined(__arm__) || defined(__arm64__))
 #include "YozoraSurfacePool.h"
 #endif
 
@@ -159,6 +162,25 @@ bool tileView(yozora_scene_tile& view, const CachedTile& tile, int x, int y, flo
     return true;
 }
 
+// YOZORA_POOL_TRACE: why tiles are painted, a line each half second
+static bool tracingPaints()
+{
+    static const bool on = std::getenv("YOZORA_POOL_TRACE");
+    return on;
+}
+static unsigned traceCounts[8];
+static void tracePaint(int why, size_t pixels)
+{
+    static double pixelSum = 0;
+    static Clock::time_point last;
+    ++traceCounts[why];
+    pixelSum += pixels;
+    if (Clock::now() - last < std::chrono::milliseconds(500))
+        return;
+    last = Clock::now();
+    yozora_log(YOZORA_LOG_INFO, "paint", "coarse %u crisp %u over coarse %u damaged %u old version not usable %u, Mpixel %.1f", traceCounts[0], traceCounts[1], traceCounts[4], traceCounts[2], traceCounts[3], pixelSum / 1e6);
+}
+
 struct TileScan {
     bool empty { true };
     bool opaque { true };
@@ -167,16 +189,32 @@ struct TileScan {
 TileScan scan(const SkPixmap& pixels)
 {
     TileScan result;
+    const int width = pixels.width();
     for (int y = 0; y < pixels.height() && (result.empty || result.opaque); ++y) {
         auto* row = static_cast<const uint32_t*>(pixels.addr(0, y));
-        for (int x = 0; x < pixels.width(); ++x) {
-            if (row[x])
-                result.empty = false;
-            if ((row[x] >> 24) != 0xff)
-                result.opaque = false;
-            if (!result.empty && !result.opaque)
-                return result;
+        uint32_t any = 0, all = 0xffffffff;
+        int x = 0;
+#if defined(__ARM_NEON)
+        uint32x4_t some = vdupq_n_u32(0), every = vdupq_n_u32(0xffffffff);
+        for (; x + 16 <= width; x += 16) {
+            uint32x4x4_t block = vld1q_u32_x4(row + x);
+            some = vorrq_u32(some, vorrq_u32(vorrq_u32(block.val[0], block.val[1]), vorrq_u32(block.val[2], block.val[3])));
+            every = vandq_u32(every, vandq_u32(vandq_u32(block.val[0], block.val[1]), vandq_u32(block.val[2], block.val[3])));
         }
+        uint32_t lanes[4];
+        vst1q_u32(lanes, some);
+        any = lanes[0] | lanes[1] | lanes[2] | lanes[3];
+        vst1q_u32(lanes, every);
+        all = lanes[0] & lanes[1] & lanes[2] & lanes[3];
+#endif
+        for (; x < width; ++x) {
+            any |= row[x];
+            all &= row[x];
+        }
+        if (any)
+            result.empty = false;
+        if ((all >> 24) != 0xff)
+            result.opaque = false;
     }
     return result;
 }
@@ -254,6 +292,8 @@ struct TileJob {
     bool opaque { false };
     void* surface { nullptr };
     size_t budget { 0 };
+    // the memory to paint into is new and holds zeros
+    bool blank { false };
     bool failed { false };
     // what the paint took
     std::chrono::nanoseconds took { 0 };
@@ -276,9 +316,10 @@ static long tileDelayMicroseconds()
 void drawTile(SkCanvas& canvas, SkImage* previous, void* argument)
 {
     auto& job = *static_cast<TileJob*>(argument);
-    if (!previous)
-        canvas.clear(SK_ColorTRANSPARENT);
-    else {
+    if (!previous) {
+        if (!job.blank)
+            canvas.clear(SK_ColorTRANSPARENT);
+    } else {
         // the old tile has the same size, its pixels are copied and not blended
         SkPaint copy;
         copy.setBlendMode(SkBlendMode::kSrc);
@@ -324,7 +365,7 @@ void paintPixels(TileJob& job)
     }
 #endif
     const auto info = SkImageInfo::Make(job.width, job.height, kBGRA_8888_SkColorType, kPremul_SkAlphaType);
-#if defined(__APPLE__) && defined(__arm__)
+#if defined(__APPLE__) && (defined(__arm__) || defined(__arm64__))
     // the compositor reads the memory the tile is painted into. an image has its pixels copied on the main thread when it reaches the screen,
     // half a megabyte for a tile, and stays in memory twice
     if (auto* shared = SurfacePool::singleton().take(job.width, job.height)) {
@@ -361,6 +402,8 @@ void paintPixels(TileJob& job)
     auto previous = job.previous;
     if (job.previous_surface)
         previous = previous->makeRasterImage(nullptr);
+    // SkSurfaces::Raster hands out memory from calloc
+    job.blank = true;
     drawTile(*surface->getCanvas(), previous.get(), &job);
     job.image = surface->makeImageSnapshot();
     if (!job.image) {
@@ -1006,6 +1049,8 @@ struct Raster::State {
                             continue;
                         }
                         auto low_job = std::make_shared<TileJob>();
+                        if (tracingPaints())
+                            tracePaint(0, low_width * low_height);
                         low_job->picture = recorded.picture;
                         low_job->scale = low_scale;
                         low_job->x = x;
@@ -1048,14 +1093,26 @@ struct Raster::State {
                                     yozora_damage_add(&damage, change.damage.rects[j]);
                             }
                             auto required = SkRect::MakeXYWH(x * tileWidth, y * tileHeight, tileWidth, tileHeight);
-                            if (!required.intersect(recorded.coverage) || !old->second.coverage.contains(required))
+                            if (!required.intersect(recorded.coverage) || !old->second.coverage.contains(required)) {
+                                if (tracingPaints()) {
+                                    static unsigned lines = 0;
+                                    auto& had = old->second.coverage;
+                                    if (++lines % 25 == 1)
+                                        yozora_log(YOZORA_LOG_INFO, "why", "layer %llu tile %d,%d v%llu->%llu had %.0f,%.0f-%.0f,%.0f now %.0f,%.0f-%.0f,%.0f size %.0fx%.0f", static_cast<unsigned long long>(layer.id), x, y, static_cast<unsigned long long>(version), static_cast<unsigned long long>(recorded.version), had.fLeft, had.fTop, had.fRight, had.fBottom, recorded.coverage.fLeft, recorded.coverage.fTop, recorded.coverage.fRight, recorded.coverage.fBottom, layer.width, layer.height);
+                                }
                                 continue;
+                            }
                             bool damaged = yozora_damage_intersects(&damage, { x * tileWidth, y * tileHeight, tileWidth, tileHeight });
                             if (!damaged) {
                                 auto tile = cache.extract(old);
                                 tile.key() = key;
                                 found = cache.insert(std::move(tile)).position;
                                 break;
+                            }
+                            if (tracingPaints() && damage.full) {
+                                static unsigned fulls = 0;
+                                if (++fulls % 10 == 1)
+                                    yozora_log(YOZORA_LOG_INFO, "why", "full damage %u, layer %llu tile %d,%d", fulls, static_cast<unsigned long long>(layer.id), x, y);
                             }
                             if (!damage.full) {
                                 previous_image = old->second.image;
@@ -1078,6 +1135,15 @@ struct Raster::State {
                         if (over && placed && !SkRect::Intersects(tile_on_screen, screen))
                             continue;
                         auto job = std::make_shared<TileJob>();
+                        if (tracingPaints()) {
+                            bool low = false, older = false;
+                            for (auto& entry : cache) {
+                                auto [id, tx, ty, scale, w, h, version] = entry.first;
+                                if (id == layer.id && tx == x && ty == y)
+                                    (scale == scale_key ? older : low) = true;
+                            }
+                            tracePaint(previous_image ? 2 : older ? 3 : low ? 4 : 1, width * height);
+                        }
                         job->picture = recorded.picture;
                         job->previous = previous_image;
                         job->previous_surface = previous_surface;

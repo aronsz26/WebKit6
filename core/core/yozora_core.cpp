@@ -484,6 +484,8 @@ static yozora_core* core_create(const char* fonts, const char* roots, char* erro
     yozora_device device;
     yozora_device_info(&device);
     size_t raster_mb = yozora_raster_budget_mb(device.memory_mb);
+    if (auto* wanted = std::getenv("YOZORA_RASTER_MB"))
+        raster_mb = std::max(4, std::atoi(wanted));
     core->raster = std::make_unique<Yozora::Raster>(raster_mb * 1024 * 1024);
     if (yozora_navigation_create(&core->navigation) != YOZORA_OK) {
         delete core;
@@ -1919,6 +1921,10 @@ static bool tick_core(yozora_core& core)
     });
     if (core.rendering) {
         core.rendering = false;
+        // a page that asks for overflow-y: scroll gets a scrollbar of its own whatever setCanHaveScrollbars said. nobody sees it under the page view,
+        // and its layer was painted anew with every move
+        if (RefPtr main = core.page->localMainFrame(); main && main->view() && (main->view()->verticalScrollbar() || main->view()->horizontalScrollbar()))
+            main->view()->setScrollbarModes(ScrollbarMode::AlwaysOff, ScrollbarMode::AlwaysOff, true, true);
         core.page->updateRendering();
         core.page->finalizeRenderingUpdate({ });
         core.stats.rendering_ms += static_cast<long long>((MonotonicTime::now() - began).milliseconds());

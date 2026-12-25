@@ -1,7 +1,7 @@
 #include "config.h"
 #include "YozoraSurfacePool.h"
 
-#if defined(__APPLE__) && defined(__arm__)
+#if defined(__APPLE__) && (defined(__arm__) || defined(__arm64__))
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <algorithm>
@@ -16,7 +16,11 @@ namespace {
 // under this an image costs less than a surface, which takes whole pages and an entry in the kernel
 constexpr size_t smallestBytes = 32 * 1024;
 // what waits to be used again: about a screen of tiles on a 640 by 1136 phone
-constexpr size_t idleBytes = 4 * 1024 * 1024;
+static size_t idleLimit()
+{
+    static size_t bytes = [] { auto* wanted = std::getenv("YOZORA_IDLE_MB"); return static_cast<size_t>(wanted ? std::atoi(wanted) : 4) * 1024 * 1024; }();
+    return bytes;
+}
 // the sampler of the PowerVR SGX reads rows of a multiple of 32 pixels
 constexpr unsigned rowPixels = 32;
 
@@ -81,13 +85,18 @@ SurfacePool::Entry* SurfacePool::take(unsigned width, unsigned height)
     auto& f = functions();
     if (!f.usable || static_cast<size_t>(width) * height * 4 < smallestBytes)
         return nullptr;
+    static const bool trace = std::getenv("YOZORA_POOL_TRACE");
+    static unsigned asked, made, held, used; // trace only
     Entry* entry = nullptr;
     pthread_mutex_lock(&m_lock);
     for (size_t i = 0; i < m_free.size(); ++i) {
         auto* candidate = m_free[i];
         // a layer that shows the surface holds a reference, the render server marks it as used until its next frame is out
         if (candidate->width != width || candidate->height != height || CFGetRetainCount(candidate->surface) != 1 || f.inUse(candidate->surface))
+        {
+            if (trace && candidate->width == width && candidate->height == height) ++(CFGetRetainCount(candidate->surface) != 1 ? held : used);
             continue;
+        }
         entry = candidate;
         m_freeBytes -= bytesOf(*candidate);
         m_free.erase(m_free.begin() + i);
@@ -112,8 +121,11 @@ SurfacePool::Entry* SurfacePool::take(unsigned width, unsigned height)
             told = true;
             return nullptr;
         }
+        ++made;
         entry = new Entry { const_cast<void*>(surface), nullptr, f.rowBytes(surface), width, height };
     }
+    if (trace && ++asked % 50 == 0)
+        yozora_log(YOZORA_LOG_INFO, "pool", "asked %u made %u held %u used %u free %zu, now %u by %u", asked, made, held, used, m_free.size(), width, height);
     if (f.lock(entry->surface, 0, nullptr)) {
         destroy(entry);
         return nullptr;
@@ -138,7 +150,7 @@ void SurfacePool::give(Entry* entry)
     pthread_mutex_lock(&m_lock);
     m_free.push_back(entry);
     m_freeBytes += bytesOf(*entry);
-    while (m_freeBytes > idleBytes && !m_free.empty()) {
+    while (m_freeBytes > idleLimit() && !m_free.empty()) {
         surplus.push_back(m_free.front());
         m_freeBytes -= bytesOf(*m_free.front());
         m_free.erase(m_free.begin());

@@ -37,6 +37,8 @@
 #include <cstdlib>
 #include <string>
 #include <unistd.h>
+#include <dlfcn.h>
+#include <execinfo.h>
 #include <map>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/TZoneMallocInlines.h>
@@ -80,6 +82,23 @@ public:
     }
 
     uint64_t id() const { return m_id; }
+    // YOZORA_POOL_TRACE: who throws the whole layer away
+    void traceFull()
+    {
+        static const bool on = std::getenv("YOZORA_POOL_TRACE");
+        if (!on || m_damage.full)
+            return;
+        void* frames[14];
+        int count = backtrace(frames, 14);
+        Dl_info info;
+        std::string text;
+        for (int i = 1; i < count; ++i) {
+            char one[16];
+            std::snprintf(one, sizeof one, " %lx", dladdr(frames[i], &info) ? static_cast<unsigned long>(static_cast<char*>(frames[i]) - static_cast<char*>(info.dli_fbase)) : 0ul);
+            text += one;
+        }
+        yozora_log(YOZORA_LOG_INFO, "full", "layer %llu%s", static_cast<unsigned long long>(m_id), text.c_str());
+    }
     void purge()
     {
         m_picture.reset();
@@ -89,6 +108,7 @@ public:
     }
     void setNeedsDisplay() final
     {
+        traceFull();
         m_damage.full = 1;
         client().notifyFlushRequired(this);
     }
@@ -125,11 +145,17 @@ public:
         if (contentsRect() == rect)
             return;
         GraphicsLayer::setContentsRect(rect);
-        if (hasCanvasSurface())
+        // a plain colour is painted into this rect
+        if (m_solid.isValid())
+            setNeedsDisplay();
+        else if (hasCanvasSurface())
             client().notifyFlushRequired(this);
     }
+    // asked with every update of the layers, so with every move of the page: the same colour again changes nothing
     void setContentsToSolidColor(const Color& color) final
     {
+        if (m_solid == color)
+            return;
         m_solid = color;
         setNeedsDisplay();
     }
