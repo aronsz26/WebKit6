@@ -2271,7 +2271,6 @@ extern "C" int yozora_core_scroll(yozora_core* core, int delta_y)
         float speed = core->raster->scroll(target, revision);
         // half of the screen that is recorded beyond the visible one may pass by until the page is recorded anew
         YozoraCoreThread::pageMoves(static_cast<int64_t>(core->height * 0.5f / std::max(speed, 1.0f) * 1000000));
-        YozoraCoreThread::wake();
     }
     return moved;
 }

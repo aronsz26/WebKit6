@@ -53,6 +53,9 @@ struct State {
     bool hurry { false };
     int64_t nextTickUs { 0 };
     int64_t scheduledTickUs { 0 };
+    // the same for the other threads
+    std::atomic<int64_t> promisedTickUs { 0 };
+    int64_t lastBusyUs { 0 };
 };
 
 // never destroyed: the thread keeps using it while the process exits
@@ -126,6 +129,7 @@ void scheduleTick(int64_t deadline)
     if (!s.tickTimer || (s.scheduledTickUs && s.scheduledTickUs <= deadline))
         return;
     s.scheduledTickUs = deadline;
+    s.promisedTickUs = deadline;
     auto remaining = std::max<int64_t>(0, deadline - monotonicMicroseconds());
     s.tickTimer->startOneShot(WTF::Seconds::fromMicroseconds(remaining));
 }
@@ -162,7 +166,10 @@ void tickAndReschedule()
         return;
     }
     s.nextTickUs = moving ? now + movingWaitUs : yozora_frame_deadline(now, s.nextTickUs, s.intervalUs);
-    scheduleTick(busy ? s.nextTickUs : now + idleIntervalUs);
+    if (busy)
+        s.lastBusyUs = now;
+    // whatever happens asks for a pass of its own, this one only looks after what nobody tells
+    scheduleTick(busy ? s.nextTickUs : now + (now - s.lastBusyUs < 2000000 ? idleIntervalUs : idleIntervalUs * 3));
 }
 
 // work queued from another thread runs as a run loop task, which sleeps until a task or timer is due, and a
@@ -293,8 +300,14 @@ void setTickInterval(int64_t microseconds)
 
 void pageMoves(int64_t allowsUs)
 {
-    state().moveAllowsUs = allowsUs;
-    state().lastMoveUs = monotonicMicroseconds();
+    auto& s = state();
+    auto now = monotonicMicroseconds();
+    bool moved = now - s.lastMoveUs.exchange(now) < movingHoldUs;
+    s.moveAllowsUs = allowsUs;
+    // while it moves the next pass has its time already, waking the thread with every frame only made it look at the clock
+    auto next = s.promisedTickUs.load();
+    if (!moved || next <= now - 50000 || next > now + movingLongestUs)
+        wake();
 }
 
 void hurry()

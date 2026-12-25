@@ -225,6 +225,7 @@ static BOOL YZSceneSteady(const yozora_scene_layer *was, const yozora_scene_laye
 }
 
 - (void)showScene:(yozora_scene *)scene {
+    _placed = NO;
     static CGColorSpaceRef space;
     if (!space)
         space = CGColorSpaceCreateDeviceRGB();
@@ -527,6 +528,11 @@ static BOOL YZSceneSteady(const yozora_scene_layer *was, const yozora_scene_laye
         return;
     yozora_scroll_state scroll;
     yozora_core_read_scroll_state(core, &scroll);
+    // a page that stands still has its layers in place
+    if (_placed && !memcmp(&scroll, &_scroll, sizeof scroll))
+        return;
+    _scroll = scroll;
+    _placed = YES;
     CGFloat delta = scroll.root_y - yozora_scene_scroll_y(_scene);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];

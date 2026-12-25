@@ -10,6 +10,9 @@ void YZRenderLayer(CALayer *layer, CGContextRef context);
     /* the nodes of _scene in the order of its layers, held by _nodes. NULL when the scene was not shown whole */
     void **_row;
     CGFloat _rowScale;
+    /* where scrollWithCore: put the layers of _scene */
+    yozora_scroll_state _scroll;
+    BOOL _placed;
 }
 - (void)showScene:(yozora_scene *)scene;
 - (void)scrollWithCore:(yozora_core *)core;

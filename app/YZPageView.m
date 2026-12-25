@@ -276,6 +276,9 @@ typedef struct {
 }
 
 - (void)showMediaPlayers:(NSArray *)players excluding:(unsigned)fullscreenID {
+    // most pages have none, and this is asked with every frame
+    if (![players count] && ![_mediaLayers count])
+        return;
     if (!_mediaLayers)
         _mediaLayers = [[NSMutableDictionary alloc] init];
     // a list that changed without a new scene (the first picture came) is measured here

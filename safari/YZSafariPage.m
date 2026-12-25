@@ -217,7 +217,7 @@ enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScr
     if (busy)
         lastBusy = link.timestamp;
     // a page that rests is looked at less often. a finger ends that at once
-    NSInteger interval = busy ? 1 : link.timestamp - lastBusy < 1 ? 2 : 4;
+    NSInteger interval = busy ? 1 : link.timestamp - lastBusy < 1 ? 2 : link.timestamp - lastBusy < 4 ? 4 : 10;
     if (link.frameInterval != interval)
         link.frameInterval = interval;
 }
