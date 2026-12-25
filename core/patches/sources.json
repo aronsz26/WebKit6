@@ -1141,7 +1141,7 @@
     {
       "path": "Source/WebCore/page/LocalFrameView.cpp",
       "before": "7463411563c3269d1e73a2a92d245ce44604d1dc0e1f7fa1805227ae9f2a968e",
-      "after": "4335e684344e949251175775c311aad634a117c3c3d686d085107bf78826fb7a"
+      "after": "18f2da85e0b456140a6445ec37f6894d3ea7d5fc24851ab62903356dd716f55a"
     }
   ],
   "webkit-ios6-height": [
@@ -1149,6 +1149,13 @@
       "path": "Source/WebCore/css/query/MediaQueryFeatures.cpp",
       "before": "c575786ac278d9a2ce4f248da7561761264751c0819b3c541ace08b06e3556ff",
       "after": "5bdaf6170c957a782eea821a979dd34284c57ae2c8de27ec9e5856231a763bef"
+    }
+  ],
+  "webkit-ios6-overlap": [
+    {
+      "path": "Source/WebCore/rendering/RenderLayerCompositor.cpp",
+      "before": "e1b94d438ad0778c68506fe4d7a1ab564462b12c3e01c0fb322d4409a5f6dda0",
+      "after": "276889b311d965f4857e9256f8dd19543df96e60d0eceed55ecd6d3b2dbe028d"
     }
   ]
 }

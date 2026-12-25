@@ -1,0 +1,15 @@
+--- a/Source/WebCore/rendering/RenderLayerCompositor.cpp
++++ b/Source/WebCore/rendering/RenderLayerCompositor.cpp
+@@ -1086,8 +1086,10 @@
+             }
+         }
+ 
+-        // Scrolling can affect overlap. FIXME: avoid for page scrolling.
+-        updateRoot->setDescendantsNeedCompositingRequirementsTraversal();
++        // yozora: computeExtent() gives fixed and sticky layers all the places a move of the page can take them to, so it changes nothing about
++        // who lies over whom. a box that scrolls in itself, or one that hangs on an anchor, still asks
++        if (!isPageScroll || m_renderView.frameView().hasAnchorPositionedViewportConstrainedObjects())
++            updateRoot->setDescendantsNeedCompositingRequirementsTraversal();
+     }
+ 
+     if (updateType == CompositingUpdateType::AfterLayout) {
