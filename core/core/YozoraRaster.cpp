@@ -111,12 +111,15 @@ namespace {
 #if defined(__APPLE__) && defined(__arm__)
 // as wide as these phones are held upright. two tiles side by side cost twice the surfaces and layers for the same pixels
 constexpr int tileWidth = 320;
+// the compositor pays for each tile with every frame: two or three on the screen where it were six
+constexpr int tileHeight = 256;
 #elif defined(__APPLE__) && defined(__arm64__)
 constexpr int tileWidth = 384;
+constexpr int tileHeight = 128;
 #else
 constexpr int tileWidth = 256;
-#endif
 constexpr int tileHeight = 128;
+#endif
 // what a tile costs the budget at least: a page with hundreds of small layers makes hundreds of tiles of a
 // few hundred bytes, each an image and a native layer, so the count is paid in the same budget as the pixels
 // and not capped on its own
