@@ -92,12 +92,19 @@ void YZRenderLayer(CALayer *layer, CGContextRef context) {
     uint32_t background;
     BOOL hasBackground;
     BOOL animated;
+    /* a player hangs in it, or it cuts another one: it stays even with nothing of its own */
+    BOOL needed;
+    BOOL empty;
+    /* what is in contents is not shown, also when it comes later */
+    BOOL covered;
     /* the shape of corners that are not all alike, cornerRadius takes only one number before ios 11 */
     CAShapeLayer *shape;
     CGRect shapeRect;
     float corners[4];
 }
 - (id)initWithPreserves3D:(BOOL)preserves;
+- (CALayer *)contents;
+- (CALayer *)children;
 @end
 
 @implementation YZSceneNode
@@ -106,15 +113,28 @@ void YZRenderLayer(CALayer *layer, CGContextRef context) {
     if (!self)
         return nil;
     layer = preserves ? [[CATransformLayer alloc] init] : [[CALayer alloc] init];
-    contents = [[CALayer alloc] init];
-    children = [[CALayer alloc] init];
-    contents.anchorPoint = CGPointZero;
-    children.anchorPoint = CGPointZero;
-    [layer addSublayer:contents];
-    [layer addSublayer:children];
     tiles = [[NSMutableDictionary alloc] init];
     pixels = [[NSMutableDictionary alloc] init];
     return self;
+}
+// most boxes of a page have no pixels of their own or nothing in them. the system goes through every layer with each frame, on or off the screen, so
+// the two come when something goes into them: heise.de had 374 layers where the engine of the system has 68
+- (CALayer *)contents {
+    if (!contents) {
+        contents = [[CALayer alloc] init];
+        contents.anchorPoint = CGPointZero;
+        contents.hidden = covered;
+        [layer insertSublayer:contents atIndex:0];
+    }
+    return contents;
+}
+- (CALayer *)children {
+    if (!children) {
+        children = [[CALayer alloc] init];
+        children.anchorPoint = CGPointZero;
+        [layer addSublayer:children];
+    }
+    return children;
 }
 - (void)dealloc {
     [layer removeFromSuperlayer];
@@ -188,6 +208,8 @@ static void YZSceneReleasePixels(void *context, const void *data, size_t size) {
     [CATransaction commit];
     free(_row);
     _row = NULL;
+    free(_up);
+    _up = NULL;
     yozora_scene_release(_scene);
     _scene = NULL;
 }
@@ -222,6 +244,44 @@ static BOOL YZSceneSteady(const yozora_scene_layer *was, const yozora_scene_laye
             return NO;
     }
     return YES;
+}
+
+// a branch with nothing to see in it is left out whole
+- (void)hideEmpty:(const yozora_scene_layer *)states count:(unsigned)count row:(void **)row same:(BOOL)same {
+    if (!same) {
+        free(_up);
+        _up = malloc((count ? count : 1) * sizeof *_up);
+        for (unsigned i = 0; _up && i < count; ++i) {
+            // a parent comes before what is in it, mostly right before
+            int up = (int)i - 1;
+            while (up >= 0 && states[up].id != states[i].parent)
+                --up;
+            _up[i] = up < 0 && states[i].parent ? -2 : up;
+        }
+    }
+    unsigned char *full = _up ? calloc(count ? count : 1, 1) : NULL;
+    if (!full)
+        return;
+    // one whose parent does not come before it: nothing is known about any of them, so all stay
+    for (unsigned i = 0; i < count; ++i) {
+        if (_up[i] == -2) {
+            memset(full, 1, count);
+            break;
+        }
+    }
+    for (unsigned i = count; i-- > 0;) {
+        const yozora_scene_layer *state = &states[i];
+        YZSceneNode *node = (YZSceneNode *)row[i];
+        if (state->tile_count || state->canvas || state->background >> 24 || state->mask || node->needed)
+            full[i] = 1;
+        if (full[i] && _up[i] >= 0)
+            full[_up[i]] = 1;
+        if (node->empty == full[i]) {
+            node->empty = !full[i];
+            node->layer.hidden = node->empty;
+        }
+    }
+    free(full);
 }
 
 - (void)showScene:(yozora_scene *)scene {
@@ -282,12 +342,10 @@ static BOOL YZSceneSteady(const yozora_scene_layer *was, const yozora_scene_laye
         // a transform layer has no pixels and takes neither of the two: Core Animation says so in the log each time, and fifty of those lines
         // held the interface for 80 ms on an iphone 4S when heise.de came in
         BOOL drawn = !state->preserves_3d;
-        if (node->contents.contentsScale != screenScale) {
-            if (drawn)
-                layer.contentsScale = screenScale;
-            node->contents.contentsScale = screenScale;
-            node->children.contentsScale = screenScale;
-        }
+        if (drawn && layer.contentsScale != screenScale)
+            layer.contentsScale = screenScale;
+        if (state->tile_count || state->canvas)
+            [node contents];
         CGPoint anchor = CGPointMake(state->anchor_x, state->anchor_y);
         CGRect bounds = CGRectMake(state->bounds_x, state->bounds_y, state->width, state->height);
         CGPoint position = CGPointMake(state->x + state->anchor_x * state->width, state->y + state->anchor_y * state->height);
@@ -326,10 +384,15 @@ static BOOL YZSceneSteady(const yozora_scene_layer *was, const yozora_scene_laye
             node->shapeRect = bounds;
             memcpy(node->corners, cut, sizeof node->corners);
         }
-        if (node->contents.hidden != !!state->hidden)
-            node->contents.hidden = state->hidden;
-        if (!CATransform3DEqualToTransform(node->children.sublayerTransform, childrenTransform))
-            node->children.sublayerTransform = childrenTransform;
+        if (node->covered != !!state->hidden) {
+            node->covered = !!state->hidden;
+            node->contents.hidden = node->covered;
+        }
+        if (node->children || !CATransform3DIsIdentity(childrenTransform)) {
+            CALayer *children = [node children];
+            if (!CATransform3DEqualToTransform(children.sublayerTransform, childrenTransform))
+                children.sublayerTransform = childrenTransform;
+        }
         if (drawn && (!node->hasBackground || node->background != state->background)) {
             uint32_t color = state->background;
             layer.backgroundColor = [UIColor colorWithRed:((color >> 16) & 255) / 255.0f
@@ -489,8 +552,8 @@ static BOOL YZSceneSteady(const yozora_scene_layer *was, const yozora_scene_laye
         const yozora_scene_layer *state = &states[i];
         YZSceneNode *node = [_nodes objectForKey:[NSNumber numberWithUnsignedLongLong:state->id]];
         YZSceneNode *parent = [_nodes objectForKey:[NSNumber numberWithUnsignedLongLong:state->parent]];
-        CALayer *host = parent ? parent->children : self.layer;
         if (!parent || parent->layer.mask != node->layer) {
+            CALayer *host = parent ? [parent children] : self.layer;
             NSNumber *parentKey = [NSNumber numberWithUnsignedLongLong:state->parent];
             NSUInteger index = [[orders objectForKey:parentKey] unsignedIntegerValue];
             NSArray *siblings = host.sublayers;
@@ -501,11 +564,15 @@ static BOOL YZSceneSteady(const yozora_scene_layer *was, const yozora_scene_laye
         }
         YZSceneNode *mask = [_nodes objectForKey:[NSNumber numberWithUnsignedLongLong:state->mask]];
         CALayer *maskLayer = mask ? mask->layer : node->shape;
+        if (mask)
+            mask->needed = YES;
         if (node->layer.mask != maskLayer) {
             [maskLayer removeFromSuperlayer];
             node->layer.mask = maskLayer;
         }
     }
+    if (row)
+        [self hideEmpty:states count:count row:row same:before != NULL];
     [CATransaction commit];
     if (!before) {
         free(_row);
@@ -520,7 +587,26 @@ static BOOL YZSceneSteady(const yozora_scene_layer *was, const yozora_scene_laye
     if (!identifier)
         return nil;
     YZSceneNode *node = [_nodes objectForKey:[NSNumber numberWithUnsignedLongLong:identifier]];
-    return node ? node->contents : nil;
+    if (!node)
+        return nil;
+    if (!node->needed) {
+        node->needed = YES;
+        for (YZSceneNode *up = node; up; ) {
+            if (up->empty) {
+                up->empty = NO;
+                up->layer.hidden = NO;
+            }
+            CALayer *host = up->layer.superlayer;
+            up = nil;
+            for (YZSceneNode *other in host ? [_nodes allValues] : nil) {
+                if (other->children == host) {
+                    up = other;
+                    break;
+                }
+            }
+        }
+    }
+    return [node contents];
 }
 
 - (void)scrollWithCore:(yozora_core *)core {
