@@ -83,10 +83,10 @@ public:
 
     uint64_t id() const { return m_id; }
     // YOZORA_POOL_TRACE: who throws the whole layer away
-    void traceFull()
+    void traceFull(const FloatRect* rect = nullptr)
     {
         static const bool on = std::getenv("YOZORA_POOL_TRACE");
-        if (!on || m_damage.full)
+        if (!on || (m_damage.full && !rect))
             return;
         void* frames[14];
         int count = backtrace(frames, 14);
@@ -97,7 +97,10 @@ public:
             std::snprintf(one, sizeof one, " %lx", dladdr(frames[i], &info) ? static_cast<unsigned long>(static_cast<char*>(frames[i]) - static_cast<char*>(info.dli_fbase)) : 0ul);
             text += one;
         }
-        yozora_log(YOZORA_LOG_INFO, "full", "layer %llu%s", static_cast<unsigned long long>(m_id), text.c_str());
+        if (rect)
+            yozora_log(YOZORA_LOG_INFO, "part", "%dx%d:%s", static_cast<int>(rect->width()), static_cast<int>(rect->height()), text.c_str());
+        else
+            yozora_log(YOZORA_LOG_INFO, "full", "layer %llu%s", static_cast<unsigned long long>(m_id), text.c_str());
     }
     void purge()
     {
@@ -114,6 +117,7 @@ public:
     }
     void setNeedsDisplayInRect(const FloatRect& rect, ShouldClipToLayer) final
     {
+        traceFull(&rect);
         auto rounded = enclosingIntRect(rect);
         yozora_damage_add(&m_damage, { rounded.x(), rounded.y(), rounded.width(), rounded.height() });
         client().notifyFlushRequired(this);
