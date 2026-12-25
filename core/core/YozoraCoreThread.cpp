@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <wtf/Deque.h>
 #include <wtf/RunLoop.h>
 #include <wtf/MonotonicTime.h>
@@ -147,9 +148,11 @@ void tickAndReschedule()
     // one that takes long to lay out gets a fifth of the time, as long as the rows that are recorded reach for the speed of the finger
     bool moving = now - s.lastMoveUs.load() < movingHoldUs;
     int64_t movingWaitUs = 0;
+    static const int64_t share = [] { auto* text = std::getenv("YOZORA_MOVE_SHARE"); return text ? std::atoll(text) : 8ll; }();
+    static const int64_t longest = [] { auto* text = std::getenv("YOZORA_MOVE_LONGEST_MS"); return text ? std::atoll(text) * 1000 : movingLongestUs; }();
     if (moving) {
         s.movingCostUs += (now - began - s.movingCostUs) / 4;
-        movingWaitUs = std::max(s.intervalUs > 16667 ? movingIntervalUs : 0, std::min({ s.movingCostUs * 4, s.moveAllowsUs.load(), movingLongestUs }));
+        movingWaitUs = std::max(s.intervalUs > 16667 ? movingIntervalUs : 0, std::min({ s.movingCostUs * share, s.moveAllowsUs.load(), longest }));
         moving = movingWaitUs > s.intervalUs;
     }
     if (s.hurry) {
