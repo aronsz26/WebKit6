@@ -366,16 +366,19 @@ static constexpr auto pictures = R"js((function () {
         if (!body) return;
         var own = getComputedStyle(body), fixed = own.position === 'fixed';
         var held = fixed || own.overflowY === 'hidden' || getComputedStyle(root).overflowY === 'hidden';
-        if (!held || Math.max(body.scrollHeight, root.scrollHeight) < innerHeight * 1.2 || covered()) return;
+        if (!held || Math.max(body.scrollHeight, root.scrollHeight) < innerHeight * 1.2) return;
+        // an advertisement may lie over it for now. the finger that closes it does not touch the page itself, so the next tap asks again
+        if (covered()) return document.addEventListener('click', tapped, { capture: true, passive: true, once: true });
         if (empty_dialog) empty_dialog.style.setProperty('display', 'none', 'important');
         if (root.getBoundingClientRect().height <= innerHeight * 1.01) root.style.setProperty('height', 'auto', 'important');
         [root, body].forEach(function (element) { element.style.setProperty('overflow', 'visible', 'important'); });
         if (fixed) body.style.setProperty('position', 'static', 'important');
     };
-    var later = function () { if (waiting) clearTimeout(waiting); waiting = setTimeout(release, 2500); };
-    var watcher = new MutationObserver(later);
+    var later = function (delay) { if (waiting) clearTimeout(waiting); waiting = setTimeout(release, delay); };
+    var tapped = function () { later(800); };
+    var watcher = new MutationObserver(function () { later(2500); });
     [root, document.body].forEach(function (element) { if (element) watcher.observe(element, { attributes: true, attributeFilter: ['class', 'style'] }); });
-    later();
+    later(2500);
 })())js"_s;
 
 static bool isHostCharacter(char16_t character) { return isASCIIAlphanumeric(character) || character == '.' || character == '-' || character == '_'; }
