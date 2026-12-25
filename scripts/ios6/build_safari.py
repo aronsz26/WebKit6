@@ -10,7 +10,17 @@ base = [TC+'/clang', '-target', 'armv7-apple-ios5.0', '-mcpu=cortex-a9', '-B', T
 exp = lambda a: a.replace('${DEPS}', DEPS).replace('${slice}', 'armv7')
 app = T['target']['app-armv7']; objdir = W/'work/safariobj'; objdir.mkdir(exist_ok=True); (S/'build/armv7').mkdir(parents=True, exist_ok=True)
 subprocess.run([sys.executable, '-B', 'scripts/export_link_line.py', str(pathlib.Path(os.environ['YOZORA_WEBCORE_IOS_BUILD'])/'armv7'), 'build/armv7/link.rsp'], check=True)
-host = os.environ['WEBKIT6_LD_HOST']; R = 'webkit6-link'; LD = os.environ.get('WEBKIT6_LD', '~/theos/toolchain/linux/iphone/bin/ld'); rel = lambda p: os.path.relpath(p, W); out = W/'out/safari'; res = out/'webkit6'; lib = res/'WebKit6Safari.dylib'
+# WEBKIT6_LD_HOST=local links here with an ld64 built from cctools-port (WEBKIT6_LD), nothing travels
+class Here:
+    def run(self, a, **k):
+        if host != 'local': return subprocess.run(a, **k)
+        if a[0] == 'ssh': return subprocess.run(['bash', '-c', a[2].replace('cd '+R, 'cd '+shlex.quote(str(W)), 1)], **k)
+        src, dst = a[-2], a[-1]
+        if dst.startswith(host+':'):
+            if '--files-from' in a or src.endswith('/'): return subprocess.CompletedProcess(a, 0)
+            return subprocess.run(['cp', src, str(W/dst.split(R+'/', 1)[1])], **k)
+        return subprocess.run(['cp', str(W/src.split(R+'/', 1)[1]), dst], **k)
+far = Here(); host = os.environ['WEBKIT6_LD_HOST']; R = 'webkit6-link'; LD = os.environ.get('WEBKIT6_LD', '~/theos/toolchain/linux/iphone/bin/ld'); rel = lambda p: os.path.relpath(p, W); out = W/'out/safari'; res = out/'webkit6'; lib = res/'WebKit6Safari.dylib'
 # with the word loader only the small loader is built
 if 'loader' not in sys.argv:
     files = [f for src in app['src'] for f in src['files'] if not f.endswith('app_main.m')]+['safari/YZSafariEnvironment.m', 'safari/YZSafariPage.m', 'safari/YZSafariHooks.m', 'apps/YZWebClip.m', 'apps/YZAppsPage.m', 'apps/YZAppsHooks.m']
@@ -32,10 +42,10 @@ if 'loader' not in sys.argv:
     words = [next((d+'/lib'+w[2:]+'.a' for d in dirs if w.startswith('-l') and os.path.exists(d+'/lib'+w[2:]+'.a')), w) for w in words if not w.startswith('-L/')]
     need = objs+[w for w in words if w.startswith('/')]
     listing = W/'work/link-safari.txt'; listing.write_text('\n'.join(sorted({rel(p) for p in need}))+'\n')
-    subprocess.run(['rsync', '-aL', '--files-from', str(listing), str(W)+'/', host+':'+R+'/'], check=True)
+    far.run(['rsync', '-aL', '--files-from', str(listing), str(W)+'/', host+':'+R+'/'], check=True)
     stamp = W/'work/link-sdk.stamp'
     if not stamp.exists() or stamp.read_text() != SDK:
-        subprocess.run(['rsync', '-a', '--exclude', '*.h', SDK+'/', host+':'+R+'/'+rel(SDK)+'/'], check=True); stamp.write_text(SDK)
+        far.run(['rsync', '-a', '--exclude', '*.h', SDK+'/', host+':'+R+'/'+rel(SDK)+'/'], check=True); stamp.write_text(SDK)
     # only the entry points are exported, or dyld merges our weak c++ symbols with those of apple's javascriptcore
     args = ['-dylib', '-install_name', '/private/var/lib/webkit6/WebKit6Safari.dylib', '-exported_symbol', '_webkit6_safari_start', '-exported_symbol', '_webkit6_apps_start',
             '-arch', 'armv7', '-iphoneos_version_min', '5.0', '-sdk_version', '6.1', '-syslibroot', rel(SDK), '-search_paths_first', '-headerpad_max_install_names', '-dead_strip',
@@ -45,13 +55,13 @@ if 'loader' not in sys.argv:
         elif w.startswith('/'): args.append(rel(w))
         else: args.append(w)
     args += ['-framework', 'CoreLocation', '-framework', 'SystemConfiguration', '-framework', 'Security', '-lSystem']
-    r = subprocess.run(['ssh', host, 'cd '+R+' && '+LD+' '+shlex.join(args)], capture_output=True, text=True)
+    r = far.run(['ssh', host, 'cd '+R+' && '+LD+' '+shlex.join(args)], capture_output=True, text=True)
     lines = [l for l in r.stderr.splitlines() if 'was built for newer' not in l and 'was built for iOS' not in l]
     print('\n'.join(l[:300] for l in lines[:60]))
     if r.returncode: sys.exit('link failed')
     shutil.rmtree(out, ignore_errors=True); res.mkdir(parents=True)
     # the last build is still here, so only what changed travels
-    subprocess.run(['rsync', '-az', host+':'+R+'/WebKit6Safari.dylib', 'build/armv7/WebKit6Safari.unstripped'], check=True)
+    far.run(['rsync', '-az', host+':'+R+'/WebKit6Safari.dylib', 'build/armv7/WebKit6Safari.unstripped'], check=True)
     subprocess.run(['cp', 'build/armv7/WebKit6Safari.unstripped', str(lib)], check=True)
     subprocess.run([TC+'/strip', '-x', '-S', str(lib)], check=True)
     # asserts carry the build folder, nobody needs to know it. same length, so nothing moves
@@ -71,23 +81,23 @@ if 'loader' not in sys.argv:
 sub = out/'DynamicLibraries'; sub.mkdir(exist_ok=True); small = sub/'WebKit6Safari.dylib'
 o = objdir/'loader.o'
 subprocess.run(base+['-fno-objc-arc', '-fPIC', '-Os', '-Wall', '-Wextra', '-c', 'loader/WebKit6.m', '-o', str(o)], check=True)
-subprocess.run(['rsync', '-a', str(o), host+':'+R+'/loader.o'], check=True)
-subprocess.run(['ssh', host, 'cd '+R+' && '+LD+' -dylib -install_name /Library/MobileSubstrate/DynamicLibraries/WebKit6Safari.dylib -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o loader.dylib loader.o -framework Foundation -framework UIKit -lobjc -lSystem'], check=True)
-subprocess.run(['rsync', '-a', host+':'+R+'/loader.dylib', str(small)], check=True); subprocess.run([TC+'/ldid', '-S', str(small)], check=True)
+far.run(['rsync', '-a', str(o), host+':'+R+'/loader.o'], check=True)
+far.run(['ssh', host, 'cd '+R+' && '+LD+' -dylib -install_name /Library/MobileSubstrate/DynamicLibraries/WebKit6Safari.dylib -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o loader.dylib loader.o -framework Foundation -framework UIKit -lobjc -lSystem'], check=True)
+far.run(['rsync', '-a', host+':'+R+'/loader.dylib', str(small)], check=True); subprocess.run([TC+'/ldid', '-S', str(small)], check=True)
 (sub/'WebKit6Safari.plist').write_text('{ Filter = { Bundles = ( "com.apple.UIKit" ); }; }\n')
 pane = out/'Preferences'; pane.mkdir(exist_ok=True); [shutil.copy('loader/'+n, pane/n) for n in ('WebKit6.plist', 'WebKit6.png', 'WebKit6@2x.png')]
 # the list of apps in the settings
 box = out/'PreferenceBundles/WebKit6Prefs.bundle'; box.mkdir(parents=True, exist_ok=True); o = objdir/'prefs.o'
 subprocess.run(base+['-fno-objc-arc', '-fPIC', '-Os', '-Wall', '-Wextra', '-c', 'loader/prefs/WebKit6Prefs.m', '-o', str(o)], check=True)
-subprocess.run(['rsync', '-a', str(o), host+':'+R+'/prefs.o'], check=True)
-subprocess.run(['ssh', host, 'cd '+R+' && '+LD+' -bundle -undefined dynamic_lookup -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o prefs.bundle prefs.o -framework Foundation -framework CoreFoundation -framework UIKit -lobjc -lSystem'], check=True)
-subprocess.run(['rsync', '-a', host+':'+R+'/prefs.bundle', str(box/'WebKit6Prefs')], check=True); subprocess.run([TC+'/ldid', '-S', str(box/'WebKit6Prefs')], check=True)
+far.run(['rsync', '-a', str(o), host+':'+R+'/prefs.o'], check=True)
+far.run(['ssh', host, 'cd '+R+' && '+LD+' -bundle -undefined dynamic_lookup -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o prefs.bundle prefs.o -framework Foundation -framework CoreFoundation -framework UIKit -lobjc -lSystem'], check=True)
+far.run(['rsync', '-a', host+':'+R+'/prefs.bundle', str(box/'WebKit6Prefs')], check=True); subprocess.run([TC+'/ldid', '-S', str(box/'WebKit6Prefs')], check=True)
 shutil.copy('loader/prefs/Info.plist', box)
 # the relay for videos
 relay = out/'relay'; relay.mkdir(exist_ok=True); tool = relay/'webkit6-relay'; o = objdir/'relay.o'
 subprocess.run(base+['-Os', '-Wall', '-Wextra', '-c', 'safari/relay/relay.c', '-o', str(o)], check=True)
-subprocess.run(['rsync', '-a', str(o), host+':'+R+'/relay.o'], check=True)
-subprocess.run(['ssh', host, 'cd '+R+' && '+LD+' -execute -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o webkit6-relay '+shlex.quote(rel(SDK))+'/usr/lib/crt1.3.1.o relay.o -lSystem'], check=True)
-subprocess.run(['rsync', '-a', host+':'+R+'/webkit6-relay', str(tool)], check=True); subprocess.run([TC+'/ldid', '-S', str(tool)], check=True)
+far.run(['rsync', '-a', str(o), host+':'+R+'/relay.o'], check=True)
+far.run(['ssh', host, 'cd '+R+' && '+LD+' -execute -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o webkit6-relay '+shlex.quote(rel(SDK))+'/usr/lib/crt1.3.1.o relay.o -lSystem'], check=True)
+far.run(['rsync', '-a', host+':'+R+'/webkit6-relay', str(tool)], check=True); subprocess.run([TC+'/ldid', '-S', str(tool)], check=True)
 shutil.copy('safari/relay/com.aronsz26.webkit6.relay.plist', relay)
 print(res, sum(p.stat().st_size for p in res.rglob('*') if p.is_file())//1024//1024, 'MB, library', lib.stat().st_size//1024//1024, 'MB')
