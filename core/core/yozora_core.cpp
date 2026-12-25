@@ -473,6 +473,7 @@ void yozora_for_each_core(const std::function<void(yozora_core&)>& visit)
 }
 
 static bool core_thread_tick();
+static void tell_full_height(yozora_core&);
 
 static yozora_core* core_create(const char* fonts, const char* roots, char* error, size_t capacity)
 {
@@ -1667,6 +1668,28 @@ static void core_resize(yozora_core& core, unsigned width, unsigned height, floa
     core.dirty = true;
 }
 
+static void tell_full_height(yozora_core& core)
+{
+    RefPtr frame = core.page ? core.page->localMainFrame() : nullptr;
+    RefPtr view = frame ? frame->view() : nullptr;
+    // every page has a view of its own
+    if (!view || !core.full_height || view->sizeForCSSLargeViewportUnits().height() == core.full_height)
+        return;
+    LocalFrameView::OverrideViewportSize size { std::nullopt, static_cast<float>(core.full_height) };
+    view->setOverrideSizeForCSSLargeViewportUnits(size);
+    view->setOverrideSizeForCSSDefaultViewportUnits(size);
+}
+
+extern "C" void yozora_core_set_full_height(yozora_core* core, unsigned height)
+{
+    if (!core || !height || height > 2048)
+        return;
+    YozoraCoreThread::post([core, height] {
+        core->full_height = height;
+        tell_full_height(*core);
+    });
+}
+
 extern "C" int yozora_core_resize(yozora_core* core, unsigned width, unsigned height, float scale)
 {
     if (!core || !width || !height || width > 2048 || height > 2048 || !(scale >= 1) || scale > 4)
@@ -1921,6 +1944,7 @@ static bool tick_core(yozora_core& core)
     });
     if (core.rendering) {
         core.rendering = false;
+        tell_full_height(core);
         // a page that asks for overflow-y: scroll gets a scrollbar of its own whatever setCanHaveScrollbars said. nobody sees it under the page view,
         // and its layer was painted anew with every move
         if (RefPtr main = core.page->localMainFrame(); main && main->view() && (main->view()->verticalScrollbar() || main->view()->horizontalScrollbar()))

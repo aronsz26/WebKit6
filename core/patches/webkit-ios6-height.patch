@@ -1,0 +1,43 @@
+--- a/Source/WebCore/css/query/MediaQueryFeatures.cpp
++++ b/Source/WebCore/css/query/MediaQueryFeatures.cpp
+@@ -265,6 +265,13 @@
+     return schema;
+ }
+ 
++// yozora: the height a page has with the bars of the browser put away, whether they are or not, as phones count it. the address slides out with the
++// first swipe, and a page with a rule for its height had all its styles made again under the finger
++static int yozoraMediaHeight(const LocalFrameView& view)
++{
++    return static_cast<int>(view.sizeForCSSLargeViewportUnits().height());
++}
++
+ static const RatioSchema& aspectRatioFeatureSchema()
+ {
+     static MainThreadNeverDestroyed<RatioSchema> schema {
+@@ -272,7 +279,7 @@
+         MediaQueryDynamicDependency::Viewport,
+         [](auto& context) {
+             auto& view = *context.document->view();
+-            return FloatSize(view.layoutWidth(), view.layoutHeight());
++            return FloatSize(view.layoutWidth(), yozoraMediaHeight(view));
+         }
+     };
+     return schema;
+@@ -427,7 +434,7 @@
+         "height"_s,
+         MediaQueryDynamicDependency::Viewport,
+         [](auto& context) {
+-            auto height = protect(context.document->view())->layoutHeight();
++            auto height = yozoraMediaHeight(*protect(context.document->view()));
+             if (CheckedPtr renderView = context.document->renderView())
+                 height = Style::adjustForAbsoluteZoom(height, *renderView);
+             return height;
+@@ -511,7 +518,7 @@
+ 
+             Ref view = *context.document->view();
+             // Square viewport is portrait.
+-            bool isPortrait = view->layoutHeight() >= view->layoutWidth();
++            bool isPortrait = yozoraMediaHeight(view) >= view->layoutWidth();
+             return MatchingIdentifiers { isPortrait ? CSSValuePortrait : CSSValueLandscape };
+         }
+     };

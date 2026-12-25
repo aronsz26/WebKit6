@@ -174,6 +174,8 @@ int yozora_core_resize(yozora_core *core, unsigned width, unsigned height, float
 void yozora_set_screen_size(unsigned width, unsigned height);
 /* tiled rendering uses the display pixel ratio for WebCore and can paint at a higher scale for visual zoom */
 int yozora_core_resize_display(yozora_core *core, unsigned width, unsigned height, float device_scale, float raster_scale);
+/* the height the page will have when the bars of the browser are out of the way. vh and the media queries count with it */
+void yozora_core_set_full_height(yozora_core *core, unsigned height);
 /* hands over the held tiles when they changed since the last call, 0 when not. pixels stay valid for two more
    calls. a tile sits at its document_y minus the scroll position asked for last, so the page follows the
    finger while the core still paints ahead */

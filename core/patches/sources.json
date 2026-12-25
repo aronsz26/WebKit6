@@ -1143,5 +1143,12 @@
       "before": "7463411563c3269d1e73a2a92d245ce44604d1dc0e1f7fa1805227ae9f2a968e",
       "after": "4335e684344e949251175775c311aad634a117c3c3d686d085107bf78826fb7a"
     }
+  ],
+  "webkit-ios6-height": [
+    {
+      "path": "Source/WebCore/css/query/MediaQueryFeatures.cpp",
+      "before": "c575786ac278d9a2ce4f248da7561761264751c0819b3c541ace08b06e3556ff",
+      "after": "5bdaf6170c957a782eea821a979dd34284c57ae2c8de27ec9e5856231a763bef"
+    }
   ]
 }

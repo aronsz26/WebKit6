@@ -51,6 +51,8 @@ struct yozora_core {
     size_t script_bytes { 0 };
     // the addresses of scripts that were left out, a page that asks again gets its answer without the network
     HashSet<String> refused_scripts;
+    // the height with the bars of the browser put away, 0 when nobody said
+    unsigned full_height { 0 };
     bool filling_pictures { false };
     std::atomic<bool> empty_page { false };
     // while the page loads on a slow phone no pass draws before this. a touch or a scroll clears it

@@ -112,6 +112,7 @@ static CADisplayLink *YZLink;
     CFTimeInterval _lastPicture;
     CGSize _coreSize;
     float _coreRaster;
+    unsigned _fullHeight;
     NSString *_refused; // the address whose certificate the question is about
     int _held; // window.orientation of the page + 1, 0 before the first size
     int _restoreScroll;
@@ -518,6 +519,7 @@ static void YZStartEngine(void) {
     _historySerial = yozora_core_history_serial(core);
     _row = 0;
     _coreSize = CGSizeZero;
+    _fullHeight = 0;
     _view.core = _core;
     [self seedHistory];
     [self layout];
@@ -879,6 +881,10 @@ static void YZStartEngine(void) {
     CGFloat covered = MAX((CGFloat)0, top - scroll.contentOffset.y);
     BOOL moving = covered > 0.5f && covered < top - [self barsHidden:NO] - 0.5f;
     CGFloat height = size.height - (moving ? 0 : covered);
+    if (_fullHeight != (unsigned)size.height) {
+        _fullHeight = (unsigned)size.height;
+        yozora_core_set_full_height(_core, _fullHeight);
+    }
     BOOL typing = [_view isFirstResponder];
     if (typing && !CGRectIsEmpty(YZKeyboardFrame) && scroll.window) {
         CGRect keys = [scroll.superview convertRect:[scroll.window convertRect:YZKeyboardFrame fromWindow:nil] fromView:nil];
