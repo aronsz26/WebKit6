@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <dlfcn.h>
 #include "yozora_core.h"
 #include "../yozora_log.h"
@@ -95,14 +96,23 @@ SurfacePool::Entry* SurfacePool::take(unsigned width, unsigned height)
         return nullptr;
     static const bool trace = std::getenv("YOZORA_POOL_TRACE");
     static unsigned asked, made, held, used; // trace only
+    // the boxes of a page are 640, 626, 576, 544 pixels wide. with a stock for each of them half of the tiles of a fling had to be made while others
+    // lay there unused, and the kernel takes some milliseconds for one. up to a quarter more is given away for the common size
+    unsigned roomWidth = (width + 127) / 128 * 128, roomHeight = (height + 63) / 64 * 64;
+    if (static_cast<uint64_t>(roomWidth) * roomHeight * 4 > static_cast<uint64_t>(width) * height * 5) {
+        roomWidth = width;
+        roomHeight = height;
+    }
     Entry* entry = nullptr;
     pthread_mutex_lock(&m_lock);
     for (size_t i = 0; i < m_free.size(); ++i) {
         auto* candidate = m_free[i];
         // a layer that shows the surface holds a reference, the render server marks it as used until its next frame is out
-        if (candidate->width != width || candidate->height != height || CFGetRetainCount(candidate->surface) != 1 || f.inUse(candidate->surface))
-        {
-            if (trace && candidate->width == width && candidate->height == height) ++(CFGetRetainCount(candidate->surface) != 1 ? held : used);
+        if (candidate->width != roomWidth || candidate->height != roomHeight)
+            continue;
+        if (CFGetRetainCount(candidate->surface) != 1 || f.inUse(candidate->surface)) {
+            if (trace)
+                ++(CFGetRetainCount(candidate->surface) != 1 ? held : used);
             continue;
         }
         entry = candidate;
@@ -112,7 +122,7 @@ SurfacePool::Entry* SurfacePool::take(unsigned width, unsigned height)
     }
     pthread_mutex_unlock(&m_lock);
     if (!entry) {
-        int32_t values[] { static_cast<int32_t>(width), static_cast<int32_t>(height), 4, static_cast<int32_t>((width + rowPixels - 1) / rowPixels * rowPixels * 4), 'BGRA' };
+        int32_t values[] { static_cast<int32_t>(roomWidth), static_cast<int32_t>(roomHeight), 4, static_cast<int32_t>((roomWidth + rowPixels - 1) / rowPixels * rowPixels * 4), 'BGRA' };
         const void* keys[] { *f.width, *f.height, *f.elementBytes, *f.rowBytesKey, *f.format };
         const void* numbers[5];
         for (int i = 0; i < 5; ++i)
@@ -130,7 +140,15 @@ SurfacePool::Entry* SurfacePool::take(unsigned width, unsigned height)
             return nullptr;
         }
         ++made;
-        entry = new Entry { const_cast<void*>(surface), nullptr, f.rowBytes(surface), width, height };
+        if (trace) {
+            pthread_mutex_lock(&m_lock);
+            unsigned same = 0, wider = 0;
+            for (auto* other : m_free)
+                ++(other->width == roomWidth && other->height == roomHeight ? same : wider);
+            yozora_log(YOZORA_LOG_INFO, "pool", "new %u by %u, free %zu of them same %u other %u, %zu kb", width, height, m_free.size(), same, wider, m_freeBytes >> 10);
+            pthread_mutex_unlock(&m_lock);
+        }
+        entry = new Entry { const_cast<void*>(surface), nullptr, f.rowBytes(surface), roomWidth, roomHeight };
     }
     if (trace && ++asked % 50 == 0)
         yozora_log(YOZORA_LOG_INFO, "pool", "asked %u made %u held %u used %u free %zu, now %u by %u", asked, made, held, used, m_free.size(), width, height);
@@ -147,8 +165,18 @@ SurfacePool::Entry* SurfacePool::take(unsigned width, unsigned height)
     return entry;
 }
 
-void SurfacePool::painted(Entry* entry)
+void SurfacePool::painted(Entry* entry, unsigned width, unsigned height)
 {
+    // the surface may be larger than what was painted. the compositor mixes neighbours when a page is zoomed, so the edge goes on for one pixel
+    auto* rows = static_cast<uint8_t*>(entry->pixels);
+    if (width < entry->width) {
+        for (unsigned y = 0; y < height; ++y) {
+            auto* row = reinterpret_cast<uint32_t*>(rows + y * entry->row_bytes);
+            row[width] = row[width - 1];
+        }
+    }
+    if (height < entry->height)
+        std::memcpy(rows + height * entry->row_bytes, rows + (height - 1) * entry->row_bytes, std::min<size_t>(width + 1, entry->width) * 4);
     functions().unlock(entry->surface, 0, nullptr);
 }
 

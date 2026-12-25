@@ -19,10 +19,11 @@ public:
     };
 
     static SurfacePool& singleton();
-    // locked for the processor, NULL for a small tile, on a phone without the framework or when memory is out
+    // locked for the processor, NULL for a small tile, on a phone without the framework or when memory is out. it may be larger than asked for,
+    // what was painted lies in its top left corner
     Entry* take(unsigned width, unsigned height);
     // the pixels are ready for the compositor
-    void painted(Entry*);
+    void painted(Entry*, unsigned width, unsigned height);
     // the image over the pixels is gone, the compositor may still show them
     void give(Entry*);
     // lets go of what waits to be used again

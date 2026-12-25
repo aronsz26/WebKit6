@@ -24,9 +24,10 @@ static void YZCollectSurfaces(CALayer *layer, CALayer *root, CGRect area, CFType
         YZCollectSurfaces(child, root, area, type, found);
 }
 
-void YZRenderLayer(CALayer *layer, CGContextRef context) {
-    static YZSurfaceCalls calls;
-    static BOOL usable, looked;
+static YZSurfaceCalls calls;
+static BOOL usable;
+static void YZLookForSurfaces(void) {
+    static BOOL looked;
     if (!looked) {
         looked = YES;
         void *library = dlopen("/System/Library/PrivateFrameworks/IOSurface.framework/IOSurface", RTLD_LAZY);
@@ -41,6 +42,17 @@ void YZRenderLayer(CALayer *layer, CGContextRef context) {
             usable = calls.type && calls.lock && calls.unlock && calls.base && calls.rowBytes && calls.width && calls.height;
         }
     }
+}
+
+// the part of a surface that a tile of this size fills
+static CGRect YZSurfacePart(CFTypeRef surface, unsigned width, unsigned height) {
+    YZLookForSurfaces();
+    size_t across = usable ? calls.width(surface) : 0, down = usable ? calls.height(surface) : 0;
+    return across && down ? CGRectMake(0, 0, MIN(1, (CGFloat)width / across), MIN(1, (CGFloat)height / down)) : CGRectMake(0, 0, 1, 1);
+}
+
+void YZRenderLayer(CALayer *layer, CGContextRef context) {
+    YZLookForSurfaces();
     NSMutableArray *layers = [NSMutableArray array];
     if (usable)
         YZCollectSurfaces(layer, layer, layer.bounds, calls.type(), layers);
@@ -504,6 +516,9 @@ static BOOL YZSceneSteady(const yozora_scene_layer *was, const yozora_scene_laye
             // the compositor of a slow phone copies such a tile and does not mix it with what lies under it
             if (picture.opaque != !!tile->opaque)
                 picture.opaque = !!tile->opaque;
+            CGRect part = tile->surface ? YZSurfacePart((CFTypeRef)tile->surface, tile->width, tile->height) : CGRectMake(0, 0, 1, 1);
+            if (!CGRectEqualToRect(picture.contentsRect, part))
+                picture.contentsRect = part;
             picture.contents = tile->surface ? (id)tile->surface : (id)image;
             [node->pixels setObject:[NSNumber numberWithUnsignedLongLong:tile->serial] forKey:tileKey];
             if (image)

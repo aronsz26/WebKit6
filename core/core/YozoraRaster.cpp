@@ -375,7 +375,7 @@ void paintPixels(TileJob& job)
             SkPixmap drawn(info, shared->pixels, shared->row_bytes);
             auto scanned = scan(drawn);
             target.reset();
-            SurfacePool::singleton().painted(shared);
+            SurfacePool::singleton().painted(shared, job.width, job.height);
             job.empty = scanned.empty;
             job.opaque = scanned.opaque;
             if (!job.empty) {
@@ -389,7 +389,7 @@ void paintPixels(TileJob& job)
             if (job.empty)
                 return;
         } else {
-            SurfacePool::singleton().painted(shared);
+            SurfacePool::singleton().painted(shared, job.width, job.height);
             SurfacePool::singleton().give(shared);
         }
     }
