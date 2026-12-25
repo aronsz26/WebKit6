@@ -456,6 +456,10 @@ public:
             m_strips.clear();
         int had_top = m_strips.empty() ? first : m_strips.begin()->first, had_bottom = m_strips.empty() ? last : m_strips.rbegin()->first;
         bool changed = m_damage.full || m_strips.empty();
+        static const bool trace = std::getenv("YOZORA_POOL_TRACE");
+        unsigned hadStrips = m_strips.size(), lost = 0, made = 0;
+        float made_height = 0;
+        auto began = trace ? MonotonicTime::now() : MonotonicTime();
         // the page grew or shrank at its end, the last row held its old edge
         if (bounds.height() != m_stripBounds.height()) {
             int edge = static_cast<int>(std::floor((std::min(bounds.maxY(), m_stripBounds.maxY()) - 1) / stripHeight));
@@ -463,23 +467,78 @@ public:
         }
         m_stripBounds = bounds;
         if (m_damage.count) {
+            auto hit = [&](int index) {
+                return yozora_damage_intersects(&m_damage, { static_cast<int>(std::floor(left)), index * stripHeight, static_cast<int>(std::ceil(right - left)), stripHeight });
+            };
+            // a picture that comes in touches a few rows. making them whole again went through all of the page for each of them, so only the
+            // changed part is recorded and laid into the rows. after a few times a row is made anew, it would hold all it ever showed
+            std::vector<FloatRect> parts;
+            unsigned rows = 0;
+            for (auto& strip : m_strips)
+                rows += hit(strip.first);
+            for (unsigned i = 0; i < m_damage.count; ++i) {
+                FloatRect part(m_damage.rects[i].x, m_damage.rects[i].y, m_damage.rects[i].width, m_damage.rects[i].height);
+                part.intersect(FloatRect(std::floor(left), had_top * stripHeight, std::ceil(right - left), (had_bottom - had_top + 1) * stripHeight));
+                if (!part.isEmpty())
+                    parts.push_back(part);
+            }
+            bool patch = rows && parts.size() <= rows;
+            for (auto& part : parts) {
+                if (part.height() > stripHeight * 2)
+                    patch = false;
+            }
+            if (patch) {
+                for (auto& part : parts) {
+                    sk_sp<SkPicture> picture;
+                    auto place = SkRect::MakeXYWH(part.x(), part.y(), part.width(), part.height());
+                    for (auto& strip : m_strips) {
+                        if (part.maxY() <= strip.first * stripHeight || part.y() >= (strip.first + 1) * stripHeight || m_patches[strip.first] >= 4)
+                            continue;
+                        if (!picture)
+                            picture = recordRegion(part);
+                        SkPictureRecorder recorder;
+                        auto* canvas = recorder.beginRecording(strip.second->cullRect());
+                        canvas->save();
+                        canvas->clipRect(place, SkClipOp::kDifference, false);
+                        canvas->drawPicture(strip.second);
+                        canvas->restore();
+                        canvas->clipRect(place, false);
+                        canvas->drawPicture(picture);
+                        strip.second = recorder.finishRecordingAsPicture();
+                    }
+                }
+            }
             std::erase_if(m_strips, [&](auto& strip) {
-                return yozora_damage_intersects(&m_damage, { static_cast<int>(std::floor(left)), strip.first * stripHeight, static_cast<int>(std::ceil(right - left)), stripHeight });
+                if (!hit(strip.first))
+                    return false;
+                return !patch || ++m_patches[strip.first] > 4;
             });
             changed = true;
         }
-        auto make = [&](int index) {
-            if (m_strips.count(index))
-                return;
-            float y = std::max<float>(bounds.y(), index * stripHeight), end = std::min<float>(bounds.maxY(), (index + 1) * stripHeight);
-            m_strips[index] = recordRegion(FloatRect(left, y, right - left, end - y));
-            changed = true;
+        lost = hadStrips - std::min<unsigned>(hadStrips, m_strips.size());
+        // rows that lie together are one recording: most of its time is the way through the boxes of the page, not what they draw
+        auto makeRows = [&](int from, int to) {
+            for (int i = from; i <= to; ++i) {
+                if (m_strips.count(i))
+                    continue;
+                int end = i;
+                while (end < to && !m_strips.count(end + 1))
+                    ++end;
+                float y = std::max<float>(bounds.y(), i * stripHeight), below = std::min<float>(bounds.maxY(), (end + 1) * stripHeight);
+                auto picture = recordRegion(FloatRect(left, y, right - left, below - y));
+                for (; i <= end; ++i) {
+                    m_strips[i] = picture;
+                    m_patches.erase(i);
+                }
+                ++made;
+                made_height += below - y;
+                changed = true;
+            }
         };
-        for (int i = first; i <= last; ++i)
-            make(i);
+        auto make = [&](int index) { makeRows(index, index); };
+        makeRows(first, last);
         // rows the picture had and a change took out: they are shown now and must not turn blank
-        for (int i = std::max(had_top, top); i <= std::min(had_bottom, bottom); ++i)
-            make(i);
+        makeRows(std::max(had_top, top), std::min(had_bottom, bottom));
         auto& pass = recordingPass();
         int above = first, below = last;
         while (m_strips.count(above - 1))
@@ -501,6 +560,8 @@ public:
                 ++below;
         }
         std::erase_if(m_strips, [&](auto& strip) { return strip.first < above || strip.first > below; });
+        if (trace && (made || m_damage.count))
+            yozora_log(YOZORA_LOG_INFO, "strips", "layer %llu made %u, %u of them again, damage %u%s, %.1f ms", static_cast<unsigned long long>(m_id), made, std::min(lost, made), m_damage.count, m_damage.full ? " full" : "", (MonotonicTime::now() - began).milliseconds());
         FloatRect coverage(left, std::max<float>(bounds.y(), above * stripHeight), right - left, 0);
         coverage.setHeight(std::min<float>(bounds.maxY(), (below + 1) * stripHeight) - coverage.y());
         if (!changed && coverage == m_coverage)
@@ -680,6 +741,8 @@ private:
     sk_sp<SkPicture> m_picture;
     static constexpr int stripHeight = 256;
     std::map<int, sk_sp<SkPicture>> m_strips;
+    // how often a part was laid into a row since it was made
+    std::map<int, unsigned> m_patches;
     FloatRect m_stripBounds;
     std::vector<Yozora::RecordedLayer::Change> m_changes;
 };
