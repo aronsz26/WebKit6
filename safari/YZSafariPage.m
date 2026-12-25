@@ -92,6 +92,8 @@ static CGRect YZKeyboardFrame;
 static CFMutableArrayRef YZPages;
 static char YZPageKey;
 static CADisplayLink *YZLink;
+// when a page last moved, was touched or typed into
+static CFTimeInterval YZLastBusy;
 
 @interface YZSafariPage () <YZPageViewDelegate, YZVideoControllerDelegate, UIActionSheetDelegate, UIAlertViewDelegate, UIDocumentInteractionControllerDelegate> {
     // the tab owns the page, so neither is retained
@@ -212,12 +214,11 @@ enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScr
     [active show];
     for (YZSafariPage *page in pages)
         [page pumpAtTime:link.timestamp];
-    static CFTimeInterval lastBusy;
     BOOL busy = [active busy];
     if (busy)
-        lastBusy = link.timestamp;
+        YZLastBusy = link.timestamp;
     // a page that rests is looked at less often. a finger ends that at once
-    NSInteger interval = busy ? 1 : link.timestamp - lastBusy < 1 ? 2 : link.timestamp - lastBusy < 4 ? 4 : 10;
+    NSInteger interval = busy ? 1 : link.timestamp - YZLastBusy < 1 ? 2 : link.timestamp - YZLastBusy < 4 ? 4 : 10;
     if (link.frameInterval != interval)
         link.frameInterval = interval;
 }
@@ -1653,6 +1654,7 @@ static void YZStartEngine(void) {
 }
 - (void)pageViewTouched:(YZPageView *)view {
     (void)view;
+    YZLastBusy = CACurrentMediaTime();
     YZLink.frameInterval = 1;
 }
 

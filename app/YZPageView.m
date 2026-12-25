@@ -1172,9 +1172,16 @@ typedef struct {
     _markedCaretEnd = 0;
 }
 
+// a page that rests is looked at a few times in a second, the first letter after a while should not wait for that
+- (void)typed {
+    if ([_delegate respondsToSelector:@selector(pageViewTouched:)])
+        [_delegate pageViewTouched:self];
+}
+
 - (void)insertText:(NSString *)text {
     if (!_core || ![text length])
         return;
+    [self typed];
     // the final text of a composition replaces what was composed
     if ([_marked length]) {
         [self endComposition];
@@ -1187,6 +1194,7 @@ typedef struct {
 - (void)deleteBackward {
     if (!_core)
         return;
+    [self typed];
     if ([_marked length]) {
         // the keyboard shortens its composition itself with setMarkedText; if it asks for a backspace the last composed character goes
         NSString *shorter = [_marked substringToIndex:[_marked length] - 1];
@@ -1201,6 +1209,7 @@ typedef struct {
 // Japanese, Chinese and Korean keyboards compose text before it is final and need a text input to do it: with a plain key input
 // the kana keys of the Japanese keyboard had nowhere to put the text and nothing could be typed
 - (void)setMarkedText:(NSString *)text selectedRange:(NSRange)selected {
+    [self typed];
     if (!text)
         text = @"";
     NSString *composed = [text copy];
