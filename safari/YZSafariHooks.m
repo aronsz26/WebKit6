@@ -4,6 +4,8 @@
 #import "../app/YZSettings.h"
 #import <objc/runtime.h>
 #include "yozora_core.h"
+#include <notify.h>
+#include <unistd.h>
 
 static id YZDocumentOf(id controller) { return YZIvar(controller, "_delegate"); }
 
@@ -300,6 +302,14 @@ __attribute__((visibility("default"))) void webkit6_safari_start(void) {
     YZTake(cancelFind, "AddressView", "cancelFindOnPage");
     YZTake(activities, "ActionPanelActivityItemsSource", "_customActivities");
     YZWebClipStart(YZCoreOfView, YES);
+    // for tests only, and only while the log is kept: what holds the memory
+    if (!access("/private/var/lib/webkit6/data/log.txt", W_OK)) {
+        static int token;
+        notify_register_dispatch("com.aronsz26.webkit6.memory", &token, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^(int which) {
+            (void)which;
+            yozora_log_memory();
+        });
+    }
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
     [center addObserver:[YZSafariWatcher class] selector:@selector(memory) name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
     [center addObserver:[YZSafariWatcher class] selector:@selector(background) name:UIApplicationDidEnterBackgroundNotification object:nil];
