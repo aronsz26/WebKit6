@@ -1136,5 +1136,12 @@
       "before": "bffb37e2d9b49926ee38630ea74928cd0dc501c2ddbff9921b0b756a8e52eb63",
       "after": "915e669ea7c6e5fffb4eab640ba02007b8ee3c035a3a9ae8112f5c2459cc1b09"
     }
+  ],
+  "webkit-ios6-scroll": [
+    {
+      "path": "Source/WebCore/page/LocalFrameView.cpp",
+      "before": "7463411563c3269d1e73a2a92d245ce44604d1dc0e1f7fa1805227ae9f2a968e",
+      "after": "4335e684344e949251175775c311aad634a117c3c3d686d085107bf78826fb7a"
+    }
   ]
 }

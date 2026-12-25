@@ -1,0 +1,19 @@
+--- a/Source/WebCore/page/LocalFrameView.cpp
++++ b/Source/WebCore/page/LocalFrameView.cpp
+@@ -2011,7 +2011,15 @@
+ 
+     LayoutPoint newLayoutViewportOrigin = computeLayoutViewportOrigin(visualViewportRect(), minStableLayoutViewportOrigin(), maxStableLayoutViewportOrigin(), layoutViewport, scrollBehaviorForFixedElements());
+     if (newLayoutViewportOrigin != m_layoutViewportOrigin) {
+-        setBaseLayoutViewportOrigin(newLayoutViewportOrigin);
++        // yozora: a move of the page changes where fixed and sticky boxes stand, not how they are laid out. the ports that scroll on a thread of
++        // their own say so too. each move cost a layout of the page
++        setBaseLayoutViewportOrigin(newLayoutViewportOrigin, TriggerLayoutOrNot::No);
++        if (hasViewportConstrainedObjects()) {
++            for (CheckedRef renderer : *m_viewportConstrainedObjects) {
++                if (renderer->hasLayer())
++                    downcast<RenderBoxModelObject>(renderer).layer()->setNeedsCompositingGeometryUpdate();
++            }
++        }
+         LOG_WITH_STREAM(Scrolling, stream << "layoutViewport changed to " << layoutViewportRect());
+     }
+     layoutOrVisualViewportChanged();
