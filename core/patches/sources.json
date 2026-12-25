@@ -1157,5 +1157,12 @@
       "before": "e1b94d438ad0778c68506fe4d7a1ab564462b12c3e01c0fb322d4409a5f6dda0",
       "after": "276889b311d965f4857e9256f8dd19543df96e60d0eceed55ecd6d3b2dbe028d"
     }
+  ],
+  "webkit-ios6-scrollers": [
+    {
+      "path": "Source/WebCore/rendering/RenderLayerScrollableArea.cpp",
+      "before": "7477f3805b034ccd87ff90ad32baa9259df0cd83fd50f1db39343417515469ee",
+      "after": "f791c7a927347b43c745748c29e046c23ea85d55f9c24c3afff55b0745c964f1"
+    }
   ]
 }

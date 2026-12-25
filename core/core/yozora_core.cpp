@@ -112,6 +112,8 @@
 #include <unistd.h>
 
 namespace WebCore {
+// from the patch webkit-ios6-scrollers
+void yozoraAreaMoves(RenderLayerScrollableArea&);
 extern Seconds (*yozoraStyleDelay)(Document&);
 }
 
@@ -1833,6 +1835,8 @@ static void apply_inner_scrolls(yozora_core& core, LocalFrameView& view)
     auto apply = [](ScrollableArea& area, auto& command) {
         if (reinterpret_cast<uint64_t>(&area) != command.id)
             return false;
+        if (area.isRenderLayer())
+            yozoraAreaMoves(uncheckedDowncast<RenderLayerScrollableArea>(area));
         area.scrollToOffsetWithoutAnimation(FloatPoint(area.scrollOffset() + IntSize(command.dx, command.dy)));
         return true;
     };
@@ -3194,6 +3198,22 @@ static void cancel_open_touch(yozora_core& core, LocalFrame& frame)
 }
 
 // https://w3c.github.io/pointerevents/#the-touch-action-css-property, the style already holds what the ancestors leave
+// the finger goes this way: the box that will scroll under it gets its layers before the first movement of the interface arrives
+static void ready_scroller(LocalFrame& frame, const IntPoint& point, bool across)
+{
+    auto hit = frame.eventHandler().hitTestResultAtPoint(point, { HitTestRequest::Type::ReadOnly, HitTestRequest::Type::AllowChildFrameContent });
+    RefPtr node = hit.innerNode();
+    if (!node || !node->renderer())
+        return;
+    for (CheckedPtr layer = node->renderer()->enclosingLayer(); layer && !layer->isRenderViewLayer(); layer = layer->parent()) {
+        CheckedPtr box = layer->renderBox();
+        if (!box || !layer->scrollableArea() || !(across ? box->scrollsOverflowX() && box->hasScrollableOverflowX() : box->scrollsOverflowY() && box->hasScrollableOverflowY()))
+            continue;
+        yozoraAreaMoves(*layer->scrollableArea());
+        return;
+    }
+}
+
 static void find_touch_action(yozora_core& core, LocalFrame& frame, const IntPoint& point)
 {
     core.touch_scrolls_x = core.touch_scrolls_y = core.touch_zooms = true;
@@ -3301,8 +3321,10 @@ extern "C" void yozora_core_touch(yozora_core* core, int phase, int x, int y)
             core->touch_decided = true;
             if (!(std::abs(way.width()) > std::abs(way.height()) ? core->touch_scrolls_x : core->touch_scrolls_y))
                 claimed = true;
-            else if (!claimed && !core->touch_start_prevented && !core->touch_held)
+            else if (!claimed && !core->touch_start_prevented && !core->touch_held) {
+                ready_scroller(*frame, IntPoint(x, document_y), std::abs(way.width()) > std::abs(way.height()));
                 core->page->pointerCaptureController().cancelPointer(touchPointer, IntPoint(x, document_y));
+            }
         }
         pthread_mutex_lock(&core->lock);
         // a new gesture starts unclaimed, a claim lasts until the finger leaves

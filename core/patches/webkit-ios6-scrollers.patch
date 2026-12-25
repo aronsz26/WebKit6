@@ -1,0 +1,74 @@
+--- a/Source/WebCore/rendering/RenderLayerScrollableArea.cpp
++++ b/Source/WebCore/rendering/RenderLayerScrollableArea.cpp
+@@ -90,6 +90,8 @@
+ #include "ScrollingCoordinator.h"
+ #include "ShadowRoot.h"
+ #include "StyleComputedStyle+GettersInlines.h"
++#include <wtf/HashSet.h>
++#include <wtf/NeverDestroyed.h>
+ #include <wtf/SetForScope.h>
+ #include <wtf/TZoneMallocInlines.h>
+ #include <wtf/text/MakeString.h>
+@@ -106,7 +108,36 @@
+         m_scrollAnchoringController = WTF::makeUnique<ScrollAnchoringController>(*this);
+ }
+ 
+-RenderLayerScrollableArea::~RenderLayerScrollableArea() = default;
++// yozora: a box that scrolls in itself gets layers of its own when it moves for the first time. most never do, and each costs three layers that are
++// painted over each other: a table of wikipedia that is 26 points too wide was painted twice for all of its 3000 points
++static HashSet<const RenderLayerScrollableArea*>& yozoraMovedAreas()
++{
++    static NeverDestroyed<HashSet<const RenderLayerScrollableArea*>> areas;
++    return areas;
++}
++
++static bool yozoraWaitsToMove(const RenderLayerScrollableArea& area)
++{
++    static const bool all = std::getenv("YOZORA_ALL_SCROLLERS");
++    return !all && !yozoraMovedAreas().contains(&area);
++}
++
++void yozoraAreaMoves(RenderLayerScrollableArea& area)
++{
++    if (!yozoraWaitsToMove(area))
++        return;
++    yozoraMovedAreas().add(&area);
++    CheckedRef layer = area.layer();
++    if (!layer->renderer().view().needsLayout())
++        layer->computeHasCompositedScrollableOverflow(LayoutUpToDate::Yes);
++    layer->setNeedsPostLayoutCompositingUpdate();
++    layer->compositor().scheduleCompositingLayerUpdate();
++}
++
++RenderLayerScrollableArea::~RenderLayerScrollableArea()
++{
++    yozoraMovedAreas().remove(this);
++}
+ 
+ void RenderLayerScrollableArea::clear()
+ {
+@@ -399,6 +430,15 @@
+             updateCompositingLayersAfterScroll();
+         }
+ 
++        // yozora: a script that moves it once puts it somewhere, one that goes on is an animation
++        static const RenderLayerScrollableArea* lastMoved;
++        static MonotonicTime lastMove;
++        auto now = MonotonicTime::now();
++        if (lastMoved == this && now - lastMove < 300_ms)
++            yozoraAreaMoves(*this);
++        lastMoved = this;
++        lastMove = now;
++
+         // Update regions, scrolling may change the clip of a particular region.
+         protect(renderer.document())->invalidateRenderingDependentRegions();
+         DebugPageOverlays::didLayout(protect(renderer.frame()));
+@@ -531,7 +571,7 @@
+     auto& renderer = m_layer.renderer();
+     bool isVisible = renderer.style().usedVisibility() == Visibility::Visible;
+     if (renderer.settings().asyncOverflowScrollingEnabled())
+-        return isVisible && scrollsOverflow() && !m_layer.isInsideSVGForeignObject();
++        return isVisible && scrollsOverflow() && !m_layer.isInsideSVGForeignObject() && !yozoraWaitsToMove(*this);
+ 
+ #if PLATFORM(IOS_FAMILY) && ENABLE(WEBKIT_OVERFLOW_SCROLLING_CSS_PROPERTY)
+     return isVisible && scrollsOverflow() && renderer.style().overflowScrolling() == Style::WebkitOverflowScrolling::Touch;
