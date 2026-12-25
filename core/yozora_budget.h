@@ -37,8 +37,8 @@ typedef struct {
 void yozora_memory_limits_for(unsigned memory_mb, yozora_memory_limits *out);
 
 /* the pixel budget of one page core in MiB. the raster cache and up to four held scenes can each reach it, so
-   the worst case is about five times it, kept near 30 percent of memory: 16 below 400 MiB, 24 up to 512, 6
-   percent above, from 48 to YOZORA_RASTER_BUDGET_MAX_MB */
+   the worst case is about five times it, kept near 30 percent of memory: 16 below 400 MiB, 24 below 1700, 6
+   percent above, up to YOZORA_RASTER_BUDGET_MAX_MB */
 unsigned yozora_raster_budget_mb(unsigned memory_mb);
 
 /* the surface pool and ganesh scratch resources share one raster budget across pages */

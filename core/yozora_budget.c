@@ -7,6 +7,10 @@ unsigned yozora_raster_budget_mb(unsigned memory_mb)
         return 16;
     if (memory_mb <= 512)
         return 24;
+    /* the surfaces of tiles far behind are painted again for the ones ahead. with more room every tile of a fling is new memory, which the kernel
+       clears page by page: a third of what scrolling cost on an iphone 5 */
+    if (memory_mb < 1700)
+        return 24;
     /* the hundreds are divided first so the largest memory value cannot overflow */
     budget = memory_mb / 100 * 6 + memory_mb % 100 * 6 / 100;
     if (budget < 48)

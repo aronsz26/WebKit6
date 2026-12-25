@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <dlfcn.h>
+#include "yozora_core.h"
 #include "../yozora_log.h"
 
 namespace Yozora {
@@ -15,10 +16,17 @@ namespace {
 
 // under this an image costs less than a surface, which takes whole pages and an entry in the kernel
 constexpr size_t smallestBytes = 32 * 1024;
-// what waits to be used again: about a screen of tiles on a 640 by 1136 phone
+static unsigned yozora_device_memory()
+{
+    yozora_device device;
+    yozora_device_info(&device);
+    return device.memory_mb;
+}
+
+// what waits to be used again. a fling gives tiles back in bursts
 static size_t idleLimit()
 {
-    static size_t bytes = [] { auto* wanted = std::getenv("YOZORA_IDLE_MB"); return static_cast<size_t>(wanted ? std::atoi(wanted) : 4) * 1024 * 1024; }();
+    static size_t bytes = [] { auto* wanted = std::getenv("YOZORA_IDLE_MB"); return static_cast<size_t>(wanted ? std::atoi(wanted) : yozora_device_memory() > 512 ? 12 : 4) * 1024 * 1024; }();
     return bytes;
 }
 // the sampler of the PowerVR SGX reads rows of a multiple of 32 pixels
