@@ -19,6 +19,7 @@
 #include <wtf/NeverDestroyed.h>
 #include <wtf/RunLoop.h>
 #include <wtf/WeakPtr.h>
+#include <wtf/text/StringBuilder.h>
 #include <wtf/text/StringView.h>
 #include <algorithm>
 #include <atomic>
@@ -338,9 +339,20 @@ static constexpr auto pictures = R"js((function () {
     if (window.yozoraHeld) return;
     window.yozoraHeld = true;
     var root = document.documentElement, waiting = 0;
+    // the dialog may be a frame of its own whose script was left out: it covers the page, shows nothing and has nothing to close it with
+    var empty_dialog = null;
+    var left = function (element) {
+        var frames = element.tagName === 'IFRAME' ? [element] : element.querySelectorAll('iframe');
+        return frames.length === 1 && Array.prototype.some.call(frames, function (frame) {
+            var host = /^https?:\/\/([^\/:?#]+)/.exec(frame.src);
+            return host && (window.yozoraLeftOut || []).indexOf(host[1]) >= 0;
+        });
+    };
     var covered = function () {
+        empty_dialog = null;
         return [[0.5, 0.5], [0.5, 0.25], [0.5, 0.75]].some(function (at) {
             for (var element = document.elementFromPoint(innerWidth * at[0], innerHeight * at[1]); element && element !== document.body && element !== root; element = element.parentElement) {
+                if (left(element)) { empty_dialog = element; continue; }
                 var box = element.getBoundingClientRect();
                 if (box.width * box.height < innerWidth * innerHeight * 0.2) continue;
                 if (element.tagName === 'DIALOG' || getComputedStyle(element).position === 'fixed') return true;
@@ -355,6 +367,8 @@ static constexpr auto pictures = R"js((function () {
         var own = getComputedStyle(body), fixed = own.position === 'fixed';
         var held = fixed || own.overflowY === 'hidden' || getComputedStyle(root).overflowY === 'hidden';
         if (!held || Math.max(body.scrollHeight, root.scrollHeight) < innerHeight * 1.2 || covered()) return;
+        if (empty_dialog) empty_dialog.style.setProperty('display', 'none', 'important');
+        if (root.getBoundingClientRect().height <= innerHeight * 1.01) root.style.setProperty('height', 'auto', 'important');
         [root, body].forEach(function (element) { element.style.setProperty('overflow', 'visible', 'important'); });
         if (fixed) body.style.setProperty('position', 'static', 'important');
     };
@@ -363,6 +377,8 @@ static constexpr auto pictures = R"js((function () {
     [root, document.body].forEach(function (element) { if (element) watcher.observe(element, { attributes: true, attributeFilter: ['class', 'style'] }); });
     later();
 })())js"_s;
+
+static bool isHostCharacter(char16_t character) { return isASCIIAlphanumeric(character) || character == '.' || character == '-' || character == '_'; }
 
 void fillPictures(yozora_core& core)
 {
@@ -374,6 +390,16 @@ void fillPictures(yozora_core& core)
     static NeverDestroyed<Ref<DOMWrapperWorld>> world { DOMWrapperWorld::create(commonVM(), DOMWrapperWorld::Type::User, "yozora-pictures"_s) };
     // the world has no window until a script runs in it
     frame->script().executeUserAgentScriptInWorldIgnoringException(world.get(), "0"_s, false);
+    StringBuilder hosts;
+    hosts.append("window.yozoraLeftOut=["_s);
+    for (auto& address : core.refused_scripts) {
+        auto host = URL { address }.host().toString();
+        // a host is letters, digits, dots and dashes, anything else has no place in a script
+        if (!host.isEmpty() && host.containsOnly<isHostCharacter>())
+            hosts.append('\'', host, "',"_s);
+    }
+    hosts.append("]"_s);
+    frame->script().executeUserAgentScriptInWorldIgnoringException(world.get(), hosts.toString(), false);
     frame->script().executeUserAgentScriptInWorldIgnoringException(world.get(), pictures, false);
 }
 
