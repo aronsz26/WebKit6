@@ -94,6 +94,8 @@ static char YZPageKey;
 static CADisplayLink *YZLink;
 // when a page last moved, was touched or typed into
 static CFTimeInterval YZLastBusy;
+// looks after a page that rests in place of YZLink, which wakes the app with every frame of the screen however few of them it is asked for
+static NSTimer *YZPulse;
 
 @interface YZSafariPage () <YZPageViewDelegate, YZVideoControllerDelegate, UIActionSheetDelegate, UIAlertViewDelegate, UIDocumentInteractionControllerDelegate> {
     // the tab owns the page, so neither is retained
@@ -191,16 +193,51 @@ enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScr
 
 @interface YZSafariLink : NSObject
 + (void)fire:(CADisplayLink *)link;
++ (void)wake;
++ (void)stop;
 + (void)keyboardShown:(NSNotification *)note;
 + (void)keyboardHidden:(NSNotification *)note;
 @end
 
 @implementation YZSafariLink
++ (void)stop {
+    [YZPulse invalidate];
+    [YZPulse release];
+    YZPulse = nil;
+    YZLink.paused = YES;
+}
++ (void)wake {
+    if (YZPulse || YZLink.paused) {
+        [self stop];
+        YZLink.paused = NO;
+    }
+    YZLink.frameInterval = 1;
+}
++ (void)pulse:(NSTimer *)timer {
+    (void)timer;
+    if ([self passAtTime:CACurrentMediaTime()])
+        [self wake];
+}
 + (void)fire:(CADisplayLink *)link {
+    BOOL busy = [self passAtTime:link.timestamp];
+    CFTimeInterval rests = link.timestamp - YZLastBusy;
+    // a page that rests is looked at less often. a finger ends that at once
+    if (!busy && rests >= 4) {
+        [self stop];
+        YZPulse = [[NSTimer timerWithTimeInterval:1 / 6.0 target:self selector:@selector(pulse:) userInfo:nil repeats:YES] retain];
+        [[NSRunLoop mainRunLoop] addTimer:YZPulse forMode:NSRunLoopCommonModes];
+        return;
+    }
+    NSInteger interval = busy ? 1 : rests < 1 ? 2 : 4;
+    if (link.frameInterval != interval)
+        link.frameInterval = interval;
+}
+// one look at all pages, YES while the one that is shown moves
++ (BOOL)passAtTime:(CFTimeInterval)time {
     // what the page before left behind goes a little after the change, the system only warns when it is late
     static CFTimeInterval watched;
-    if (link.timestamp - watched > 1) {
-        watched = link.timestamp;
+    if (time - watched > 1) {
+        watched = time;
         if (yozora_watch_memory())
             [YZSafariPage releaseMemory];
     }
@@ -215,15 +252,12 @@ enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScr
     // the way the page went and the tiles that came in are one change for the compositor. each used to be handed over on its own
     [CATransaction begin];
     for (YZSafariPage *page in pages)
-        [page pumpAtTime:link.timestamp];
+        [page pumpAtTime:time];
     [CATransaction commit];
     BOOL busy = [active busy];
     if (busy)
-        YZLastBusy = link.timestamp;
-    // a page that rests is looked at less often. a finger ends that at once
-    NSInteger interval = busy ? 1 : link.timestamp - YZLastBusy < 1 ? 2 : link.timestamp - YZLastBusy < 4 ? 4 : 10;
-    if (link.frameInterval != interval)
-        link.frameInterval = interval;
+        YZLastBusy = time;
+    return busy;
 }
 + (void)keyboardShown:(NSNotification *)note { YZKeyboardFrame = [[[note userInfo] objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue]; }
 + (void)keyboardHidden:(NSNotification *)note {
@@ -348,7 +382,7 @@ static void YZStartEngine(void) {
 }
 
 + (void)enterBackground {
-    YZLink.paused = YES;
+    [YZSafariLink stop];
     yozora_set_background(1);
     if (![[self pages] count])
         return;
@@ -374,7 +408,7 @@ static void YZStartEngine(void) {
 + (void)leaveBackground {
     [self settingsChanged];
     yozora_set_background(0);
-    YZLink.paused = NO;
+    [YZSafariLink wake];
 }
 
 + (void)settingsChanged {
@@ -1658,7 +1692,7 @@ static void YZStartEngine(void) {
 - (void)pageViewTouched:(YZPageView *)view {
     (void)view;
     YZLastBusy = CACurrentMediaTime();
-    YZLink.frameInterval = 1;
+    [YZSafariLink wake];
 }
 
 - (void)pageViewDidScroll:(YZPageView *)view { (void)view; }
