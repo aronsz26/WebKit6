@@ -212,8 +212,11 @@ enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScr
             [page hide];
     }
     [active show];
+    // the way the page went and the tiles that came in are one change for the compositor. each used to be handed over on its own
+    [CATransaction begin];
     for (YZSafariPage *page in pages)
         [page pumpAtTime:link.timestamp];
+    [CATransaction commit];
     BOOL busy = [active busy];
     if (busy)
         YZLastBusy = link.timestamp;
