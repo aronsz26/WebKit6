@@ -7,8 +7,17 @@
 #import <QuartzCore/QuartzCore.h>
 #include "yozora_zoom.h"
 
-// the same decay as the system scroll view, 0.998 per millisecond
-static const float YZFlingDecayPerMillisecond = 0.998f;
+// the decay of a scroll view of the system, 0.998 per millisecond. pages in the Safari of ios 6 stop much earlier, with 0.99: the same flick takes them
+// 500 points where this takes them 1500. YOZORA_FLING_DECAY is for comparing the two at the same work
+static float YZFlingDecay(void) {
+    static float decay;
+    if (!decay) {
+        const char *text = getenv("YOZORA_FLING_DECAY");
+        float wanted = text ? (float)atof(text) : 0;
+        decay = wanted > 0.9f && wanted < 1 ? wanted : 0.998f;
+    }
+    return decay;
+}
 static const float YZFlingMinimumVelocity = 15.0f;
 static const float YZFlingStartVelocity = 60.0f;
 
@@ -483,7 +492,7 @@ typedef struct {
     if (!_core || _zoom.scale > 1.0f)
         return NO;
     int target = 0, x = 0, y = 0;
-    float glide = velocity / (-logf(YZFlingDecayPerMillisecond) * 1000.0f);
+    float glide = velocity / (-logf(YZFlingDecay()) * 1000.0f);
     uint64_t area = yozora_core_snap_target(_core, (int)lroundf(_gesturePoint.x), (int)lroundf(_gesturePoint.y), vertical, glide, velocity, &target);
     if (!area || !yozora_core_scroll_offset(_core, area, &x, &y))
         return NO;
@@ -732,7 +741,7 @@ typedef struct {
         if (![self flinging])
             return;
     }
-    float decay = powf(YZFlingDecayPerMillisecond, elapsed * 1000.0f);
+    float decay = powf(YZFlingDecay(), elapsed * 1000.0f);
     _flingVelocity *= decay;
     _flingVelocityX *= decay;
     if (fabsf(_flingVelocity) < YZFlingMinimumVelocity)
