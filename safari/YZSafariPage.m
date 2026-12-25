@@ -194,6 +194,13 @@ enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScr
 
 @implementation YZSafariLink
 + (void)fire:(CADisplayLink *)link {
+    // what the page before left behind goes a little after the change, the system only warns when it is late
+    static CFTimeInterval watched;
+    if (link.timestamp - watched > 1) {
+        watched = link.timestamp;
+        if (yozora_watch_memory())
+            [YZSafariPage releaseMemory];
+    }
     YZSafariPage *active = [YZSafariPage activePage];
     NSArray *pages = [YZSafariPage pages];
     // the page that leaves goes first, both use the same scroll view

@@ -170,9 +170,15 @@ static NSArray *YZAllPages(void) {
 
 @implementation YZAppsLink
 + (void)fire:(CADisplayLink *)link {
-    static CFTimeInterval lastBusy;
+    static CFTimeInterval lastBusy, watched;
     BOOL busy = NO;
     NSArray *pages = YZAllPages();
+    // what the page before left behind goes a little after the change
+    if ([pages count] && link.timestamp - watched > 1) {
+        watched = link.timestamp;
+        if (yozora_watch_memory())
+            [YZAppsPage releaseMemory];
+    }
     for (YZAppsPage *page in pages) {
         [page pumpAtTime:link.timestamp];
         busy = busy || [page busy];
