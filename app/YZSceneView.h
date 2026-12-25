@@ -7,6 +7,9 @@ void YZRenderLayer(CALayer *layer, CGContextRef context);
 @interface YZSceneView : UIView {
     yozora_scene *_scene;
     NSMutableDictionary *_nodes;
+    /* the nodes of _scene in the order of its layers, held by _nodes. NULL when the scene was not shown whole */
+    void **_row;
+    CGFloat _rowScale;
 }
 - (void)showScene:(yozora_scene *)scene;
 - (void)scrollWithCore:(yozora_core *)core;

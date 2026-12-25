@@ -186,6 +186,8 @@ static void YZSceneReleasePixels(void *context, const void *data, size_t size) {
         [node->layer removeFromSuperlayer];
     [_nodes removeAllObjects];
     [CATransaction commit];
+    free(_row);
+    _row = NULL;
     yozora_scene_release(_scene);
     _scene = NULL;
 }
@@ -206,6 +208,22 @@ static BOOL YZSceneRestsEndless(const yozora_scene_layer *states, unsigned count
     return NO;
 }
 
+// everything of a layer but its place, which the scroll of the moment moves: most layers of a page stay as they are from one scene to the next,
+// and going through each of them took more of the interface than showing the new tiles
+static BOOL YZSceneSteady(const yozora_scene_layer *was, const yozora_scene_layer *now) {
+    if (was->canvas || now->canvas || was->animation_count || now->animation_count || was->tile_count != now->tile_count
+        || was->width != now->width || was->height != now->height
+        || memcmp(&was->anchor_x, &now->anchor_x, offsetof(yozora_scene_layer, bounds_y) + sizeof was->bounds_y - offsetof(yozora_scene_layer, anchor_x))
+        || memcmp(was->transform, now->transform, offsetof(yozora_scene_layer, viewport_clip) - offsetof(yozora_scene_layer, transform)))
+        return NO;
+    for (unsigned i = 0; i < now->tile_count; ++i) {
+        const yozora_scene_tile *a = &was->tiles[i], *b = &now->tiles[i];
+        if (a->serial != b->serial || a->x != b->x || a->y != b->y || a->scale != b->scale || a->width != b->width || a->height != b->height)
+            return NO;
+    }
+    return YES;
+}
+
 - (void)showScene:(yozora_scene *)scene {
     static CGColorSpaceRef space;
     if (!space)
@@ -222,13 +240,32 @@ static BOOL YZSceneRestsEndless(const yozora_scene_layer *states, unsigned count
     NSMutableSet *present = [NSMutableSet set];
     const yozora_scene_layer *states = yozora_scene_layers(scene);
     unsigned count = yozora_scene_layer_count(scene);
+    // the same tree as the last scene: its nodes are known and stand where they belong
+    const yozora_scene_layer *before = _row && _rowScale == self.contentScaleFactor && yozora_scene_layer_count(_scene) == count ? yozora_scene_layers(_scene) : NULL;
+    for (unsigned i = 0; before && i < count; ++i) {
+        if (before[i].id != states[i].id || before[i].parent != states[i].parent || before[i].mask != states[i].mask || before[i].preserves_3d != states[i].preserves_3d)
+            before = NULL;
+    }
+    BOOL arrange = !before;
+    void **row = before ? _row : malloc((count ? count : 1) * sizeof *row);
     NSMutableDictionary *orders = [NSMutableDictionary dictionary];
     BOOL rest = YZSceneRestsEndless(states, count);
     for (unsigned i = 0; i < count; ++i) {
         const yozora_scene_layer *state = &states[i];
-        NSNumber *key = [NSNumber numberWithUnsignedLongLong:state->id];
-        [present addObject:key];
-        YZSceneNode *node = [_nodes objectForKey:key];
+        if (before && YZSceneSteady(&before[i], state)) {
+            CALayer *still = ((YZSceneNode *)_row[i])->layer;
+            CGPoint place = CGPointMake(state->x + state->anchor_x * state->width, state->y + state->anchor_y * state->height);
+            if (!CGPointEqualToPoint(still.position, place))
+                still.position = place;
+            continue;
+        }
+        NSNumber *key = before ? nil : [NSNumber numberWithUnsignedLongLong:state->id];
+        if (key)
+            [present addObject:key];
+        YZSceneNode *node = before ? (YZSceneNode *)_row[i] : [_nodes objectForKey:key];
+        // corners of its own shape hang on a mask that is put in place below
+        if (before && (node->shape || state->clip_radius[0] != state->clip_radius[1] || state->clip_radius[1] != state->clip_radius[2] || state->clip_radius[2] != state->clip_radius[3]))
+            arrange = YES;
         if (node && [node->layer isKindOfClass:[CATransformLayer class]] != !!state->preserves_3d) {
             [_nodes removeObjectForKey:key];
             node = nil;
@@ -237,6 +274,8 @@ static BOOL YZSceneRestsEndless(const yozora_scene_layer *states, unsigned count
             node = [[[YZSceneNode alloc] initWithPreserves3D:state->preserves_3d] autorelease];
             [_nodes setObject:node forKey:key];
         }
+        if (row)
+            row[i] = node;
         CALayer *layer = node->layer;
         CGFloat screenScale = self.contentScaleFactor;
         // a transform layer has no pixels and takes neither of the two: Core Animation says so in the log each time, and fifty of those lines
@@ -441,11 +480,11 @@ static BOOL YZSceneRestsEndless(const yozora_scene_layer *states, unsigned count
                 [node->contents addSublayer:canvasLayer];
         }
     }
-    for (NSNumber *key in [_nodes allKeys]) {
+    for (NSNumber *key in before ? nil : [_nodes allKeys]) {
         if (![present containsObject:key])
             [_nodes removeObjectForKey:key];
     }
-    for (unsigned i = 0; i < count; ++i) {
+    for (unsigned i = 0; arrange && i < count; ++i) {
         const yozora_scene_layer *state = &states[i];
         YZSceneNode *node = [_nodes objectForKey:[NSNumber numberWithUnsignedLongLong:state->id]];
         YZSceneNode *parent = [_nodes objectForKey:[NSNumber numberWithUnsignedLongLong:state->parent]];
@@ -467,6 +506,11 @@ static BOOL YZSceneRestsEndless(const yozora_scene_layer *states, unsigned count
         }
     }
     [CATransaction commit];
+    if (!before) {
+        free(_row);
+        _row = row;
+        _rowScale = self.contentScaleFactor;
+    }
     yozora_scene_release(_scene);
     _scene = scene;
 }
@@ -491,7 +535,7 @@ static BOOL YZSceneRestsEndless(const yozora_scene_layer *states, unsigned count
         const yozora_scene_layer *state = &states[i];
         if (!state->scroll_id && !state->fixed && !state->sticky.scroll_id)
             continue;
-        YZSceneNode *node = [_nodes objectForKey:[NSNumber numberWithUnsignedLongLong:state->id]];
+        YZSceneNode *node = _row ? (YZSceneNode *)_row[i] : [_nodes objectForKey:[NSNumber numberWithUnsignedLongLong:state->id]];
         CGFloat dx = 0, dy = state->fixed ? delta : 0;
         int x, y;
         if (state->scroll_id && yozora_scroll_state_offset(&scroll, state->scroll_id, &x, &y)) {
