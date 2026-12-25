@@ -1129,5 +1129,12 @@
       "before": "7e41542990619dc552c0a4aa261ac9175ff18f5da0bd1970112942cfa1a77598",
       "after": "7199b19954e90afe0c18c0e8dece3a9eccd0115c21730dd3dec9fbe7334c62f1"
     }
+  ],
+  "webkit-ios6-decommit": [
+    {
+      "path": "Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c",
+      "before": "bffb37e2d9b49926ee38630ea74928cd0dc501c2ddbff9921b0b756a8e52eb63",
+      "after": "915e669ea7c6e5fffb4eab640ba02007b8ee3c035a3a9ae8112f5c2459cc1b09"
+    }
   ]
 }

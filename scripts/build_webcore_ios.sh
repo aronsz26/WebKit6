@@ -56,7 +56,7 @@ yozora_gperf="${YOZORA_GPERF:-${YOZORA_CORE_TOOLS:-${yozora_deps}/host/tools}/bi
 [[ -x "${yozora_gperf}" ]] || { echo 'yozora: build host gperf with meow build core-tools' >&2; exit 1; }
 python3 -B "${yozora_root}/scripts/fetch_darwin_sources.py"
 python3 -B "${yozora_root}/scripts/fetch_network_sources.py"
-for yozora_patch in webkit-ios webkit-yozora webkit-yozora-media webkit-yozora-ios webkit-yozora-dns webkit-yozora-ios-proxy webkit-yozora-gcm webkit-yozora-jit webkit-yozora-jit-writer webkit-yozora-metal webkit-classic webkit-ios10 webkit-ios10-touch webkit-ios10-fonts webkit-ios10-tracking webkit-ios10-worker webkit-ios10-loadlog webkit-ios10-media webkit-ios10-mimalloc webkit-ios10-observers webkit-ios10-observers2 webkit-ios10-retry webkit-ios10-retry2 webkit-ios10-cookies webkit-ios10-cookies2 webkit-ios10-verbindungen webkit-ios10-treffer webkit-ios10-treffer2 webkit-ios10-maus webkit-ios10-leisten webkit-ios10-leisten2 webkit-ios10-bloecke webkit-ios10-zeiger webkit-ios10-zeiger2 webkit-ios10-zeiger3 webkit-ios10-zeiger4 webkit-ios10-zeiger5 webkit-ios10-zeiger6 webkit-ios10-jitplatz webkit-certificate webkit-start webkit-pointer; do
+for yozora_patch in webkit-ios webkit-yozora webkit-yozora-media webkit-yozora-ios webkit-yozora-dns webkit-yozora-ios-proxy webkit-yozora-gcm webkit-yozora-jit webkit-yozora-jit-writer webkit-yozora-metal webkit-classic webkit-ios10 webkit-ios10-touch webkit-ios10-fonts webkit-ios10-tracking webkit-ios10-worker webkit-ios10-loadlog webkit-ios10-media webkit-ios10-mimalloc webkit-ios10-observers webkit-ios10-observers2 webkit-ios10-retry webkit-ios10-retry2 webkit-ios10-cookies webkit-ios10-cookies2 webkit-ios10-verbindungen webkit-ios10-treffer webkit-ios10-treffer2 webkit-ios10-maus webkit-ios10-leisten webkit-ios10-leisten2 webkit-ios10-bloecke webkit-ios10-zeiger webkit-ios10-zeiger2 webkit-ios10-zeiger3 webkit-ios10-zeiger4 webkit-ios10-zeiger5 webkit-ios10-zeiger6 webkit-ios10-jitplatz webkit-certificate webkit-start webkit-pointer webkit-ios6-decommit; do
     # spacing for the San Francisco of ios 10, armv7 has neither that font nor thread_local
     [[ "${yozora_patch}" != webkit-ios10-tracking || "${YOZORA_SLICES:-}" != armv7 ]] || continue
     python3 -B "${yozora_root}/scripts/apply_core_patches.py" "${yozora_source}" "${yozora_patch}"
@@ -107,9 +107,9 @@ for YOZORA_SLICE in ${yozora_slices}; do
             yozora_js_options="${yozora_js_options} -DENABLE_WEBASSEMBLY_BBQJIT=ON -DENABLE_WEBASSEMBLY_OMGJIT=ON"
         fi
         yozora_flags="${yozora_flags} -mcpu=${YOZORA_ARM64_CPU:-apple-a7}"
-        # a build that counts what pages run, or one that uses the counts (ios10/pgo)
-        yozora_flags="${yozora_flags} ${YOZORA_PROFILE_FLAGS:-}"
     fi
+    # a build that counts what pages run, or one that uses the counts (ios10/pgo). armv7 takes the counts of arm64, few functions differ
+    yozora_flags="${yozora_flags} ${YOZORA_PROFILE_FLAGS:-}"
     # a cmake tree keeps the absolute path it was configured under and cannot be moved: after the project moved, cmake fails or a new tree
     # is built from nothing, so say it here
     yozora_cache="${yozora_build}/${YOZORA_SLICE}/CMakeCache.txt"

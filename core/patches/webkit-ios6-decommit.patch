@@ -1,0 +1,16 @@
+--- a/Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c
++++ b/Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c
+@@ -492,6 +492,13 @@
+ 
+ int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
+   int err = 0;
++  #if defined(__APPLE__) && defined(__arm__)
++    // yozora: on ios 6 no advice gives pages back, they count for the app until the phone is short of memory. a new mapping frees them at once
++    if (mmap(start, size, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE | MAP_ANON, unix_mmap_fd(), 0) == start) {
++      *needs_recommit = false;
++      return 0;
++    }
++  #endif
+   #if defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
+     // decommit on macOS: use MADV_FREE_REUSABLE as it does immediate rss accounting (issue #1097)
+     err = unix_madvise(start, size, MADV_FREE_REUSABLE);
