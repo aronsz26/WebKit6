@@ -57,6 +57,9 @@ void YZSafariReloadSettings(void);
 - (void)browserLoadingControllerDidUpdateTitle:(id)controller;
 - (void)browserLoadingController:(id)controller willLoadRequest:(NSURLRequest *)request userDriven:(BOOL)userDriven;
 - (void)updateUI;
+- (void)layoutReaderButton;
+- (UIButton *)readerButton;
+- (void)setHideShowImage:(BOOL)hide;
 - (void)updateTitle:(BOOL)force forTabDocument:(id)document;
 @end
 
@@ -98,6 +101,9 @@ NSString *YZSafariText(NSString *english);
 /* whether scripts were left out, or were allowed on this site by the person */
 - (BOOL)offersLargeScripts;
 - (void)toggleLargeScripts;
+/* the button of the reader in the bar */
+- (BOOL)hasArticle;
+- (void)toggleReader;
 @end
 
 BOOL YZSafariHandlesURL(NSURL *url);

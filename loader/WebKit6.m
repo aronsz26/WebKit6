@@ -128,11 +128,36 @@ static IMP Take(Class type, SEL message, IMP replacement) {
     return old;
 }
 
+// Settings > Safari > Clear Cookies and Data knows nothing of this engine. a file tells safari to clear its own the next time it is seen
+static void (*old_deleteAllData)(id, SEL, id);
+static void new_deleteAllData(id self, SEL _cmd, id sender) {
+    int asked = open("/private/var/lib/webkit6/data/clear", O_WRONLY | O_CREAT, 0600);
+    if (asked >= 0)
+        close(asked);
+    old_deleteAllData(self, _cmd, sender);
+}
+
+@interface WK6Settings : NSObject
+@end
+@implementation WK6Settings
++ (void)loaded:(NSNotification *)note {
+    (void)note;
+    Class type = objc_getClass("SafariSettingsController");
+    if (!old_deleteAllData && type && class_getInstanceMethod(type, @selector(deleteAllData:)))
+        *(IMP *)&old_deleteAllData = Take(type, @selector(deleteAllData:), (IMP)new_deleteAllData);
+}
+@end
+
 __attribute__((constructor)) static void Start(void) {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     NSBundle *bundle = [NSBundle mainBundle];
     NSString *app = [bundle bundleIdentifier];
     Safari = !strcmp(getprogname(), "MobileSafari");
+    // the page of safari in there is a bundle that comes when somebody opens it
+    if ([app isEqualToString:@"com.apple.Preferences"]) {
+        [[NSNotificationCenter defaultCenter] addObserver:[WK6Settings class] selector:@selector(loaded:) name:NSBundleDidLoadNotification object:nil];
+        [WK6Settings loaded:nil];
+    }
     // the service for the bookmarks carries the same identifier as safari and shows no pages
     if (![app length] || ![[bundle bundlePath] hasSuffix:@".app"] || [app isEqualToString:@"com.apple.springboard"] || (!Safari && [app isEqualToString:@"com.apple.mobilesafari"])
         || !Wanted(app, [NSDictionary dictionaryWithContentsOfFile:SETTINGS])) {

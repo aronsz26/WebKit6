@@ -51,10 +51,8 @@ If Safari or another app crashes three times right after starting, it goes back 
 - Some sites are too big for these phones even then. Discord loads 21 MB of scripts and stays white, the Apple Account page gives up before it is ready
 - A YouTube video needs about 20 seconds to start on the 4S. After about a minute YouTube holds it back, it stands for up to half a minute and then goes on. YouTube players inside other sites are blocked
 - Google refuses to sign you in: "This browser or app may not be secure"
-- Reader does not work
-- "Clear Cookies and Data" in Apple's Safari settings does not clear the new engine. Its data is in `/private/var/lib/webkit6/data`, other apps keep theirs apart from that
+- "Clear Cookies and Data" in Apple's Safari settings clears the new engine in Safari the next time you open it. Other apps and websites on the home screen keep their own data
 - After a fast scroll the page can stay white for a moment
-- Animated GIF and WebP pictures can stand still
 - Not tested yet: signing in inside other apps, a real hotspot login, file uploads, chats behind a sign-in, long everyday use
 
 ## Installation

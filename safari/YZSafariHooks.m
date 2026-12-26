@@ -128,7 +128,18 @@ static void new_dealloc(id self, SEL _cmd) {
     old_dealloc(self, _cmd);
 }
 static BOOL (*old_isReader)(id, SEL);
-static BOOL new_isReader(id self, SEL _cmd) { return [YZSafariPage pageOfDocument:self] ? NO : old_isReader(self, _cmd); }
+static BOOL new_isReader(id self, SEL _cmd) {
+    YZSafariPage *page = [YZSafariPage pageOfDocument:self];
+    return page ? [page hasArticle] : old_isReader(self, _cmd);
+}
+static void (*old_readerClicked)(id, SEL);
+static void new_readerClicked(id self, SEL _cmd) {
+    YZSafariPage *page = [YZSafariPage activePage];
+    if (page)
+        [page toggleReader];
+    else
+        old_readerClicked(self, _cmd);
+}
 static void (*old_detectReader)(id, SEL);
 static void new_detectReader(id self, SEL _cmd) {
     if (![YZSafariPage pageOfDocument:self])
@@ -289,6 +300,7 @@ __attribute__((visibility("default"))) void webkit6_safari_start(void) {
     YZTake(dealloc, "TabDocument", "dealloc");
     YZTake(isReader, "TabDocument", "isReaderAvailable");
     YZTake(detectReader, "TabDocument", "_detectReaderAvailabilityNow");
+    YZTake(readerClicked, "AddressView", "_readerButtonClicked");
     YZTake(supportsFind, "TabDocument", "supportsFindOnPage");
     YZTake(thumbnail, "TabDocument", "updateTabThumbnailAnimated:synchronous:");
     YZTake(snapshot, "BrowserController", "snapshotForTabDocument:withSize:maintainAspectRatio:");

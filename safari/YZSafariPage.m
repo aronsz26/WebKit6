@@ -13,6 +13,7 @@
 #include "YZWarm.h"
 #include <dlfcn.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 // the most entries the list of a new core is filled with, it holds 32 itself
 static const int YZSeedLimit = 24;
@@ -160,6 +161,10 @@ static NSTimer *YZPulse;
     // only compared with the open tabs, it may be gone
     id _openedFrom;
     BOOL _fetching;
+    // the page holds an article, the page is the article alone, or is about to be that
+    BOOL _article;
+    BOOL _reading;
+    BOOL _readerComes;
 }
 - (id)initWithDocument:(id)document;
 - (void)pumpAtTime:(CFTimeInterval)time;
@@ -295,6 +300,17 @@ static void YZApplySettings(void) {
     }
 }
 
+// left by the loader in Settings when somebody clears the cookies and data of safari there
+static BOOL YZClearAsked(void) {
+    return !unlink([[YZSafariData stringByAppendingPathComponent:@"clear"] fileSystemRepresentation]);
+}
+
+// before the engine opens its files. later it holds them and clears them itself
+static void YZClearFiles(void) {
+    for (NSString *name in [NSArray arrayWithObjects:@"cookies.db", @"cookies.db-shm", @"cookies.db-wal", @"local-storage.txt", @"IndexedDB", @"Library", @"Pages", @"Scripts", nil])
+        [[NSFileManager defaultManager] removeItemAtPath:[YZSafariData stringByAppendingPathComponent:name] error:NULL];
+}
+
 static void YZStartEngine(void) {
     static BOOL started;
     if (started)
@@ -304,6 +320,8 @@ static void YZStartEngine(void) {
     char error[256] = { 0 };
     CGSize glass = [[UIScreen mainScreen] bounds].size;
     yozora_set_screen_size((unsigned)MIN(glass.width, glass.height), (unsigned)MAX(glass.width, glass.height));
+    if (YZClearAsked())
+        YZClearFiles();
     if (YZEnsureFolder(YZSafariData) && !yozora_set_site_data([YZSafariData fileSystemRepresentation], error, sizeof error))
         NSLog(@"webkit6: cookies are kept in memory only: %s", error);
     NSString *pages = [YZSafariData stringByAppendingPathComponent:@"Pages"], *scripts = [YZSafariData stringByAppendingPathComponent:@"Scripts"];
@@ -411,6 +429,11 @@ static void YZStartEngine(void) {
 + (void)leaveBackground {
     [self settingsChanged];
     yozora_set_background(0);
+    if (YZLink && YZClearAsked()) {
+        yozora_clear_site_data();
+        yozora_clear_http_cache();
+        yozora_clear_bytecode_cache();
+    }
     [YZSafariLink wake];
 }
 
@@ -1168,8 +1191,11 @@ static void YZStartEngine(void) {
     [self syncHistory];
     if (state == YOZORA_LOAD_LOADING) {
         [self tellLoading:nil];
-        if (before != YOZORA_LOAD_LOADING)
+        if (before != YOZORA_LOAD_LOADING) {
             [_view resetZoom];
+            _reading = _readerComes;
+            _readerComes = _article = NO;
+        }
         float progress = yozora_core_progress(_core);
         [_controller setEstimatedProgress:progress];
         [self showProgress:progress];
@@ -1181,6 +1207,8 @@ static void YZStartEngine(void) {
     }
     if (!_core)
         return;
+    if (before == YOZORA_LOAD_LOADING && state == YOZORA_LOAD_COMPLETE)
+        [self lookForArticle];
     [self recordVisits];
     BOOL secure = yozora_core_is_secure(_core);
     if (secure != _secure) {
@@ -1194,6 +1222,68 @@ static void YZStartEngine(void) {
         [self askKind:YZAlertScripts title:[self host] message:YZSafariText(@"This page stays empty without its large scripts. They need a lot of memory and make the iPhone slow.")
               confirm:YZSafariText(@"Allow")];
     }
+}
+
+#pragma mark the reader
+
+- (void)showReaderButton {
+    if ([YZSafariPage activePage] != self)
+        return;
+    id bar = YZIvar(YZBrowser(), "_addressView");
+    [bar layoutReaderButton];
+    [(id)[bar readerButton] setHideShowImage:_reading];
+}
+
+// paragraphs of some length, as Readability counts them. the front page of a paper has many short ones and is no article
+- (void)lookForArticle {
+    if (_reading) {
+        _article = YES;
+        [self showReaderButton];
+        return;
+    }
+    yozora_core *core = _core;
+    [self retain];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
+        char *answer = yozora_core_run_script(core, "(function(){var s=0,n=0,p=document.querySelectorAll('p,pre'),i,l;for(i=0;i<p.length&&i<400;i++){"
+            "if(!p[i].offsetParent||p[i].closest('li,footer,nav,aside'))continue;l=p[i].textContent.trim().length;if(l>=140){s+=Math.sqrt(l-140);n++}}"
+            "return location.pathname.length>1&&n>1&&s>20?'yes':'no'})()");
+        BOOL found = answer && !strcmp(answer, "yes");
+        free(answer);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (found && core == _core && _state == YOZORA_LOAD_COMPLETE) {
+                _article = YES;
+                [self showReaderButton];
+            }
+            [self release];
+        });
+    });
+}
+
+- (BOOL)hasArticle { return _article; }
+
+- (void)toggleReader {
+    if (!_core || _readerComes)
+        return;
+    if (_reading) {
+        // the page itself is the entry before, with the place it stood at
+        yozora_core_go(_core, -1);
+        return;
+    }
+    yozora_core *core = _core;
+    NSString *address = [[_url copy] autorelease];
+    _readerComes = YES;
+    [self retain];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        char *html = yozora_core_reader_page(core, "{\"theme\":\"light\",\"accent\":\"#2a5db0\",\"fontPercent\":100}");
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!html || core != _core || ![address isEqualToString:_url] || !yozora_core_load_html(core, html, strlen(html), [address UTF8String])) {
+                _readerComes = _article = NO;
+                [self showReaderButton];
+            }
+            free(html);
+            [self release];
+        });
+    });
 }
 
 // as soon as the page is long enough, or has all it gets. a finger on the page ends the wait
