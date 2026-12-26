@@ -31,6 +31,10 @@ typedef struct {
 
 /* directory must exist, belong to the caller and have mode 0700 */
 yozora_status yozora_httpcache_open(yozora_httpcache **cache, const char *directory, uint64_t max_bytes);
+/* the same in two steps. looking at every file takes a phone a fifth of a second, and only the limit needs it: the cache is open without, and is
+   measured when there is time, from the thread that uses it */
+yozora_status yozora_httpcache_open_unmeasured(yozora_httpcache **cache, const char *directory, uint64_t max_bytes);
+yozora_status yozora_httpcache_measure(yozora_httpcache *cache);
 void yozora_httpcache_close(yozora_httpcache *cache);
 /* YOZORA_NOT_FOUND when nothing is stored, YOZORA_CORRUPT when the file was damaged and has been removed */
 yozora_status yozora_httpcache_load(yozora_httpcache *cache, const char *url, yozora_cache_entry *entry);

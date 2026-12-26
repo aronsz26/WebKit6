@@ -24,6 +24,7 @@ namespace {
 
 // the cache is touched only by the queue after open() returns
 struct Service {
+    bool measured { false };
     yozora_httpcache* cache { nullptr };
     RefPtr<WorkQueue> queue;
     // responses wait in memory for the thread, a slow flash must not let them pile up past a few megabytes
@@ -123,7 +124,7 @@ bool open(const char* directory, uint64_t max_bytes, char* error, size_t capacit
         return false;
     }
     yozora_byte_budget_init(&state.pending, pendingLimit);
-    yozora_status status = yozora_httpcache_open(&state.cache, directory, max_bytes);
+    yozora_status status = yozora_httpcache_open_unmeasured(&state.cache, directory, max_bytes);
     if (status != YOZORA_OK) {
         std::snprintf(error, capacity, "Не удалось открыть кэш: %s", yozora_status_string(status));
         return false;
@@ -162,6 +163,9 @@ void lookup(const String& url, Function<void(std::optional<CachedResponse>&&)>&&
 {
     auto& state = service();
     ASSERT(state.cache);
+    // the first page is waited for, its files come first
+    if (!std::exchange(state.measured, true))
+        queue().dispatchAfter(12_s, [cache = state.cache] { yozora_httpcache_measure(cache); });
     queue().dispatch([cache = state.cache, url = url.isolatedCopy(), completion = WTF::move(completion)]() mutable {
         std::optional<CachedResponse> result;
         auto text = url.utf8();

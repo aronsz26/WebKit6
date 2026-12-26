@@ -367,10 +367,33 @@ static void enforce_limit(yozora_httpcache *cache) {
     free(files);
 }
 
-yozora_status yozora_httpcache_open(yozora_httpcache **out, const char *directory, uint64_t max_bytes) {
-    yozora_httpcache *cache;
+yozora_status yozora_httpcache_measure(yozora_httpcache *cache) {
     scanned_file *files;
     size_t count;
+    uint64_t total;
+    yozora_status status;
+    if (!cache) return YOZORA_INVALID;
+    status = scan(cache, &files, &count, &total);
+    if (status != YOZORA_OK) return status;
+    free(files);
+    cache->total_bytes = total;
+    enforce_limit(cache);
+    return YOZORA_OK;
+}
+
+yozora_status yozora_httpcache_open(yozora_httpcache **out, const char *directory, uint64_t max_bytes) {
+    yozora_status status = yozora_httpcache_open_unmeasured(out, directory, max_bytes);
+    if (status != YOZORA_OK) return status;
+    status = yozora_httpcache_measure(*out);
+    if (status != YOZORA_OK) {
+        yozora_httpcache_close(*out);
+        *out = NULL;
+    }
+    return status;
+}
+
+yozora_status yozora_httpcache_open_unmeasured(yozora_httpcache **out, const char *directory, uint64_t max_bytes) {
+    yozora_httpcache *cache;
     yozora_status status;
     if (!out) return YOZORA_INVALID;
     *out = NULL;
@@ -386,13 +409,6 @@ yozora_status yozora_httpcache_open(yozora_httpcache **out, const char *director
     }
     strcpy(cache->directory, directory);
     cache->max_bytes = max_bytes;
-    status = scan(cache, &files, &count, &cache->total_bytes);
-    if (status != YOZORA_OK) {
-        yozora_httpcache_close(cache);
-        return status;
-    }
-    free(files);
-    enforce_limit(cache);
     *out = cache;
     return YOZORA_OK;
 }
