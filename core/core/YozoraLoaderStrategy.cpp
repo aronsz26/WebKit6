@@ -510,7 +510,7 @@ private:
             m_counted = bytes;
             return false;
         }
-        YozoraScriptLimits::gaveBack(page.get(), m_counted);
+        YozoraScriptLimits::gaveBack(page.get(), m_counted, loader->url());
         m_counted = 0;
         YozoraScriptLimits::skipped(page.get(), loader->url(), bytes);
         fail(load_error(loader->url(), 12, "The script is too large for this phone"_s));

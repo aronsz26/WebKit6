@@ -49,6 +49,7 @@ struct yozora_core {
     std::atomic<unsigned> blocked_on_page { 0 };
     // what the scripts of the page have in bytes so far, and those that were left out. see YozoraScriptLimits.cpp
     size_t script_bytes { 0 };
+    size_t own_script_bytes { 0 };
     // the addresses of scripts that were left out, a page that asks again gets its answer without the network
     HashSet<String> refused_scripts;
     // the height with the bars of the browser put away, 0 when nobody said

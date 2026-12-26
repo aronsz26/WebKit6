@@ -45,11 +45,14 @@ unsigned yozora_raster_budget_mb(unsigned memory_mb);
 void yozora_metal_budget(size_t raster_bytes, size_t *surface_bytes, size_t *scratch_bytes);
 
 /* what a page may bring as script. script_kb: the largest single one. page_kb: all of them together. seconds: how long one may run without a pause.
-   a script of 100 KB is about what a library such as jQuery has, the bundles of web apps have a megabyte and more */
+   own_kb and own_page_kb: the same for what the site itself brings. that is mostly its text and pictures, what others put on a page is dialogs,
+   advertisements and players. a script of 100 KB is about what a library such as jQuery has, the bundles of web apps have a megabyte and more */
 typedef struct {
     unsigned script_kb;
     unsigned page_kb;
     unsigned seconds;
+    unsigned own_kb;
+    unsigned own_page_kb;
 } yozora_script_limits;
 void yozora_script_limits_for(unsigned memory_mb, yozora_script_limits *out);
 

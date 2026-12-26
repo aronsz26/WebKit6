@@ -12,6 +12,7 @@
 #include "HTMLElement.h"
 #include "LocalFrameInlines.h"
 #include "Page.h"
+#include "RegistrableDomain.h"
 #include "ScriptController.h"
 #include <JavaScriptCore/JSLock.h>
 #include <JavaScriptCore/VM.h>
@@ -40,6 +41,8 @@ std::atomic<bool> limiting { true };
 std::atomic<unsigned> script_limit { 0 };
 std::atomic<unsigned> page_limit { 0 };
 std::atomic<unsigned> seconds_limit { 0 };
+std::atomic<unsigned> own_script_limit { 0 };
+std::atomic<unsigned> own_page_limit { 0 };
 
 // one of these as a label of the host: accounts.google.com, login.live.com
 bool isSignInWord(StringView word)
@@ -141,6 +144,8 @@ void use_device_limits()
     // the environment decides when it is set, for measuring what a site needs
     auto kilobytes = [](const char* name, unsigned otherwise) { auto* value = std::getenv(name); return value ? static_cast<unsigned>(std::atoi(value)) : otherwise; };
     page_limit = kilobytes("YOZORA_SCRIPT_PAGE_KB", limits.page_kb) * 1024;
+    own_page_limit = kilobytes("YOZORA_SCRIPT_OWN_PAGE_KB", limits.own_page_kb) * 1024;
+    own_script_limit = kilobytes("YOZORA_SCRIPT_OWN_KB", limits.own_kb) * 1024;
     seconds_limit = limits.seconds;
     script_limit = kilobytes("YOZORA_SCRIPT_KB", limits.script_kb) * 1024;
 }
@@ -178,18 +183,46 @@ bool refuses_inline(Document& document, size_t length)
 
 namespace YozoraScriptLimits {
 
-// a page that is nothing but the question about cookies, derstandard.at/consent, has no other way on than its dialog. on pages that show their text
-// under such a dialog it stays out like any large script
-static bool isConsentDialog(const URL& firstParty, const URL& script)
+static bool asksAboutCookies(const URL& script)
 {
-    if (!firstParty.path().containsIgnoringASCIICase("consent"_s))
-        return false;
     auto host = script.host();
     for (auto word : { "cmp"_s, "consent"_s, "privacy"_s, "cookie"_s, "sourcepoint"_s, "didomi"_s, "usercentrics"_s, "onetrust"_s }) {
         if (host.containsIgnoringASCIICase(word))
             return true;
     }
     return false;
+}
+
+// from the site itself or from a host that carries its name: telex.hu, img.chefkoch-cdn.de, github.githubassets.com. the dialog about cookies may come
+// from there too, cmp.heise.de, and is not what the page is read for
+static bool isOwnScript(Page* page, const URL& firstParty, const URL& script)
+{
+    URL site = firstParty;
+    if (RefPtr frame = page ? page->localMainFrame() : nullptr; frame && frame->document())
+        site = frame->document()->url();
+    if (site.host().isEmpty() || asksAboutCookies(script))
+        return false;
+    RegistrableDomain domain { site };
+    if (domain.matches(script))
+        return true;
+    auto name = StringView { domain.string() };
+    name = name.left(name.find('.'));
+    if (name.length() < 3)
+        return false;
+    for (auto label : script.host().split('.')) {
+        if (label.startsWithIgnoringASCIICase(name))
+            return true;
+    }
+    return false;
+}
+
+// a page that is nothing but the question about cookies, derstandard.at/consent, has no other way on than its dialog. on pages that show their text
+// under such a dialog it stays out like any large script
+static bool isConsentDialog(const URL& firstParty, const URL& script)
+{
+    if (!firstParty.path().containsIgnoringASCIICase("consent"_s))
+        return false;
+    return asksAboutCookies(script);
 }
 
 bool refuses(Page* page, const URL& firstParty, size_t bytes, size_t counted, const URL& script)
@@ -205,7 +238,22 @@ bool refuses(Page* page, const URL& firstParty, size_t bytes, size_t counted, co
     size_t taken = core && core->script_bytes > counted ? core->script_bytes - counted : 0;
     if (bytes <= script_limit.load() && taken + bytes <= page_limit.load())
         return false;
+    if (bytes <= own_script_limit.load() && taken + bytes <= own_page_limit.load() && isOwnScript(page, firstParty, script))
+        return false;
+    // what the site took beyond the common limit is not held against the others, they keep half of it
+    if (core && bytes <= script_limit.load() && !isOwnScript(page, firstParty, script)) {
+        size_t others = taken > core->own_script_bytes ? taken - core->own_script_bytes : 0;
+        if (others + bytes <= page_limit.load() / 2)
+            return false;
+    }
     return !allowed(page, firstParty);
+}
+
+static void take(yozora_core& core, Page* page, size_t bytes, const URL& script)
+{
+    core.script_bytes += bytes;
+    if (isOwnScript(page, { }, script))
+        core.own_script_bytes += bytes;
 }
 
 void took(Page* page, size_t bytes, const URL& script)
@@ -213,14 +261,17 @@ void took(Page* page, size_t bytes, const URL& script)
     if (isCaptcha(script))
         return;
     if (auto* core = page ? yozora_core_for_page(page) : nullptr)
-        core->script_bytes += bytes;
+        take(*core, page, bytes, script);
 }
 
-void gaveBack(Page* page, size_t bytes)
+void gaveBack(Page* page, size_t bytes, const URL& script)
 {
     // the page may have begun to load something else, which starts at zero
-    if (auto* core = page ? yozora_core_for_page(page) : nullptr)
+    if (auto* core = page ? yozora_core_for_page(page) : nullptr) {
         core->script_bytes -= std::min<size_t>(core->script_bytes, bytes);
+        if (isOwnScript(page, { }, script))
+            core->own_script_bytes -= std::min<size_t>(core->own_script_bytes, bytes);
+    }
 }
 
 void ran(Page* page, const URL& script, size_t bytes)
@@ -269,6 +320,7 @@ void reset(yozora_core& core)
 {
     core.refused_scripts.clear();
     core.script_bytes = 0;
+    core.own_script_bytes = 0;
     core.empty_page = false;
     core.skipped_scripts = 0;
 }

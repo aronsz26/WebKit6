@@ -16,7 +16,7 @@ namespace YozoraScriptLimits {
 bool refuses(WebCore::Page*, const WTF::URL& firstParty, size_t bytes, size_t counted = 0, const WTF::URL& script = { });
 // more of a script is known and counts against its page
 void took(WebCore::Page*, size_t bytes, const WTF::URL& script = { });
-void gaveBack(WebCore::Page*, size_t bytes);
+void gaveBack(WebCore::Page*, size_t bytes, const URL& script);
 // a script has arrived whole, written to the log when YOZORA_SCRIPT_TRACE is set
 void ran(WebCore::Page*, const WTF::URL& script, size_t bytes);
 // the skipped script, for the count in the menu and the log
