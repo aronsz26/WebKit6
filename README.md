@@ -55,7 +55,7 @@ If Safari or another app crashes three times right after starting, it goes back 
 - "Clear Cookies and Data" in Apple's Safari settings does not clear the new engine. Its data is in `/private/var/lib/webkit6/data`, other apps keep theirs apart from that
 - After a fast scroll the page can stay white for a moment
 - Animated GIF and WebP pictures can stand still
-- Not tested yet: signing in inside other apps, a real hotspot login, updating straight from 1.0.1, file uploads, chats behind a sign-in, long everyday use
+- Not tested yet: signing in inside other apps, a real hotspot login, file uploads, chats behind a sign-in, long everyday use
 
 ## Installation
 
