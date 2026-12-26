@@ -37,8 +37,8 @@ If Safari or another app crashes three times right after starting, it goes back 
 
 ## Compatibility
 
-- iPhone 4S on iOS 6.1.3, Safari tested with 1.1 beta 1
-- iPhone 5 on iOS 6.1.4, tested with 1.1 beta 3
+- iPhone 4S on iOS 6.1.3, Safari tested with 1.1 beta 4
+- iPhone 5 on iOS 6.1.4, tested with 1.1 beta 4
 - Jailbreak with MobileSubstrate and PreferenceLoader
 - About 120 MB of free space
 - Other iOS 6 devices are untested. The iPhone 3GS is not supported, it is too slow
@@ -54,7 +54,8 @@ If Safari or another app crashes three times right after starting, it goes back 
 - Reader does not work
 - "Clear Cookies and Data" in Apple's Safari settings does not clear the new engine. Its data is in `/private/var/lib/webkit6/data`, other apps keep theirs apart from that
 - After a fast scroll the page can stay white for a moment
-- Not tested yet: signing in inside other apps, a real hotspot login, file uploads, chats behind a sign-in, long everyday use
+- Animated GIF and WebP pictures can stand still
+- Not tested yet: signing in inside other apps, a real hotspot login, updating straight from 1.0.1, file uploads, chats behind a sign-in, long everyday use
 
 ## Installation
 
