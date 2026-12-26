@@ -531,6 +531,9 @@ static yozora_core* core_create(const char* fonts, const char* roots, char* erro
     settings.setInputTypeWeekEnabled(true);
     settings.setInputTypeColorEnabled(true);
     settings.setCompressionStreamEnabled(true);
+    // without coop webcore leaves crossOriginIsolated out, a page that just reads it throws
+    settings.setCrossOriginOpenerPolicyEnabled(true);
+    settings.setCrossOriginEmbedderPolicyEnabled(true);
 #if ENABLE(WEBGL)
     // the context is made over the OpenGL ES of the system (core/webgl), WebCore keeps the preference off by
     // default. the option is applied by core_apply_options, a page that starts before it runs must not get a
