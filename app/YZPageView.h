@@ -18,6 +18,8 @@ typedef struct {
     float _flingVelocity;
     float _flingRemainder;
     float _flingVelocityX;
+    // the last step went to a block of the page and not to the page itself
+    BOOL _innerX, _innerY;
     float _flingRemainderX;
     CFTimeInterval _flingTime;
     // the ways to a place the page wants a block to rest at, across and down
