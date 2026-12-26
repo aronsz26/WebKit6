@@ -1,6 +1,6 @@
 Package: com.aronsz26.webkit6
 Name: WebKit6
-Version: 1.1~beta4
+Version: 1.1~beta5
 Architecture: iphoneos-arm
 Description: current WebKit for Safari and other apps, for iPhone 4S and iPhone 5
  Safari on iOS 6 loads today's websites again. The app stays Apple's Safari, only the engine under it is new. Wi-Fi login pages and websites on the home screen use it too, other apps can be added in Settings > WebKit6.

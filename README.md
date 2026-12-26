@@ -37,8 +37,8 @@ If Safari or another app crashes three times right after starting, it goes back 
 
 ## Compatibility
 
-- iPhone 4S on iOS 6.1.3, Safari tested with 1.1 beta 4
-- iPhone 5 on iOS 6.1.4, tested with 1.1 beta 4
+- iPhone 4S on iOS 6.1.3, Safari tested with 1.1 beta 5
+- iPhone 5 on iOS 6.1.4, tested with 1.1 beta 5
 - Jailbreak with MobileSubstrate and PreferenceLoader
 - About 120 MB of free space
 - Other iOS 6 devices are untested. The iPhone 3GS is not supported, it is too slow
