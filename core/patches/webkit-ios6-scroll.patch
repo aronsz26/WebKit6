@@ -1,6 +1,6 @@
 --- a/Source/WebCore/page/LocalFrameView.cpp
 +++ b/Source/WebCore/page/LocalFrameView.cpp
-@@ -3901,6 +3901,10 @@
+@@ -3901,6 +3901,15 @@
  
      if (!layoutContext().isLayoutNested() && hasViewportConstrainedObjects()) {
          if (CheckedPtr renderView = this->renderView()) {
@@ -8,6 +8,11 @@
 +            // (updateLayoutViewport()), and a layout of the page with every step put them right again
 +            if (m_frame->settings().visualViewportEnabled() && !m_layoutViewportOverrideRect)
 +                setBaseLayoutViewportOrigin(computeLayoutViewportOrigin(visualViewportRect(), minStableLayoutViewportOrigin(), maxStableLayoutViewportOrigin(), layoutViewportRect(), scrollBehaviorForFixedElements()), TriggerLayoutOrNot::No);
++            // the update of the layers that comes next gives up while a layout is due, the one after the layout has to know of them
++            for (CheckedRef renderer : *m_viewportConstrainedObjects) {
++                if (CheckedPtr layer = renderer->layer())
++                    layer->setNeedsCompositingGeometryUpdate();
++            }
              updateWidgetPositions();
              layoutContext().flushUpdateLayerPositions();
              renderView->layer()->updateLayerPositionsAfterDocumentScroll();
