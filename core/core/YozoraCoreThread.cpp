@@ -56,6 +56,7 @@ struct State {
     // the same for the other threads
     std::atomic<int64_t> promisedTickUs { 0 };
     int64_t lastBusyUs { 0 };
+    bool putOff { false };
 };
 
 // never destroyed: the thread keeps using it while the process exits
@@ -146,6 +147,7 @@ void tickAndReschedule()
     s.scheduledTickUs = 0;
     s.nextTickUs = yozora_frame_deadline(monotonicMicroseconds(), s.nextTickUs, s.intervalUs);
     auto began = monotonicMicroseconds();
+    s.putOff = false;
     bool busy = runTick();
     auto now = monotonicMicroseconds();
     // the interface moves the layers by itself, a pass only brings the page after it. a light page gets one with every frame of a fast phone,
@@ -166,7 +168,8 @@ void tickAndReschedule()
         return;
     }
     s.nextTickUs = moving ? now + movingWaitUs : yozora_frame_deadline(now, s.nextTickUs, s.intervalUs);
-    if (busy)
+    // a page that loads is drawn seldom, and its scripts wait for that: the work is still there
+    if (busy || s.putOff)
         s.lastBusyUs = now;
     // whatever happens asks for a pass of its own, this one only looks after what nobody tells
     scheduleTick(busy ? s.nextTickUs : now + (now - s.lastBusyUs < 2000000 ? idleIntervalUs : idleIntervalUs * 3));
@@ -296,6 +299,11 @@ void wake()
 void setTickInterval(int64_t microseconds)
 {
     state().intervalUs = std::max<int64_t>(1000, microseconds);
+}
+
+void putOff()
+{
+    state().putOff = true;
 }
 
 void pageMoves(int64_t allowsUs)

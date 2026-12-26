@@ -15,6 +15,8 @@ void call(WTF::Function<void()>&&);
 void attachRunLoop();
 // runs a tick now instead of at its next interval
 void wake();
+// core thread only: this pass left work for a later one
+void putOff();
 // the time between two passes over a busy page, in microseconds
 void setTickInterval(int64_t);
 // any thread: the interface moves the page under a finger or in a fling. it does that without the core thread, whose passes come less often

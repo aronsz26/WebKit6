@@ -1940,8 +1940,10 @@ static bool tick_core(yozora_core& core)
     static const double share = [] { const char* text = getenv("YZ_SPARING"); return text ? atof(text) : small_phone() ? 3 : 1; }();
     static const double most = small_phone() ? 1 : 0.2;
     bool sparing = share > 0 && core.state == YOZORA_LOAD_LOADING;
-    if (sparing && began < core.next_loading_pass)
+    if (sparing && began < core.next_loading_pass) {
+        YozoraCoreThread::putOff();
         return false;
+    }
     auto spare = makeScopeExit([&core, sparing, began] {
         auto end = MonotonicTime::now();
         core.next_loading_pass = sparing ? end + std::min((end - began) * share, Seconds(most)) : MonotonicTime();
