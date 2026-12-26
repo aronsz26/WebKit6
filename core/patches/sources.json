@@ -1171,5 +1171,17 @@
       "before": "57fec88cae6b7c74645a69a257fe660bc009707772f5b2a57904c7f2b9476f9d",
       "after": "66569288b348248805ea40027fcba7a454436bc4c0619afc803fe716c1b61611"
     }
+  ],
+  "webkit-ios6-webp": [
+    {
+      "path": "Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.cpp",
+      "before": "7908f306db64e0273ef2b570d4bd3d83afdcba3a0b1c000522866e038f9fc6ee",
+      "after": "d15e9aeb4a967a1341b1b95540a63d6e53061d9f7b62754c4adce4d9fc6b5f46"
+    },
+    {
+      "path": "Source/WebCore/platform/graphics/ImageBackingStore.h",
+      "before": "7142ec65cc1a423d2c458a3ae63196bcba9c04573de615b1e64faa558c1bcb1f",
+      "after": "539ccc7cf78e3c92730de3217a02a1dacf029d1d6ce4874ea2a3bdf656c62027"
+    }
   ]
 }
