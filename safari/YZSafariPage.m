@@ -116,6 +116,8 @@ static NSTimer *YZPulse;
     CFTimeInterval _parkedAt;
     CFTimeInterval _lastScene;
     CFTimeInterval _lastPicture;
+    // how the page looked when its memory was given up, for the overview of the tabs
+    UIImage *_kept;
     CGSize _coreSize;
     float _coreRaster;
     unsigned _fullHeight;
@@ -494,6 +496,7 @@ static void YZStartEngine(void) {
     [_url release];
     [_title release];
     [_entryURL release];
+    [_kept release];
     [_rows release];
     [_findText release];
     [_refused release];
@@ -676,6 +679,12 @@ static void YZStartEngine(void) {
 - (void)drop {
     if (_core || _pending)
         _dropped = YES;
+    CGSize page = _view.bounds.size;
+    UIImage *picture = page.width > 0 ? [self pictureOfSize:CGSizeMake(160, floorf(160 * page.height / page.width))] : nil;
+    if (picture) {
+        [_kept release];
+        _kept = [picture retain];
+    }
     [self destroyCore];
 }
 
@@ -1115,7 +1124,8 @@ static void YZStartEngine(void) {
 
 - (UIImage *)pictureOfSize:(CGSize)size {
     CGSize page = _view.bounds.size;
-    if (!_core || !_hasScene || size.width < 1 || size.height < 1 || page.width < 1)
+    BOOL kept = (!_core || !_hasScene) && _kept;
+    if ((!kept && (!_core || !_hasScene)) || size.width < 1 || size.height < 1 || page.width < 1)
         return nil;
     UIGraphicsBeginImageContextWithOptions(size, YES, 0);
     CGContextRef context = UIGraphicsGetCurrentContext();
@@ -1123,6 +1133,12 @@ static void YZStartEngine(void) {
         return nil;
     [_view.backgroundColor setFill];
     CGContextFillRect(context, CGRectMake(0, 0, size.width, size.height));
+    if (kept) {
+        [_kept drawInRect:CGRectMake(0, 0, size.width, size.width * _kept.size.height / _kept.size.width)];
+        UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+        UIGraphicsEndImageContext();
+        return image;
+    }
     CGContextScaleCTM(context, size.width / page.width, size.width / page.width);
     // the pieces of the page meet without lines between them
     CGContextSetShouldAntialias(context, NO);
@@ -1160,6 +1176,8 @@ static void YZStartEngine(void) {
     if (scene) {
         _lastScene = time;
         _hasScene = YES;
+        [_kept release];
+        _kept = nil;
         [_view showScene:scene];
         yozora_scene_release(scene);
     } else if (_shown)
