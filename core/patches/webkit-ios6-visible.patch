@@ -1,0 +1,29 @@
+--- a/Source/WebCore/rendering/RenderBoxModelObject.cpp
++++ b/Source/WebCore/rendering/RenderBoxModelObject.cpp
+@@ -281,8 +281,8 @@
+                 return DecodingMode::Asynchronous;
+         }
+ 
+-        // FIXME: Calling isVisibleInViewport() is not cheap. Find a way to make this faster.
+-        return isVisibleInViewport() ? DecodingMode::Synchronous : DecodingMode::Asynchronous;
++        // yozora: the second core unpacks what is in view too, the page goes on meanwhile
++        return DecodingMode::Asynchronous;
+     };
+ 
+     if (RefPtr imgElement = dynamicDowncast<HTMLImageElement>(element())) {
+--- a/Source/WebCore/loader/cache/CachedImage.cpp
++++ b/Source/WebCore/loader/cache/CachedImage.cpp
+@@ -692,12 +692,7 @@
+     if (&image != m_image)
+         return false;
+ 
+-    CachedResourceClientWalker<CachedImageClient> walker(*this);
+-    while (RefPtr client = walker.next()) {
+-        if (!client->canDestroyDecodedData())
+-            return false;
+-    }
+-
++    // yozora: these phones are short of memory, a picture in view is unpacked again when it is painted
+     return true;
+ }
+ 

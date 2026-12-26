@@ -791,8 +791,11 @@ public:
     void finishedLoading(DocumentLoader*) final { }
     void transitionToCommittedForNewPage(InitializingIframe) final
     {
-        if (!m_frame.view())
+        if (!m_frame.view()) {
             m_frame.setView(LocalFrameView::create(m_frame, { 1, 1 }));
+            if (m_frame.isMainFrame())
+                m_frame.view()->setParentVisible(true);
+        }
         m_core.dirty = true;
     }
     void dispatchUnableToImplementPolicy(const ResourceError& error) final { fail(error); }

@@ -1188,5 +1188,17 @@
       "before": "d602e03eec73542bc85e855528ba62aa26d95d6a3baa0e72c8855957e237547b",
       "after": "c4453804367e6640392073578ddd29279377ec90f2f9a800ef299108a597040d"
     }
+  ],
+  "webkit-ios6-visible": [
+    {
+      "path": "Source/WebCore/rendering/RenderBoxModelObject.cpp",
+      "before": "c49364f505f767ca21e0ff651670eae0f0cfc32135654c187fdd2789d1a430c5",
+      "after": "11dd048366aca7c22cfc44c620e50c89d545fa7e476186d98cab7cb9921b4255"
+    },
+    {
+      "path": "Source/WebCore/loader/cache/CachedImage.cpp",
+      "before": "0a6cfdd54a18b9df8d840707ceda5eea544cfc60f4a00bda311cc1f7c66e179b",
+      "after": "8ecc7d7885b328762f3ace3643dc52bca07bc1a333d18a1ad67b2462adc05a39"
+    }
   ]
 }

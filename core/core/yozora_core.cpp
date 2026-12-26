@@ -596,6 +596,8 @@ static yozora_core* core_create(const char* fonts, const char* roots, char* erro
     core_apply_options(*core);
     RefPtr frame = core->page->localMainFrame();
     frame->setView(LocalFrameView::create(*frame, { 1, 1 }));
+    // nothing holds this view, without a word webcore takes the whole page for hidden: animated pictures stop at their second frame
+    frame->view()->setParentVisible(true);
     // the native page view scrolls the root, desktop scrollbar layers would consume width and repaint each drag
     frame->view()->setCanHaveScrollbars(false);
     frame->init();
