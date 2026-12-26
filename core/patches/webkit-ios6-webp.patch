@@ -1,3 +1,15 @@
+--- a/Source/WebCore/platform/graphics/ImageBackingStore.h
++++ b/Source/WebCore/platform/graphics/ImageBackingStore.h
+@@ -217,7 +217,8 @@
+         : m_premultiplyAlpha(premultiplyAlpha)
+     {
+         ASSERT(!size.isEmpty() && !isOverSize(size));
+-        RELEASE_ASSERT(setSize(size));
++        // yozora: create() tells when there was no memory for it, a page without a picture is better than none
++        setSize(size);
+     }
+ 
+     ImageBackingStore(const ImageBackingStore& other)
 --- a/Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.cpp
 +++ b/Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.cpp
 @@ -28,6 +28,7 @@
@@ -45,15 +57,120 @@
              buffer.setDecodingStatus(DecodingStatus::Partial);
              break;
          }
---- a/Source/WebCore/platform/graphics/ImageBackingStore.h
-+++ b/Source/WebCore/platform/graphics/ImageBackingStore.h
-@@ -217,7 +217,8 @@
-         : m_premultiplyAlpha(premultiplyAlpha)
-     {
-         ASSERT(!size.isEmpty() && !isOverSize(size));
--        RELEASE_ASSERT(setSize(size));
-+        // yozora: create() tells when there was no memory for it, a page without a picture is better than none
-+        setSize(size);
+@@ -347,8 +359,88 @@
      }
  
-     ImageBackingStore(const ImageBackingStore& other)
+     WebPDemuxDelete(demuxer);
++}
++
++#if PLATFORM(YOZORA)
++// a still picture is unpacked at the size it is shown, as jpegs are. wetter.at shows one of 8192 by 4096 in a box of 152 points: that was 128 MB,
++// and an iphone 4s ended the app
++IntSize WEBPImageDecoder::frameSizeAtIndex(size_t, SubsamplingLevel level) const
++{
++    auto full = size();
++    if (full.isEmpty() || level <= SubsamplingLevel::Default || (m_formatFlags & ANIMATION_FLAG))
++        return full;
++    int denominator = 1 << static_cast<int>(std::min(level, SubsamplingLevel::Last));
++    return { (full.width() + denominator - 1) / denominator, (full.height() + denominator - 1) / denominator };
++}
++
++PlatformImagePtr WEBPImageDecoder::createFrameImageAtIndex(size_t index, SubsamplingLevel level, const DecodingOptions& options)
++{
++    if (!index && level > SubsamplingLevel::Default && !(m_formatFlags & ANIMATION_FLAG)) {
++        Locker locker { m_lock };
++        if (!failed() && isSizeAvailable()) {
++            if (auto image = createScaledFrameImage(level))
++                return image;
++        }
++    }
++    return ScalableImageDecoder::createFrameImageAtIndex(index, level, options);
++}
++
++PlatformImagePtr WEBPImageDecoder::createScaledFrameImage(SubsamplingLevel level)
++{
++    assertIsHeld(m_lock);
++    if (!m_data || !m_premultiplyAlpha)
++        return nullptr;
++    RefPtr data = m_data;
++    auto span = data->span();
++    WebPDecoderConfig config;
++    if (!WebPInitDecoderConfig(&config) || WebPGetFeatures(span.data(), span.size(), &config.input) != VP8_STATUS_OK)
++        return nullptr;
++    if (config.input.has_animation || size() != IntSize(config.input.width, config.input.height))
++        return nullptr;
++    auto scaled = frameSizeAtIndex(0, level);
++    auto store = ImageBackingStore::create(scaled, m_premultiplyAlpha);
++    if (!store)
++        return nullptr;
++    config.options.use_scaling = 1;
++    config.options.scaled_width = scaled.width();
++    config.options.scaled_height = scaled.height();
++    config.output.colorspace = MODE_bgrA;
++    config.output.is_external_memory = 1;
++    config.output.u.RGBA.rgba = reinterpret_cast<uint8_t*>(&store->pixelAt(0, 0));
++    config.output.u.RGBA.stride = scaled.width() * sizeof(uint32_t);
++    config.output.u.RGBA.size = config.output.u.RGBA.stride * scaled.height();
++    auto* decoder = WebPIDecode(nullptr, 0, &config);
++    if (!decoder)
++        return nullptr;
++    auto status = WebPIUpdate(decoder, span.data(), span.size());
++    WebPIDelete(decoder);
++    // the rows of a file that is still coming in are shown, the rest stays clear
++    if (status != VP8_STATUS_OK && (status != VP8_STATUS_SUSPENDED || isAllDataReceived()))
++        return nullptr;
++    m_scaledFrameDecoded = status == VP8_STATUS_OK;
++    m_scaledFrameHasAlpha = config.input.has_alpha;
++    return store->image();
+ }
+ 
++bool WEBPImageDecoder::frameIsCompleteAtIndex(size_t index) const
++{
++    if (ScalableImageDecoder::frameIsCompleteAtIndex(index))
++        return true;
++    Locker locker { m_lock };
++    return !index && m_scaledFrameDecoded;
++}
++
++bool WEBPImageDecoder::frameHasAlphaAtIndex(size_t index) const
++{
++    {
++        Locker locker { m_lock };
++        if (!index && m_scaledFrameDecoded)
++            return m_scaledFrameHasAlpha;
++    }
++    return ScalableImageDecoder::frameHasAlphaAtIndex(index);
++}
++#endif
++
+ void WEBPImageDecoder::clearDecodedPixelDataIfNeeded(size_t clearBeforeFrame)
+ {
+     assertIsHeld(m_lock);
+--- a/Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.h
++++ b/Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.h
+@@ -50,6 +50,12 @@
+     RepetitionCount repetitionCount() const override;
+     size_t decodeIfNeededAndGetFrameCount() const override { return m_frameCount; }
+     void clearDecodedPixelDataIfNeeded(size_t) override;
++#if PLATFORM(YOZORA)
++    IntSize frameSizeAtIndex(size_t, SubsamplingLevel) const override;
++    PlatformImagePtr createFrameImageAtIndex(size_t, SubsamplingLevel, const DecodingOptions&) override;
++    bool frameIsCompleteAtIndex(size_t) const override;
++    bool frameHasAlphaAtIndex(size_t) const override;
++#endif
+ 
+ private:
+     WEBPImageDecoder(AlphaOption, GammaAndColorProfileOption);
+@@ -61,6 +67,12 @@
+     void applyPostProcessing(size_t, WebPIDecoder*, WebPDecBuffer&, bool);
+     size_t findFirstRequiredFrameToDecode(size_t, WebPDemuxer*);
+ 
++#if PLATFORM(YOZORA)
++    PlatformImagePtr createScaledFrameImage(SubsamplingLevel) WTF_REQUIRES_LOCK(m_lock);
++    bool m_scaledFrameDecoded WTF_GUARDED_BY_LOCK(m_lock) { false };
++    bool m_scaledFrameHasAlpha WTF_GUARDED_BY_LOCK(m_lock) { true };
++#endif
++
+     int m_repetitionCount { 0 };
+     size_t m_frameCount { 0 };
+     int m_formatFlags { 0 };

@@ -1174,14 +1174,19 @@
   ],
   "webkit-ios6-webp": [
     {
-      "path": "Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.cpp",
-      "before": "7908f306db64e0273ef2b570d4bd3d83afdcba3a0b1c000522866e038f9fc6ee",
-      "after": "d15e9aeb4a967a1341b1b95540a63d6e53061d9f7b62754c4adce4d9fc6b5f46"
-    },
-    {
       "path": "Source/WebCore/platform/graphics/ImageBackingStore.h",
       "before": "7142ec65cc1a423d2c458a3ae63196bcba9c04573de615b1e64faa558c1bcb1f",
       "after": "539ccc7cf78e3c92730de3217a02a1dacf029d1d6ce4874ea2a3bdf656c62027"
+    },
+    {
+      "path": "Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.cpp",
+      "before": "7908f306db64e0273ef2b570d4bd3d83afdcba3a0b1c000522866e038f9fc6ee",
+      "after": "8ca8add19a9f0c7bf41ba3fa472dfe2ee7731417700b1d0265409b5e8176efd8"
+    },
+    {
+      "path": "Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.h",
+      "before": "d602e03eec73542bc85e855528ba62aa26d95d6a3baa0e72c8855957e237547b",
+      "after": "c4453804367e6640392073578ddd29279377ec90f2f9a800ef299108a597040d"
     }
   ]
 }
