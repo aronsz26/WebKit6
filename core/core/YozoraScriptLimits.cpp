@@ -8,9 +8,13 @@
 #include "CommonVM.h"
 #include "DOMWrapperWorld.h"
 #include "DocumentPage.h"
+#include "DocumentView.h"
 #include "HTMLBodyElement.h"
 #include "HTMLElement.h"
+#include "HTMLNames.h"
 #include "LocalFrameInlines.h"
+#include "LocalFrameView.h"
+#include "NodeList.h"
 #include "Page.h"
 #include "RegistrableDomain.h"
 #include "ScriptController.h"
@@ -458,24 +462,62 @@ void fillPictures(yozora_core& core)
     frame->script().executeUserAgentScriptInWorldIgnoringException(world.get(), pictures, false);
 }
 
+static bool hasLittleText(HTMLElement& body)
+{
+    unsigned letters = 0;
+    for (auto character : StringView(body.innerText()).codeUnits()) {
+        if (!isASCIIWhitespace(character) && ++letters > 40)
+            return false;
+    }
+    return true;
+}
+
+// a logo in the middle or grey boxes are not a page yet, a large picture or a field to type in is one
+static bool showsSomething(Document& document)
+{
+    RefPtr view = document.view();
+    auto elements = document.querySelectorAll("img,svg,video,canvas,input,textarea,iframe"_s);
+    if (!view || elements.hasException())
+        return true;
+    float screen = static_cast<float>(view->layoutWidth()) * view->layoutHeight();
+    Ref list = elements.releaseReturnValue();
+    for (unsigned i = 0; i < list->length() && i < 400; ++i) {
+        RefPtr element = dynamicDowncast<Element>(list->item(i));
+        if (!element)
+            continue;
+        auto box = element->boundingClientRect();
+        bool field = element->hasTagName(HTMLNames::inputTag) || element->hasTagName(HTMLNames::textareaTag);
+        if (field ? box.width() > 60 && box.height() > 12 : box.width() * box.height() > screen * 0.2f)
+            return true;
+    }
+    return false;
+}
+
 void noteEmptyPage(yozora_core& core)
 {
     if (!core.skipped_scripts.load())
         return;
-    // small scripts may still bring something
-    RunLoop::mainSingleton().dispatchAfter(2_s, [page = WeakPtr { *core.page }] {
-        auto* core = page ? yozora_core_for_page(page.get()) : nullptr;
-        RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && core->skipped_scripts.load() ? page->localMainFrame() : nullptr;
-        RefPtr document = frame ? frame->document() : nullptr;
-        RefPtr body = document ? document->body() : nullptr;
-        if (!body || !body->innerText().containsOnly<isASCIIWhitespace>())
-            return;
-        auto picture = document->querySelector("img,svg,video,canvas,input"_s);
-        if (picture.hasException() || picture.releaseReturnValue())
-            return;
-        core->empty_page = true;
-        yozora_log(YOZORA_LOG_INFO, "script", "the page stays empty without its large scripts");
-    });
+    // small scripts may still bring something, a page with a logo gets more time than a white one
+    for (bool white : { true, false }) {
+        RunLoop::mainSingleton().dispatchAfter(white ? 2_s : 7_s, [white, page = WeakPtr { *core.page }] {
+            auto* core = page ? yozora_core_for_page(page.get()) : nullptr;
+            RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && core->skipped_scripts.load() && !core->empty_page ? page->localMainFrame() : nullptr;
+            RefPtr document = frame ? frame->document() : nullptr;
+            RefPtr body = document ? document->body() : nullptr;
+            if (!body)
+                return;
+            if (white) {
+                if (!body->innerText().containsOnly<isASCIIWhitespace>())
+                    return;
+                auto picture = document->querySelector("img,svg,video,canvas,input"_s);
+                if (picture.hasException() || picture.releaseReturnValue())
+                    return;
+            } else if (!hasLittleText(*body) || showsSomething(*document))
+                return;
+            core->empty_page = true;
+            yozora_log(YOZORA_LOG_INFO, "script", "the page stays empty without its large scripts");
+        });
+    }
 }
 
 void installTimeLimit()
