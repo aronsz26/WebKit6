@@ -774,6 +774,9 @@ public:
     void dispatchDidFailLoad(const ResourceError& error) final { fail(error); }
     void dispatchDidFinishLoad() final
     {
+        // a page that is thrown away takes its frames down first, and the last one of them ends the load of a page that is no longer there
+        if (!m_core.page)
+            return;
         m_core.dirty = true;
         if (!m_frame.isMainFrame())
             return;
@@ -892,7 +895,7 @@ private:
                 }
             }
         }
-        if (m_frame.isMainFrame())
+        if (m_frame.isMainFrame() && m_core.page)
             core_nav_failed(m_core, error.isCancellation());
         report(error);
     }
