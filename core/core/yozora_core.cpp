@@ -3681,8 +3681,10 @@ extern "C" int yozora_watch_memory(void)
         yozora_device_info(&device);
     unsigned memory = device.memory_mb, now_mb = footprint_mb();
     long long now = steady_ms();
-    if (!now_mb || memory < 900)
+    if (!now_mb)
         return 0;
+    // of 512 mb the system keeps more than a third for itself and the app is ended before it holds the half
+    const unsigned crowded = memory < 900 ? memory * 2 / 5 : memory / 2, grown = memory < 900 ? 50 : 80;
     // what stayed after the last sweep is in use, only growth beyond it is worth another one
     if (measure && now >= measure) {
         floor = now_mb;
@@ -3693,7 +3695,7 @@ extern "C" int yozora_watch_memory(void)
         floor = std::min(floor, now_mb);
     long long replaced = replaced_ms.load();
     bool swept = false;
-    if (now_mb > memory / 2 && now_mb > floor + 80 && now - last > 5000) {
+    if (now_mb > crowded && now_mb > floor + grown && now - last > 5000) {
         last = now;
         measure = now + 3000;
         replaced_ms = 0;
