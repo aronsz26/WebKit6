@@ -252,6 +252,10 @@ void yozora_release_memory_async(void);
    nothing before, so the garbage of the page before goes when a new one came, and that of a long lived page when it has grown. 1 when that
    is not enough: the interface should drop the pages nobody sees and call yozora_release_memory_async */
 int yozora_watch_memory(void);
+/* what the app holds now, 0 when the system does not say */
+unsigned yozora_memory_mb(void);
+/* after pages were destroyed: their scripts and pictures go now and not with the next collection. the page on screen keeps what it shows */
+void yozora_sweep_memory_async(void);
 /* writes the requests that are on their way or wait to stderr, for a page that does not get on */
 void yozora_log_network(void);
 /* what the pages hold: scripts, documents with their addresses, caches, and the memory of the app by kind. for looking into a fault */

@@ -80,6 +80,7 @@ NSString *YZSafariText(NSString *english);
 + (void)leaveDocument:(id)document;
 + (NSArray *)pages;
 + (void)releaseMemory;
++ (void)makeRoom;
 + (void)enterBackground;
 + (void)leaveBackground;
 + (void)settingsChanged;

@@ -3630,6 +3630,18 @@ extern "C" void yozora_release_memory_async(void)
     });
 }
 
+static unsigned footprint_mb();
+
+extern "C" void yozora_sweep_memory_async(void)
+{
+    YozoraCoreThread::post([] {
+        long long start = steady_ms();
+        unsigned before = footprint_mb();
+        release_memory_on_core(false);
+        std::fprintf(stderr, "yozora: a tab was given up, %u to %u MB in %lld ms\n", before, footprint_mb(), steady_ms() - start);
+    });
+}
+
 #if defined(__APPLE__)
 static unsigned footprint_mb()
 {
@@ -3649,6 +3661,8 @@ static unsigned footprint_mb()
 #else
 static unsigned footprint_mb() { return 0; }
 #endif
+
+extern "C" unsigned yozora_memory_mb(void) { return footprint_mb(); }
 
 // the page goes on meanwhile, only the end of the collection stops it for a moment
 static void collect_quietly()

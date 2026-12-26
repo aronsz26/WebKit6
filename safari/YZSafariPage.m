@@ -246,6 +246,8 @@ enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScr
         watched = time;
         if (yozora_watch_memory())
             [YZSafariPage releaseMemory];
+        else
+            [YZSafariPage makeRoom];
     }
     YZSafariPage *active = [YZSafariPage activePage];
     NSArray *pages = [YZSafariPage pages];
@@ -399,6 +401,28 @@ static void YZStartEngine(void) {
     }
     if (active)
         yozora_release_memory_async();
+}
+
+// two large pages do not fit side by side: telex.hu that nobody looks at and spiegel.de that loads were 210 MB together, and ios ended the app of a 4S
+// at 188. the tab behind goes in time and loads again when somebody comes back to it. a window that somebody signs in with needs the page it came from
++ (void)makeRoom {
+    static unsigned most;
+    if (!most) {
+        unsigned memory = (unsigned)([[NSProcessInfo processInfo] physicalMemory] >> 20);
+        most = memory < 700 ? 130 : memory / 3;
+    }
+    YZSafariPage *active = [self activePage];
+    if (!active || !active->_core || [[self pages] count] < 2 || yozora_memory_mb() < most)
+        return;
+    BOOL dropped = NO;
+    for (YZSafariPage *page in [self pages]) {
+        if (page != active && page->_core && !(active->_popup && active->_openedFrom == page->_document)) {
+            [page drop];
+            dropped = YES;
+        }
+    }
+    if (dropped)
+        yozora_sweep_memory_async();
 }
 
 + (void)enterBackground {
