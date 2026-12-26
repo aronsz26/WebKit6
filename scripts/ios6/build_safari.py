@@ -23,7 +23,7 @@ class Here:
 far = Here(); host = os.environ['WEBKIT6_LD_HOST']; R = 'webkit6-link'; LD = os.environ.get('WEBKIT6_LD', '~/theos/toolchain/linux/iphone/bin/ld'); rel = lambda p: os.path.relpath(p, W); out = W/'out/safari'; res = out/'webkit6'; lib = res/'WebKit6Safari.dylib'
 # with the word loader only the small loader is built
 if 'loader' not in sys.argv:
-    files = [f for src in app['src'] for f in src['files'] if not f.endswith('app_main.m')]+['safari/YZSafariEnvironment.m', 'safari/YZSafariPage.m', 'safari/YZSafariHooks.m', 'apps/YZWebClip.m', 'apps/YZAppsPage.m', 'apps/YZAppsHooks.m']
+    files = [f for src in app['src'] for f in src['files'] if not f.endswith('app_main.m')]+['safari/YZSafariEnvironment.m', 'safari/YZSafariPage.m', 'safari/YZSafariHooks.m', 'safari/YZWarm.m', 'apps/YZWebClip.m', 'apps/YZAppsPage.m', 'apps/YZAppsHooks.m']
     hdr = max(p.stat().st_mtime for d in ('app', 'core', 'core/core', 'safari', 'apps') for p in pathlib.Path(d).glob('*.h'))
     def cc(f):
         o = objdir/(f.replace('/', '_')+'.o')

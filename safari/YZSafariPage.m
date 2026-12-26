@@ -10,6 +10,7 @@
 #import "../app/YZCertificates.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
+#include "YZWarm.h"
 #include <dlfcn.h>
 #include <sys/stat.h>
 
@@ -310,6 +311,7 @@ static void YZStartEngine(void) {
         NSLog(@"webkit6: no page cache: %s", error);
     if (YZEnsureFolder(scripts) && !yozora_set_bytecode_cache([scripts fileSystemRepresentation], 64 * 1024 * 1024, error, sizeof error))
         NSLog(@"webkit6: no script cache: %s", error);
+    yz_warm_start([[YZSafariData stringByAppendingPathComponent:@"warm-pages"] fileSystemRepresentation]);
     // files of the last run were shown and are not needed again
     NSString *files = [YZSafariData stringByAppendingPathComponent:@"Downloads"];
     [[NSFileManager defaultManager] removeItemAtPath:files error:NULL];
@@ -398,6 +400,7 @@ static void YZStartEngine(void) {
     } copy] autorelease];
     task = [application beginBackgroundTaskWithExpirationHandler:finish];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        yz_warm_save();
         yozora_flush_http_cache();
         yozora_flush_bytecode_cache();
         yozora_flush_site_data();
