@@ -6,6 +6,7 @@
 #include "../yozora_font_unpack.h"
 #include "../yozora_log.h"
 #include "CommonVM.h"
+#include "ContainerNodeInlines.h"
 #include "DOMWrapperWorld.h"
 #include "DocumentPage.h"
 #include "DocumentView.h"
@@ -17,6 +18,8 @@
 #include "NodeList.h"
 #include "Page.h"
 #include "RegistrableDomain.h"
+#include "RenderElementInlines.h"
+#include "RenderElementStyleInlines.h"
 #include "ScriptController.h"
 #include <JavaScriptCore/JSLock.h>
 #include <JavaScriptCore/VM.h>
@@ -28,6 +31,9 @@
 #include <wtf/text/StringView.h>
 #include <algorithm>
 #include <atomic>
+#include <pthread.h>
+#include <set>
+#include <string>
 #include <cstdlib>
 #include <string>
 
@@ -105,12 +111,32 @@ bool isNewsLink(const URL& page)
     return path.startsWith("/read/"_s) || path.startsWith("/articles/"_s) || path.startsWith("/rss/articles/"_s);
 }
 
+// the sites of a private session, nothing of them is stored
+pthread_mutex_t private_lock = PTHREAD_MUTEX_INITIALIZER;
+std::set<std::string>& private_sites()
+{
+    static auto* sites = new std::set<std::string>;
+    return *sites;
+}
+
+bool allowed_in_private(const std::string& host)
+{
+    if (!yozora_private_session())
+        return false;
+    pthread_mutex_lock(&private_lock);
+    bool found = private_sites().count(host);
+    pthread_mutex_unlock(&private_lock);
+    return found;
+}
+
 bool allowed(const URL& page)
 {
     auto host = page.host().utf8();
     std::string name(host.data(), host.length());
     if (name.empty())
         return false;
+    if (allowed_in_private(name))
+        return true;
     auto grant = YozoraSites::getForHost(YOZORA_SITE_LARGE_SCRIPTS, name);
     if (grant != YOZORA_GRANT_NONE)
         return grant == YOZORA_GRANT_ALLOW;
@@ -189,6 +215,13 @@ bool refuses_inline(Document& document, size_t length)
 }
 
 namespace YozoraScriptLimits {
+
+void forgetPrivate()
+{
+    pthread_mutex_lock(&private_lock);
+    private_sites().clear();
+    pthread_mutex_unlock(&private_lock);
+}
 
 static bool asksAboutCookies(const URL& script)
 {
@@ -480,7 +513,7 @@ static bool hasLittleText(HTMLElement& body)
 static bool showsSomething(Document& document)
 {
     RefPtr view = document.view();
-    auto elements = document.querySelectorAll("img,svg,video,canvas,input,textarea,iframe"_s);
+    auto elements = document.querySelectorAll("img,video,canvas,input,textarea,iframe"_s);
     if (!view || elements.hasException())
         return true;
     float screen = static_cast<float>(view->layoutWidth()) * view->layoutHeight();
@@ -497,6 +530,33 @@ static bool showsSomething(Document& document)
     return false;
 }
 
+// the text can be there and not be shown: github.com waits for a script with 2900 letters under a white screen. looks at points of the first screen
+static bool firstScreenIsBlank(Document& document)
+{
+    RefPtr view = document.view();
+    if (!view)
+        return false;
+    constexpr int columns = 8, rows = 14;
+    unsigned seen = 0;
+    for (int i = 0; i < columns * rows; ++i) {
+        RefPtr element = document.elementFromPoint((i % columns + 0.5) * view->layoutWidth() / columns, (i / columns + 0.5) * view->layoutHeight() / rows);
+        if (!element)
+            continue;
+        bool shows = false;
+        for (auto tag : { "IMG"_s, "VIDEO"_s, "CANVAS"_s, "INPUT"_s, "BUTTON"_s, "TEXTAREA"_s, "SELECT"_s, "IFRAME"_s, "OBJECT"_s })
+            shows = shows || equalIgnoringASCIICase(element->localName(), tag);
+        for (RefPtr child = element->firstChild(); child && !shows; child = child->nextSibling())
+            shows = child->isTextNode() && !child->nodeValue().containsOnly<isASCIIWhitespace>();
+        if (!shows)
+            continue;
+        for (RefPtr parent = element; parent && shows; parent = parent->parentElementInComposedTree())
+            shows = !parent->renderer() || parent->renderer()->opacity() > 0.1f;
+        if (shows && ++seen > 4)
+            return false;
+    }
+    return true;
+}
+
 void noteEmptyPage(yozora_core& core)
 {
     if (!core.skipped_scripts.load())
@@ -506,12 +566,13 @@ void noteEmptyPage(yozora_core& core)
         RefPtr shown = core.page->localMainFrame() ? core.page->localMainFrame()->document() : nullptr;
         if (!shown)
             return;
-        RunLoop::mainSingleton().dispatchAfter(white ? 2_s : 7_s, [white, page = WeakPtr { *core.page }, asked = shown->identifier()] {
+        RunLoop::mainSingleton().dispatchAfter(white ? 2_s : 7_s, [white, page = WeakPtr { *core.page }, asked = shown->identifier(), touched = core.last_input_ms.load()] {
             auto* core = page ? yozora_core_for_page(page.get()) : nullptr;
             RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && core->skipped_scripts.load() && !core->empty_page ? page->localMainFrame() : nullptr;
             RefPtr document = frame ? frame->document() : nullptr;
             RefPtr body = document && document->identifier() == asked ? document->body() : nullptr;
-            if (!body)
+            // somebody uses it, so there is something
+            if (!body || core->last_input_ms.load() != touched)
                 return;
             if (white) {
                 if (!body->innerText().containsOnly<isASCIIWhitespace>())
@@ -519,7 +580,7 @@ void noteEmptyPage(yozora_core& core)
                 auto picture = document->querySelector("img,svg,video,canvas,input"_s);
                 if (picture.hasException() || picture.releaseReturnValue())
                     return;
-            } else if (!hasLittleText(*body) || showsSomething(*document))
+            } else if ((!hasLittleText(*body) || showsSomething(*document)) && !firstScreenIsBlank(*document))
                 return;
             core->empty_page = true;
             yozora_log(YOZORA_LOG_INFO, "script", "the page stays empty without its large scripts");
@@ -555,6 +616,15 @@ extern "C" void yozora_large_scripts_set_site(const char* host, int allow)
 {
     if (!host || !*host)
         return;
+    if (yozora_private_session()) {
+        pthread_mutex_lock(&private_lock);
+        if (allow)
+            private_sites().insert(host);
+        else
+            private_sites().erase(host);
+        pthread_mutex_unlock(&private_lock);
+        return;
+    }
     if (allow)
         YozoraSites::remember(YOZORA_SITE_LARGE_SCRIPTS, host, YOZORA_GRANT_ALLOW);
     else if (isAppHost(String::fromUTF8(host)))
@@ -567,6 +637,8 @@ extern "C" int yozora_large_scripts_site(const char* host)
 {
     if (!host || !*host)
         return 0;
+    if (allowed_in_private(host))
+        return 1;
     auto grant = YozoraSites::getForHost(YOZORA_SITE_LARGE_SCRIPTS, host);
     return grant == YOZORA_GRANT_ALLOW || (grant == YOZORA_GRANT_NONE && isAppHost(String::fromUTF8(host))) ? 1 : 0;
 }

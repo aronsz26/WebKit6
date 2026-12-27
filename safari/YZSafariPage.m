@@ -173,6 +173,7 @@ static NSTimer *YZPulse;
 - (void)layout;
 - (void)show;
 - (void)hide;
+- (BOOL)tryLargeScripts;
 - (void)destroyCore;
 - (void)drop;
 - (void)takeCore:(yozora_core *)core;
@@ -196,6 +197,35 @@ static NSTimer *YZPulse;
 @end
 
 enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScript, YZAlertCertificate };
+
+#pragma mark large scripts of an empty page
+
+// a page that is empty without its large scripts gets them. the name of the site is on the disk until that went well: when it is still there at the
+// next start ios has ended the app, and from then on that site is asked about
+static CFTimeInterval YZTriedAt;
+static NSString *YZTriedFile(void) { return [YZSafariData stringByAppendingPathComponent:@"scripts-tried"]; }
+static NSString *YZAskedFile(void) { return [YZSafariData stringByAppendingPathComponent:@"scripts-asked.plist"]; }
+
+static void YZScriptsWentWell(void) {
+    YZTriedAt = 0;
+    unlink([YZTriedFile() fileSystemRepresentation]);
+}
+
+static void YZScriptsOfLastRun(void) {
+    NSString *host = [NSString stringWithContentsOfFile:YZTriedFile() encoding:NSUTF8StringEncoding error:NULL];
+    if (![host length])
+        return;
+    YZScriptsWentWell();
+    yozora_large_scripts_set_site([host UTF8String], 0);
+    NSMutableArray *asked = [NSMutableArray arrayWithContentsOfFile:YZAskedFile()];
+    if (!asked)
+        asked = [NSMutableArray array];
+    [asked removeObject:host];
+    [asked addObject:host];
+    if ([asked count] > 100)
+        [asked removeObjectAtIndex:0];
+    [asked writeToFile:YZAskedFile() atomically:YES];
+}
 
 #pragma mark the pages of the process
 
@@ -246,6 +276,8 @@ enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScr
     static CFTimeInterval watched;
     if (time - watched > 1) {
         watched = time;
+        if (YZTriedAt && time - YZTriedAt > 90)
+            YZScriptsWentWell();
         if (yozora_watch_memory())
             [YZSafariPage releaseMemory];
         else
@@ -311,7 +343,7 @@ static BOOL YZClearAsked(void) {
 
 // before the engine opens its files. later it holds them and clears them itself
 static void YZClearFiles(void) {
-    for (NSString *name in [NSArray arrayWithObjects:@"cookies.db", @"cookies.db-shm", @"cookies.db-wal", @"local-storage.txt", @"IndexedDB", @"Library", @"Pages", @"Scripts", nil])
+    for (NSString *name in [NSArray arrayWithObjects:@"cookies.db", @"cookies.db-shm", @"cookies.db-wal", @"local-storage.txt", @"IndexedDB", @"Library", @"Pages", @"Scripts", @"scripts-tried", @"scripts-asked.plist", nil])
         [[NSFileManager defaultManager] removeItemAtPath:[YZSafariData stringByAppendingPathComponent:name] error:NULL];
 }
 
@@ -328,6 +360,7 @@ static void YZStartEngine(void) {
         YZClearFiles();
     if (YZEnsureFolder(YZSafariData) && !yozora_set_site_data([YZSafariData fileSystemRepresentation], error, sizeof error))
         NSLog(@"webkit6: cookies are kept in memory only: %s", error);
+    YZScriptsOfLastRun();
     NSString *pages = [YZSafariData stringByAppendingPathComponent:@"Pages"], *scripts = [YZSafariData stringByAppendingPathComponent:@"Scripts"];
     if (YZEnsureFolder(pages) && !yozora_set_http_cache([pages fileSystemRepresentation], 64 * 1024 * 1024, error, sizeof error))
         NSLog(@"webkit6: no page cache: %s", error);
@@ -428,6 +461,7 @@ static void YZStartEngine(void) {
 }
 
 + (void)enterBackground {
+    YZScriptsWentWell();
     [YZSafariLink stop];
     yozora_set_background(1);
     if (![[self pages] count])
@@ -1261,6 +1295,8 @@ static void YZStartEngine(void) {
     // told once, a page that stays white looks like a fault otherwise
     if (_shown && !_reportedEmpty && !_alert && state == YOZORA_LOAD_COMPLETE && ![YZSettings largeScripts] && yozora_core_empty_page(_core)) {
         _reportedEmpty = YES;
+        if ([self tryLargeScripts])
+            return;
         [self askKind:YZAlertScripts title:[self host] message:YZSafariText(@"This page stays empty without its large scripts. They need a lot of memory and make the iPhone slow.")
               confirm:YZSafariText(@"Allow")];
     }
@@ -1421,6 +1457,16 @@ static void YZStartEngine(void) {
 - (BOOL)offersLargeScripts {
     return _core && ![YZSettings largeScripts] && [[self host] length]
         && (yozora_core_skipped_scripts(_core) > 0 || yozora_large_scripts_site([[self host] UTF8String]));
+}
+
+- (BOOL)tryLargeScripts {
+    NSString *host = [self host];
+    if (![host length] || [[NSArray arrayWithContentsOfFile:YZAskedFile()] containsObject:host] || ![host writeToFile:YZTriedFile() atomically:YES encoding:NSUTF8StringEncoding error:NULL])
+        return NO;
+    yozora_large_scripts_set_site([host UTF8String], 1);
+    YZTriedAt = CACurrentMediaTime();
+    [self reload];
+    return YES;
 }
 
 - (void)toggleLargeScripts {

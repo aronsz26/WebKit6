@@ -1381,6 +1381,9 @@ extern "C" int yozora_core_reload(yozora_core* core)
     YozoraCoreThread::post([core] {
         auto acknowledge = makeScopeExit([&] { load_started(*core); });
         core->page->localMainFrame()->loader().stopAllLoaders();
+        // scripts that were left out stay in memory as failed ones, and the page that may have them now got those
+        if (core->skipped_scripts.load())
+            MemoryCache::singleton().evictResources();
         if (yozora_navigation_reload(core->navigation, &core->token) != YOZORA_OK)
             return;
         yozora_navigation_snapshot snapshot;
@@ -4103,6 +4106,7 @@ extern "C" void yozora_clear_private_session(void)
         YozoraStorage::clearPrivate();
         YozoraIDB::clearPrivate();
         YozoraCacheStorage::clearPrivate();
+        YozoraScriptLimits::forgetPrivate();
     });
 }
 

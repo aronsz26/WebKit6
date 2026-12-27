@@ -32,6 +32,9 @@ void installTimeLimit();
 // the page has loaded: looks a moment later whether anything is on it, for yozora_core_empty_page
 void noteEmptyPage(yozora_core&);
 
+// the private session is over
+void forgetPrivate();
+
 // a new tab stands behind what the core thread does, a script that is over its time ends then
 void tabWaits(bool);
 
