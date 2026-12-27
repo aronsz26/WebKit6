@@ -1,6 +1,7 @@
 #pragma once
 
 #include "yozora_httpcache.h"
+#include <WebCore/SharedBuffer.h>
 #include <optional>
 #include <wtf/Function.h>
 #include <wtf/URL.h>
@@ -18,6 +19,8 @@ struct CachedResponse {
     int64_t response_ms { 0 };
     Vector<char> headers;
     Vector<uint8_t> body;
+    // what came from the network until it is written, in place of the body
+    Vector<Ref<SharedBuffer>> parts;
 };
 
 namespace YozoraHttpCache {

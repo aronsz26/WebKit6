@@ -191,12 +191,20 @@ void store(const String& url, CachedResponse&& response)
     auto& state = service();
     ASSERT(state.cache);
     size_t size = response.headers.size() + response.body.size();
+    for (auto& part : response.parts)
+        size += part->size();
     if (!yozora_byte_budget_reserve(&state.pending, size)) {
         std::fprintf(stderr, "yozora: http cache queue is full, a response of %zu bytes is not stored\n", size);
         return;
     }
-    queue().dispatch([cache = state.cache, budget = &state.pending, size, url = url.isolatedCopy(), response = WTF::move(response)] {
+    queue().dispatch([cache = state.cache, budget = &state.pending, size, url = url.isolatedCopy(), response = WTF::move(response)]() mutable {
         auto text = url.utf8();
+        if (!response.parts.isEmpty()) {
+            response.body.reserveInitialCapacity(size - response.headers.size());
+            for (auto& part : response.parts)
+                response.body.append(part->span());
+            response.parts.clear();
+        }
         yozora_cache_entry entry { };
         std::snprintf(entry.url, sizeof(entry.url), "%s", text.data());
         entry.status = 200;

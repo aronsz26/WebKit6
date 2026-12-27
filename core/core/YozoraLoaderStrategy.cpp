@@ -357,7 +357,8 @@ public:
 private:
     struct StoreState {
         Vector<char> headers;
-        Vector<uint8_t> body;
+        Vector<Ref<SharedBuffer>> parts;
+        size_t size { 0 };
     };
 
     YozoraNetworkJob(ResourceLoader& loader, bool script, bool capture_metrics, YozoraJobScheduler& scheduler)
@@ -739,10 +740,9 @@ private:
             return;
         if (m_store) {
             // the body is decoded here, so the cache limit applies to what is kept, not to what was announced
-            if (m_store->body.size() + data->size() > YOZORA_HTTPCACHE_BODY_CAP)
+            m_store->size += data->size();
+            if (m_store->size > YOZORA_HTTPCACHE_BODY_CAP)
                 m_store.reset();
-            else
-                m_store->body.append(data->span());
         }
         // WebKit copies the list of all pieces with each new one. a large picture came in thousands of small ones, and heise.de
         // spent three quarters of its time there. the first piece goes on at once, later ones together or after a moment
@@ -761,6 +761,9 @@ private:
         Ref protectedThis { *this };
         auto data = SharedBuffer::create(std::exchange(m_gathered, { }));
         m_handed += data->size();
+        // the page and the file on the disk share the pieces, a second copy of all that was loading took some megabytes
+        if (m_store)
+            m_store->parts.append(data);
         loader->didReceiveData(data, data->size(), DataPayloadBytes);
     }
     void curlDidComplete(CurlRequest& request, NetworkLoadMetrics&& metrics) final
@@ -781,7 +784,7 @@ private:
                 CachedResponse entry;
                 entry.response_ms = now_milliseconds();
                 entry.headers = WTF::move(m_store->headers);
-                entry.body = WTF::move(m_store->body);
+                entry.parts = WTF::move(m_store->parts);
                 m_store.reset();
                 log_cache("stored", loader->url());
                 YozoraHttpCache::store(loader->url().stringWithoutFragmentIdentifier(), WTF::move(entry));
