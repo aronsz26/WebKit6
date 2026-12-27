@@ -126,9 +126,7 @@ bool allowed_for_now(const std::string& host)
 {
     pthread_mutex_lock(&passing_lock);
     auto& sites = passing_sites(yozora_private_session());
-    bool found = false;
-    for (size_t at = 0; !found && host.find('.', at) != std::string::npos; at = host.find('.', at) + 1)
-        found = sites.count(host.substr(at));
+    bool found = sites.count(host);
     pthread_mutex_unlock(&passing_lock);
     return found;
 }
@@ -139,11 +137,12 @@ bool allowed(const URL& page)
     std::string name(host.data(), host.length());
     if (name.empty())
         return false;
-    if (allowed_for_now(name))
-        return true;
+    // what somebody decided counts before what was only tried
     auto grant = YozoraSites::getForHost(YOZORA_SITE_LARGE_SCRIPTS, name);
     if (grant != YOZORA_GRANT_NONE)
         return grant == YOZORA_GRANT_ALLOW;
+    if (allowed_for_now(name))
+        return true;
     return isAppHost(page.host()) || isAppPath(page.path()) || isNewsLink(page);
 }
 
@@ -188,6 +187,9 @@ void use_device_limits()
 // the pages share one vm and the vm does not say whose script runs, so a page that is allowed lets all of them run
 bool should_end(JSC::JSGlobalObject*, void*, void*)
 {
+    // a page that may take long still has to let go one day, and at once when a new tab waits for it. a check for robots went on for 25 minutes
+    if (waiting_tabs.load() || yozora_core_stalled_ms() > 45000)
+        return true;
     if (!limiting.load())
         return false;
     bool end = true;
@@ -197,8 +199,6 @@ bool should_end(JSC::JSGlobalObject*, void*, void*)
         if (document && !core.suspended && allowed(document->url()))
             end = false;
     });
-    // a page that may take long still has to let go one day, and at once when a new tab waits for it. a check for robots went on for 25 minutes
-    end = end || waiting_tabs.load() || yozora_core_stalled_ms() > 45000;
     if (end)
         yozora_log(YOZORA_LOG_INFO, "script", "a script ran for more than %u s and was ended", seconds_limit.load());
     return end;
@@ -575,7 +575,7 @@ void noteEmptyPage(yozora_core& core)
             RefPtr document = frame ? frame->document() : nullptr;
             RefPtr body = document && document->identifier() == asked ? document->body() : nullptr;
             // somebody uses it, so there is something. what a form was sent to is never loaded twice
-            if (!body || core->last_input_ms.load() != touched || !document->loader() || document->loader()->request().httpMethod() != "GET"_s)
+            if (!body || document->hasHadUserInteraction() || core->last_input_ms.load() != touched || !document->loader() || document->loader()->request().httpMethod() != "GET"_s)
                 return;
             if (white) {
                 if (!body->innerText().containsOnly<isASCIIWhitespace>() || document->cachedResourceLoader().requestCount())
@@ -650,10 +650,8 @@ extern "C" int yozora_large_scripts_site(const char* host)
 {
     if (!host || !*host)
         return 0;
-    if (allowed_for_now(host))
-        return 1;
     auto grant = YozoraSites::getForHost(YOZORA_SITE_LARGE_SCRIPTS, host);
-    return grant == YOZORA_GRANT_ALLOW || (grant == YOZORA_GRANT_NONE && isAppHost(String::fromUTF8(host))) ? 1 : 0;
+    return grant == YOZORA_GRANT_ALLOW || (grant == YOZORA_GRANT_NONE && (allowed_for_now(host) || isAppHost(String::fromUTF8(host)))) ? 1 : 0;
 }
 
 extern "C" int yozora_core_empty_page(yozora_core* core)

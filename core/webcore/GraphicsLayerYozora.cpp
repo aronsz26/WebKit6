@@ -451,6 +451,9 @@ public:
         // rows far from the screen are given up, a long page would keep the drawing of all it showed
         static const float spare = ramSize() < 700 * MB ? 0.5f : 1.5f;
         int keep_top = row(visible.y() - screen * spare), keep_bottom = row(visible.maxY() + screen * spare);
+        // more than is kept would be made again in every pass
+        top = std::max(top, keep_top);
+        bottom = std::min(bottom, keep_bottom);
         std::erase_if(m_strips, [&](auto& strip) { return strip.first < keep_top || strip.first > keep_bottom; });
         // the raster takes one block of rows: what is not joined to the screen is no use
         auto joined = [&] {

@@ -313,7 +313,10 @@ String yozora_site_user_agent(const URL&);
 
 class YozoraStorageSessionProvider final : public StorageSessionProvider {
 public:
-    NetworkStorageSession* storageSession() const final { return &YozoraCookies::current(); }
+    // the one the page began with: a private page is taken apart after the switch, and its last scripts still set cookies
+    NetworkStorageSession* storageSession() const final { return &m_session; }
+private:
+    NetworkStorageSession& m_session { YozoraCookies::current() };
 };
 
 class YozoraChromeClient final : public EmptyChromeClient {
