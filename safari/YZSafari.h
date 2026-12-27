@@ -82,6 +82,7 @@ NSString *YZSafariText(NSString *english);
 + (void)releaseMemory;
 + (void)watchScriptsAtTime:(CFTimeInterval)time;
 + (void)makeRoom;
++ (void)askToShare;
 + (void)enterBackground;
 + (void)leaveBackground;
 + (void)settingsChanged;

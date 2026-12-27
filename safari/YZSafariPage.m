@@ -78,6 +78,9 @@ NSString *YZSafariText(NSString *english) {
                 @"Safari kann die Seite nicht öffnen, da der Server nicht mehr reagiert.", @"Safari could not open the page because the server stopped responding.",
                 @"Safari kann die Seite nicht öffnen, da keine sichere Verbindung zum Server aufgebaut werden konnte.", @"Safari cannot open the page because it could not establish a secure connection to the server.",
                 @"Safari kann die Seite nicht öffnen, da die Netzwerkverbindung unterbrochen wurde.", @"Safari cannot open the page because the network connection was lost.",
+                @"Hilfst du, WebKit6 zu verbessern?", @"Help Improve WebKit6?", @"Nein danke", @"No Thanks", @"Teilen", @"Share",
+                @"Einmal am Tag gehen Modell, iOS- und WebKit6-Version, freier Speicher, ob die Engine läuft und wie oft Safari abgestürzt ist an den Entwickler, mit einer zufälligen Nummer. Nie Websites, Verlauf oder Eingaben. Ändern kannst du das in Einstellungen → WebKit6.",
+                @"Once a day your iPhone model, the versions of iOS and WebKit6, free space, whether the engine runs and how often Safari crashed go to the developer, with a random number. Never websites, history or what you type. You can change this in Settings → WebKit6.",
                 @"OK", @"OK", nil];
     }
     NSString *text = [german objectForKey:english];
@@ -204,7 +207,7 @@ static NSTimer *YZPulse;
 - (BOOL)busy;
 @end
 
-enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScript, YZAlertCertificate };
+enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScript, YZAlertCertificate, YZAlertShare };
 
 #pragma mark large scripts of an empty page
 
@@ -317,6 +320,11 @@ static void YZScriptsForget(void) {
             [YZSafariPage releaseMemory];
         else
             [YZSafariPage makeRoom];
+        static CFTimeInterval first;
+        if (!first)
+            first = time;
+        if (time - first > 40)
+            [YZSafariPage askToShare];
     }
     YZSafariPage *active = [YZSafariPage activePage];
     NSArray *pages = [YZSafariPage pages];
@@ -502,6 +510,21 @@ static void YZStartEngine(void) {
     yozora_stop_scripts();
     [active drop];
     yozora_sweep_memory_async();
+}
+
+// once, when somebody has had a page for a while and nothing else asks
++ (void)askToShare {
+    static BOOL done;
+    YZSafariPage *active = [self activePage];
+    if (done || !active || !active->_core || active->_loading || active->_alert || active->_sheet || active->_control || active->_picker || active->_opener
+        || yozora_private_session() || [[UIApplication sharedApplication] applicationState] != UIApplicationStateActive || CACurrentMediaTime() - YZLastBusy < 3)
+        return;
+    done = YES;
+    YZSafariReloadSettings();
+    if (![[NSUserDefaults standardUserDefaults] objectForKey:@"ShareDiagnostics"])
+        [active askKind:YZAlertShare title:YZSafariText(@"Help Improve WebKit6?")
+                message:YZSafariText(@"Once a day your iPhone model, the versions of iOS and WebKit6, free space, whether the engine runs and how often Safari crashed go to the developer, with a random number. Never websites, history or what you type. You can change this in Settings → WebKit6.")
+                confirm:YZSafariText(@"Share")];
 }
 
 + (void)releaseMemory {
@@ -1559,7 +1582,7 @@ static void YZStartEngine(void) {
 - (void)askKind:(int)kind title:(NSString *)title message:(NSString *)message confirm:(NSString *)confirm {
     _alertKind = kind;
     _alert = [[UIAlertView alloc] initWithTitle:title message:message delegate:self
-                              cancelButtonTitle:YZSafariText(kind == YZAlertFailure ? @"OK" : kind == YZAlertPlace ? @"Don’t Allow" : @"Cancel")
+                              cancelButtonTitle:YZSafariText(kind == YZAlertFailure ? @"OK" : kind == YZAlertPlace ? @"Don’t Allow" : kind == YZAlertShare ? @"No Thanks" : @"Cancel")
                               otherButtonTitles:confirm, nil];
     if (kind == YZAlertAuth)
         _alert.alertViewStyle = UIAlertViewStyleLoginAndPasswordInput;
@@ -1582,7 +1605,12 @@ static void YZStartEngine(void) {
         yozora_core_geolocation_answer(_core, _alertID, confirmed);
     else if (_core && _alertKind == YZAlertCertificate && confirmed && yozora_accept_certificate([_refused UTF8String]))
         [self loadURL:[NSURL URLWithString:_refused]];
-    else if (_core && _alertKind == YZAlertScripts && confirmed)
+    else if (_alertKind == YZAlertShare) {
+        // asked once, the answer is a switch in the settings from then on
+        YZSafariReloadSettings();
+        [[NSUserDefaults standardUserDefaults] setBool:confirmed forKey:@"ShareDiagnostics"];
+        [[NSUserDefaults standardUserDefaults] synchronize];
+    } else if (_core && _alertKind == YZAlertScripts && confirmed)
         [self toggleLargeScripts];
     else if (_core && _alertKind == YZAlertScript)
         yozora_core_answer_dialog(_core, _alertID, confirmed || alert.numberOfButtons == 1, alert.alertViewStyle == UIAlertViewStylePlainTextInput ? [[[alert textFieldAtIndex:0] text] UTF8String] : NULL);
