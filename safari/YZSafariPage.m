@@ -1151,7 +1151,8 @@ static void YZStartEngine(void) {
     }
     yozora_load_state state = yozora_core_state(_core);
     // one that was left while it loads gets a moment, one that was opened behind the page time to finish
-    if (state == YOZORA_LOAD_LOADING && !_popup && time - _hiddenAt > (_wasShown ? 12 : 60)) {
+    BOOL small = [[NSProcessInfo processInfo] physicalMemory] < 700ULL * 1024 * 1024;
+    if (state == YOZORA_LOAD_LOADING && !_popup && time - _hiddenAt > (!_wasShown ? 60 : small ? 12 : 25)) {
         [self drop];
         return;
     }
