@@ -13,5 +13,8 @@ find "$T" -name .DS_Store -delete; find "$T" -type d -exec chmod 755 {} +; find 
 chmod 755 "$T"/DEBIAN/p* "$T/var/lib/webkit6/webkit6-relay" "$T/var/lib/webkit6/WebKit6Safari.dylib" "$T/Library/MobileSubstrate/DynamicLibraries/WebKit6Safari.dylib" "$T/Library/PreferenceBundles/WebKit6Prefs.bundle/WebKit6Prefs"
 echo "Installed-Size: $(du -sk "$T" | cut -f1)" >> "$T/DEBIAN/control"
 F="com.aronsz26.webkit6_${V}_iphoneos-arm.deb"
-tar -C "$T" --no-xattrs -czf - . | ssh "$WEBKIT6_LD_HOST" 'd=$(mktemp -d); mkdir $d/p; tar xzf - -C $d/p; dpkg-deb --root-owner-group -Zgzip -z9 --uniform-compression -b $d/p $d/o.deb >&2; cat $d/o.deb; rm -rf $d' > "$O/$F"
+# under another name until it is whole, a run that broke off once left half a package behind
+part="$O/.part.deb"; trap 'rm -rf "$T" "$part"' EXIT
+tar -C "$T" --no-xattrs -czf - . | ssh "$WEBKIT6_LD_HOST" 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT; mkdir $d/p; tar xzf - -C $d/p; dpkg-deb --root-owner-group -Zgzip -z9 --uniform-compression -b $d/p $d/o.deb >&2; dpkg-deb -c $d/o.deb > /dev/null; cat $d/o.deb' > "$part"
+[ -s "$part" ] && mv -f "$part" "$O/$F"
 echo "$O/$F"

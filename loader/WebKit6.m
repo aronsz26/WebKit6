@@ -15,8 +15,8 @@
 static BOOL Safari;
 static NSString *Folder, *Guard;
 
-static void WriteGuard(int starts) {
-    [[NSDictionary dictionaryWithObject:[NSNumber numberWithInt:starts] forKey:@"starts"] writeToFile:Guard atomically:YES];
+static BOOL WriteGuard(int starts) {
+    return [[NSDictionary dictionaryWithObject:[NSNumber numberWithInt:starts] forKey:@"starts"] writeToFile:Guard atomically:YES];
 }
 
 @interface WK6Guard : NSObject
@@ -78,7 +78,12 @@ static void Load(void) {
     if (!Safari)
         [[NSFileManager defaultManager] createDirectoryAtPath:Folder withIntermediateDirectories:YES attributes:nil error:NULL];
     // counted before anything can go wrong, forgotten when the app ran for a while or was left
-    WriteGuard(starts + 1);
+    if (!WriteGuard(starts + 1)) {
+        // nothing would stop a crash that comes back at every start
+        NSLog(@"webkit6: %@ cannot be written, the engine stays off", Guard);
+        [pool drain];
+        return;
+    }
     // an existing file asks for the messages of the engine, for looking into a fault
     int log = open([[Folder stringByAppendingPathComponent:@"log.txt"] fileSystemRepresentation], O_WRONLY | O_TRUNC);
     if (log >= 0) {

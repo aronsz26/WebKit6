@@ -40,7 +40,7 @@ If Safari or another app crashes three times right after starting, it goes back 
 - iPhone 4S on iOS 6.1.3, Safari tested with 1.1 beta 5
 - iPhone 5 on iOS 6.1.4, tested with 1.1 beta 5
 - Jailbreak with MobileSubstrate and PreferenceLoader
-- About 120 MB of free space
+- About 120 MB on the iPhone, keep 250 MB free for the installation
 - Other iOS 6 devices are untested. The iPhone 3GS is not supported, it is too slow
 
 ## Known limitations
@@ -59,9 +59,9 @@ If Safari or another app crashes three times right after starting, it goes back 
 
 1.1 is a beta and only on the releases page, marked as pre-release. The stable version is 1.0.1, it changes Safari only and has none of the settings for other apps.
 
-Get the `.deb` from the [releases](https://github.com/aronsz26/WebKit6/releases) and install it with iFile, or over ssh with `dpkg -i`. Then close Safari in the app switcher and open it again. No respring needed.
+Get the `.deb` from the [releases](https://github.com/aronsz26/WebKit6/releases) and install it with iFile, or over ssh with `dpkg -i`. Then close Safari, Settings and the apps you turned it on for in the app switcher and open them again. No respring needed. An update goes on top of the old version, your settings and data stay.
 
-Removing the package in Cydia brings back the stock Safari and deletes the cookies and data of the new engine.
+Removing the package in Cydia deletes the cookies and data of the new engine, and Safari is the stock one again after you closed it once. Bookmarks and history stay.
 
 ## How it works
 
