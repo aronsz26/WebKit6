@@ -111,6 +111,8 @@ if host != 'local':
     (W/'work/link-report.txt').write_text('\n'.join(rel(p) for p in libs)+'\n'); far.run(['rsync', '-aL', '--files-from', str(W/'work/link-report.txt'), str(W)+'/', host+':'+R+'/'], check=True)
 far.run(['ssh', host, 'cd '+R+' && '+LD+' -execute -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -dead_strip -syslibroot '+shlex.quote(rel(SDK))+' -o webkit6-report '+shlex.quote(rel(SDK))+'/usr/lib/crt1.3.1.o report.o '
     +' '.join(shlex.quote(rel(p)) for p in libs)+' -framework Foundation -framework CoreFoundation -framework CFNetwork -framework SystemConfiguration -framework Security -lobjc -lSystem'], check=True)
-far.run(['rsync', '-a', host+':'+R+'/webkit6-report', str(tool)], check=True); subprocess.run([TC+'/strip', str(tool)], check=True); subprocess.run([TC+'/ldid', '-S', str(tool)], check=True)
+far.run(['rsync', '-a', host+':'+R+'/webkit6-report', str(tool)], check=True); subprocess.run([TC+'/strip', str(tool)], check=True)
+here = str(W).encode(); tool.write_bytes(tool.read_bytes().replace(here, b'/build'.ljust(len(here), b'/')))
+subprocess.run([TC+'/ldid', '-S', str(tool)], check=True)
 shutil.copy('report/com.aronsz26.webkit6.diagnostics.plist', relay)
 print(res, sum(p.stat().st_size for p in res.rglob('*') if p.is_file())//1024//1024, 'MB, library', lib.stat().st_size//1024//1024, 'MB')
