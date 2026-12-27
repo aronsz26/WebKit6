@@ -3859,7 +3859,13 @@ extern "C" int yozora_watch_memory(void)
     bool swept = false, holds = resident > memory / 8 || yozora_address_room() < 2;
     // the tiles on screen stay, a warning of the system soon after may take them too. more often than every ten seconds a page that needs all of
     // it would do nothing else
-    if (now - last > 10000 && holds && yozora_memory_tight() == 2) {
+    // when it stays like that there is nothing more to get, a new page or a lot more in use is worth another look
+    static long long retry;
+    bool due = now - last > 10000, tight = due && holds && yozora_memory_tight() == 2;
+    if (due && !tight)
+        retry = 0;
+    if (tight && (now >= retry || replaced || now_mb > floor + grown)) {
+        retry = now + 60000;
         last = now;
         measure = now + 3000;
         replaced_ms = 0;

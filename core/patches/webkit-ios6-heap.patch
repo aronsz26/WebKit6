@@ -98,10 +98,12 @@
  bool          _mi_page_queue_is_valid(mi_theap_t* theap, const mi_page_queue_t* pq);
 --- a/Source/bmalloc/mimalloc/mimalloc/src/page.c
 +++ b/Source/bmalloc/mimalloc/mimalloc/src/page.c
-@@ -196,6 +196,145 @@
+@@ -194,7 +194,147 @@
+   page->local_free = NULL;
+   page->free_is_zero = false;
    return true;
- }
- 
++}
++
 +#if MI_YOZORA_HOLES
 +#include <sys/mman.h>
 +#include <stdio.h>
@@ -116,9 +118,10 @@
 +
 +// for a small piece at once, for a large one only when the caller would end the app over it: a page may ask for as much as it likes
 +int yozora_address_drop(void) {
-+  mi_atomic_store_release(&yz_used_at, (uintptr_t)_mi_clock_now());
 +  void* const held = mi_atomic_exchange_ptr_acq_rel(void, &yz_reserve, NULL);
-+  if (held == NULL || munmap(held, YZ_RESERVE) != 0) return 0;
++  if (held == NULL) return 0;
++  mi_atomic_store_release(&yz_used_at, (uintptr_t)_mi_clock_now());
++  if (munmap(held, YZ_RESERVE) != 0) return 0;
 +  fprintf(stderr, "yozora: no addresses left, the reserve is used\n");
 +  return 1;
 +}
@@ -238,13 +241,12 @@
 +    p += n;
 +  }
 +  return given;
-+}
+ }
 +#endif
-+
+ 
  void _mi_page_free_collect(mi_page_t* page, bool force) {
    mi_assert_internal(page!=NULL);
- 
-@@ -224,6 +363,9 @@
+@@ -224,6 +364,9 @@
      }
    }
  
@@ -254,7 +256,7 @@
    mi_assert_internal(!force || page->local_free == NULL);
  }
  
-@@ -1004,6 +1146,9 @@
+@@ -1004,6 +1147,9 @@
      mi_theap_collect(theap, true /* force? */);
      page = mi_find_page(theap, size, huge_alignment);
    }
@@ -316,7 +318,7 @@
  {
 --- a/Source/WTF/wtf/FastMalloc.cpp
 +++ b/Source/WTF/wtf/FastMalloc.cpp
-@@ -27,6 +27,19 @@
+@@ -27,6 +27,21 @@
  #include <wtf/FastMalloc.h>
  
  #include <bmalloc/bmalloc.h>
@@ -326,8 +328,10 @@
 +extern "C" int yozora_address_drop(void);
 +#define ALLOCATE_OR_CRASH(Name, name, ...) [&] { \
 +    void* memory = bmalloc::api::try##Name(__VA_ARGS__); \
-+    if (!memory && yozora_address_drop()) [[unlikely]] \
++    if (!memory) [[unlikely]] { \
++        yozora_address_drop(); \
 +        memory = bmalloc::api::try##Name(__VA_ARGS__); \
++    } \
 +    RELEASE_ASSERT(memory); \
 +    return memory; }()
 +#else
@@ -336,7 +340,7 @@
  #include <string.h>
  #include <wtf/Atomics.h>
  #include <wtf/CheckedArithmetic.h>
-@@ -334,7 +347,7 @@
+@@ -334,7 +349,7 @@
  {
      ASSERT_IS_WITHIN_LIMIT(size);
      assertMallocRestrictionForCurrentThreadScope();
@@ -345,7 +349,7 @@
  #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
      if (!AvoidRecordingScope::avoidRecordingCount())
          MallocCallTracker::singleton().recordMalloc(result, size);
-@@ -347,7 +360,7 @@
+@@ -347,7 +362,7 @@
  {
      ASSERT_IS_WITHIN_LIMIT(size);
      assertMallocRestrictionForCurrentThreadScope();
@@ -354,7 +358,7 @@
  #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
      if (!AvoidRecordingScope::avoidRecordingCount())
          MallocCallTracker::singleton().recordMalloc(result, size);
-@@ -381,7 +394,7 @@
+@@ -381,7 +396,7 @@
  {
      ASSERT_IS_WITHIN_LIMIT(size);
      assertMallocRestrictionForCurrentThreadScope();
@@ -363,7 +367,7 @@
  #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
      if (!AvoidRecordingScope::avoidRecordingCount())
          MallocCallTracker::singleton().recordRealloc(object, result, size);
-@@ -479,7 +492,7 @@
+@@ -479,7 +494,7 @@
  {
      ASSERT_IS_WITHIN_LIMIT(size);
      assertMallocRestrictionForCurrentThreadScope();
@@ -372,7 +376,7 @@
  #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
      if (!AvoidRecordingScope::avoidRecordingCount())
          MallocCallTracker::singleton().recordMalloc(result, size);
-@@ -492,7 +505,7 @@
+@@ -492,7 +507,7 @@
  {
      ASSERT_IS_WITHIN_LIMIT(size);
      assertMallocRestrictionForCurrentThreadScope();
@@ -381,7 +385,7 @@
  #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
      if (!AvoidRecordingScope::avoidRecordingCount())
          MallocCallTracker::singleton().recordMalloc(result, size);
-@@ -524,7 +537,7 @@
+@@ -524,7 +539,7 @@
  {
      ASSERT_IS_WITHIN_LIMIT(size);
      assertMallocRestrictionForCurrentThreadScope();
@@ -390,7 +394,7 @@
  #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
      if (!AvoidRecordingScope::avoidRecordingCount())
          MallocCallTracker::singleton().recordRealloc(object, result, size);
-@@ -683,7 +696,7 @@
+@@ -683,7 +698,7 @@
  
  void* malloc(Kind kind, size_t size)
  {
@@ -399,7 +403,7 @@
      BPROFILE_ALLOCATION(GIGACAGE, kind, result, size);
      WTF::compilerFence();
      return result;
-@@ -699,7 +712,7 @@
+@@ -699,7 +714,7 @@
  
  void* zeroedMalloc(Kind kind, size_t size)
  {
