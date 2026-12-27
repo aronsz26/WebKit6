@@ -514,8 +514,12 @@ static void YZStartEngine(void) {
         most = memory < 700 ? 130 : memory / 3;
     }
     YZSafariPage *active = [self activePage];
-    if (!active || !active->_core || [[self pages] count] < 2 || (yozora_memory_mb() < most && !yozora_memory_tight()))
+    // the new tab can wait for the thread that a page behind it keeps busy, and that one went on to fill the memory: tiktok.com on a 4S
+    BOOL waits = active && !active->_core && active->_creating;
+    if (!active || (!active->_core && !waits) || [[self pages] count] < 2 || (yozora_memory_mb() < most && !yozora_memory_tight()))
         return;
+    if (waits && yozora_core_stalled_ms() > 1000)
+        yozora_stop_scripts();
     BOOL dropped = NO;
     for (YZSafariPage *page in [self pages]) {
         if (page != active && page->_core && !(active->_popup && active->_openedFrom == page->_document)) {
