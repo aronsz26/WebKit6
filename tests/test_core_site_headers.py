@@ -31,6 +31,23 @@ class Handler(BaseHTTPRequestHandler):
 const pad = navigator.getGamepads()[0];
 document.title = 'pad ' + pad.axes[1] + ' ' + pad.buttons[0].pressed;
 </script>"""
+        elif self.path == "/isolated":
+            body = b"<script>document.title='isolated '+crossOriginIsolated</script>"
+        elif self.path == "/locks":
+            body = b"""<script>
+(async () => {
+    if (crossOriginIsolated !== false) throw Error('unexpected isolation');
+    await navigator.locks.request('save', async lock => {
+        if (!lock) throw Error('missing lock');
+        await navigator.locks.request('save', {ifAvailable:true}, other => {
+            if (other) throw Error('duplicate owner');
+        });
+    });
+    await navigator.locks.request('save', {ifAvailable:true}, lock => {
+        if (lock) document.title = 'save lock released';
+    });
+})();
+</script>"""
         elif self.path == "/desktop":
             expected = base64.b64encode(agent.encode()).decode()
             body = f"<script>document.title=navigator.platform+' '+(navigator.userAgent===atob('{expected}'))</script>".encode()
@@ -40,6 +57,9 @@ document.title = 'pad ' + pad.axes[1] + ' ' + pad.buttons[0].pressed;
             body = f'<script>fetch("{self.server.other}/from-frame", {{mode: "no-cors"}})</script>'.encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
+        if self.path == "/isolated":
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+            self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -73,6 +93,10 @@ with tempfile.TemporaryDirectory() as directory:
                                   env=dict(environment, **overrides), capture_output=True, text=True, timeout=60)
 
         try:
+            isolated = run("/isolated")
+            assert isolated.returncode == 0 and "title isolated true" in isolated.stderr, isolated.stderr
+            locks = run("/locks")
+            assert locks.returncode == 0 and "title save lock released" in locks.stderr, locks.stderr
             pad = run("/pad", YOZORA_RENDER_GAMEPAD="1")
             assert pad.returncode == 0 and "title pad -0.5 true" in pad.stderr, pad.stderr
             desktop = run("/desktop", YOZORA_RENDER_DESKTOP="1", YOZORA_RENDER_HEADER_DISABLED="1")
