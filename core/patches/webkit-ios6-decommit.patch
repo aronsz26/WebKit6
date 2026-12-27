@@ -1,13 +1,15 @@
 --- a/Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c
 +++ b/Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c
-@@ -492,6 +492,14 @@
+@@ -492,6 +492,16 @@
  
  int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
    int err = 0;
 +  #if defined(__APPLE__) && defined(__arm__)
 +    // yozora: ios 6 keeps the pages of a part that is unmapped or mapped over until all of the region goes, no matter what the resident size says.
-+    // MADV_FREE makes them clean, the system takes them when it needs them. it does nothing once a region was cut into parts, so never do that
++    // MADV_FREE makes them clean, the system takes them when it needs them. it does nothing once a region was cut into parts, so never do that.
++    // they still count for the app, which is ended at a fixed size (645 mb on an iphone 5), so they leave the map for a moment. the region is whole after it
 +    if (unix_madvise(start, size, MADV_FREE) == 0) {
++      if (mprotect(start, size, PROT_NONE) == 0) { mprotect(start, size, PROT_READ | PROT_WRITE); }
 +      *needs_recommit = false;
 +      return 0;
 +    }

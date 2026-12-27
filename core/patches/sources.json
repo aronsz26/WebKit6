@@ -1134,7 +1134,7 @@
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c",
       "before": "bffb37e2d9b49926ee38630ea74928cd0dc501c2ddbff9921b0b756a8e52eb63",
-      "after": "3014964222ba0838d00fee2ee563a811da8f2c2beca58b1a521d22d22a77ba23"
+      "after": "a89986e38979dc9321eb07251d13008b28b39d81ffc12ab81088889cd0a422b5"
     },
     {
       "path": "Source/WTF/wtf/posix/OSAllocatorPOSIX.cpp",
@@ -1256,7 +1256,7 @@
     {
       "path": "Source/JavaScriptCore/heap/FastMallocAlignedMemoryAllocator.cpp",
       "before": "4352d0535fbdee5d1cb37d63cb261c0c72bdf1f8348ce44b36f42fdae949389d",
-      "after": "d14ca06af11ed2a4697bcce8b2539c025cfe8875107b546144b1f646f7c3ba38"
+      "after": "43327946dd3c6603c6d03502cdd995e667e7f6f4743d5eccf6f7e2f5dbbc3034"
     },
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/include/mimalloc/types.h",
@@ -1271,7 +1271,7 @@
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/src/page.c",
       "before": "64e5ed0391dfeddb4d1074605e8b3b023026ba2892e46fbd034dc5bcdce6f02d",
-      "after": "a0aee61e35bfb643ac2fc365218bbceee5cf0e21dc534b2108e576f7fd10e41b"
+      "after": "5a76e09c54f70faa7b0d1e8fb4a6784269a15956783b2b1a5bfc18cb8e10db1c"
     },
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/src/theap.c",

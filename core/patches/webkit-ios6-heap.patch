@@ -31,7 +31,7 @@
              best->returnedBits[word] &= ~mask;
              best->freeBits[word] &= ~mask;
              --best->free;
-@@ -117,13 +117,22 @@
+@@ -117,13 +117,27 @@
              ++owner.warm;
              ++m_warm;
          } else {
@@ -45,7 +45,12 @@
  private:
 +#if CPU(ARM)
 +    // the only advice ios 6 follows. a new mapping on top keeps the old pages alive as long as the chunk
-+    static void giveBack(void* pointer) { madvise(pointer, block, MADV_FREE); }
++    static void giveBack(void* pointer)
++    {
++        // without the way through PROT_NONE they count for the app until the phone needs them
++        if (!madvise(pointer, block, MADV_FREE) && !mprotect(pointer, block, PROT_NONE))
++            mprotect(pointer, block, PROT_READ | PROT_WRITE);
++    }
 +    static void reuse(void*) { }
 +#else
 +    static void giveBack(void* pointer) { madvise(pointer, block, MADV_FREE_REUSABLE); }
@@ -104,7 +109,7 @@
 +
 +static void yz_give_back(uint8_t* start, size_t size) {
 +  // see `_mi_prim_decommit`: a new mapping on top would only look as if it freed something
-+  madvise(start, size, MADV_FREE);
++  if (madvise(start, size, MADV_FREE) == 0 && mprotect(start, size, PROT_NONE) == 0) { mprotect(start, size, PROT_READ | PROT_WRITE); }
 +}
 +
 +// the blocks that start in one of the given pages, back into the empty free list
