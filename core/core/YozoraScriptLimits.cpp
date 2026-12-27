@@ -513,6 +513,18 @@ static bool hasLittleText(HTMLElement& body)
     return true;
 }
 
+// microsoft.com keeps its pictures under a body that nobody sees until its script is there
+static bool isSeen(Element& element)
+{
+    if (auto* renderer = element.renderer(); renderer && renderer->style().usedVisibility() != Visibility::Visible)
+        return false;
+    for (RefPtr parent = &element; parent; parent = parent->parentElementInComposedTree()) {
+        if (parent->renderer() && parent->renderer()->opacity() <= 0.1f)
+            return false;
+    }
+    return true;
+}
+
 // a logo in the middle, grey boxes or a field alone are not a page yet, a large picture is one. the field of bing.com does nothing without its script
 static bool showsSomething(Document& document)
 {
@@ -527,7 +539,7 @@ static bool showsSomething(Document& document)
         if (!element)
             continue;
         auto box = element->boundingClientRect();
-        if (box.width() * box.height() > screen * 0.2f)
+        if (box.width() * box.height() > screen * 0.2f && isSeen(*element))
             return true;
     }
     return false;
@@ -553,9 +565,7 @@ static bool firstScreenIsBlank(Document& document)
             shows = child->isTextNode() && !child->nodeValue().containsOnly<isASCIIWhitespace>();
         if (!shows)
             continue;
-        for (RefPtr parent = element; parent && shows; parent = parent->parentElementInComposedTree())
-            shows = !parent->renderer() || parent->renderer()->opacity() > 0.1f;
-        if (shows && ++seen > 3)
+        if (shows && isSeen(*element) && ++seen > 3)
             return false;
     }
     return true;
