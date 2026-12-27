@@ -98,14 +98,47 @@
  bool          _mi_page_queue_is_valid(mi_theap_t* theap, const mi_page_queue_t* pq);
 --- a/Source/bmalloc/mimalloc/mimalloc/src/page.c
 +++ b/Source/bmalloc/mimalloc/mimalloc/src/page.c
-@@ -196,6 +196,112 @@
+@@ -196,6 +196,145 @@
    return true;
  }
  
 +#if MI_YOZORA_HOLES
 +#include <sys/mman.h>
++#include <stdio.h>
 +#define YZ_PAGE  ((size_t)4096)
 +#define YZ_GONE  ((uintptr_t)0x59A5C0DE)
++
++// a part of the 760 mb of addresses that stays empty. an allocation that finds no place anywhere gets it instead of ending the app,
++// the core then lets go of what it can and takes it back
++#define YZ_RESERVE  ((size_t)20*1024*1024)
++static _Atomic(void*) yz_reserve;
++static _Atomic(uintptr_t) yz_used_at;
++
++// for a small piece at once, for a large one only when the caller would end the app over it: a page may ask for as much as it likes
++int yozora_address_drop(void) {
++  mi_atomic_store_release(&yz_used_at, (uintptr_t)_mi_clock_now());
++  void* const held = mi_atomic_exchange_ptr_acq_rel(void, &yz_reserve, NULL);
++  if (held == NULL || munmap(held, YZ_RESERVE) != 0) return 0;
++  fprintf(stderr, "yozora: no addresses left, the reserve is used\n");
++  return 1;
++}
++
++// 0 the reserve is used up and does not fit any more, 1 it is there, 2 and there is room next to it
++int yozora_address_room(void) {
++  if (mi_atomic_load_ptr_acquire(void, &yz_reserve) == NULL) {
++    // the one it was given up for has to get there first
++    const uintptr_t used = mi_atomic_load_acquire(&yz_used_at);
++    if (used != 0 && (uintptr_t)_mi_clock_now() - used < 1000) return 0;
++    void* const p = mmap(NULL, YZ_RESERVE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
++    if (p == MAP_FAILED) return 0;
++    void* expected = NULL;
++    if (!mi_atomic_cas_ptr_strong_release(void, &yz_reserve, &expected, p)) { munmap(p, YZ_RESERVE); }
++  }
++  void* const more = mmap(NULL, 32*1024*1024, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
++  if (more == MAP_FAILED) return 1;
++  munmap(more, 32*1024*1024);
++  return 2;
++}
 +
 +static void yz_give_back(uint8_t* start, size_t size) {
 +  // see `_mi_prim_decommit`: a new mapping on top would only look as if it freed something
@@ -211,7 +244,7 @@
  void _mi_page_free_collect(mi_page_t* page, bool force) {
    mi_assert_internal(page!=NULL);
  
-@@ -224,6 +330,9 @@
+@@ -224,6 +363,9 @@
      }
    }
  
@@ -221,6 +254,16 @@
    mi_assert_internal(!force || page->local_free == NULL);
  }
  
+@@ -1004,6 +1146,9 @@
+     mi_theap_collect(theap, true /* force? */);
+     page = mi_find_page(theap, size, huge_alignment);
+   }
++  #if MI_YOZORA_HOLES
++  if mi_unlikely(page == NULL && size < 1024*1024 && yozora_address_drop()) { page = mi_find_page(theap, size, huge_alignment); }
++  #endif
+ 
+   if mi_unlikely(page == NULL) { // out of memory
+     const size_t req_size = size - MI_PADDING_SIZE;  // correct for padding_size in case of an overflow on `size`
 --- a/Source/bmalloc/mimalloc/mimalloc/src/theap.c
 +++ b/Source/bmalloc/mimalloc/mimalloc/src/theap.c
 @@ -103,7 +103,12 @@
@@ -271,3 +314,136 @@
  
  void VM::shrinkFootprintWhenIdle()
  {
+--- a/Source/WTF/wtf/FastMalloc.cpp
++++ b/Source/WTF/wtf/FastMalloc.cpp
+@@ -27,6 +27,19 @@
+ #include <wtf/FastMalloc.h>
+ 
+ #include <bmalloc/bmalloc.h>
++
++#if PLATFORM(YOZORA) && OS(DARWIN) && CPU(ARM)
++// page.c of mimalloc: what would end the app gets the reserve of addresses first
++extern "C" int yozora_address_drop(void);
++#define ALLOCATE_OR_CRASH(Name, name, ...) [&] { \
++    void* memory = bmalloc::api::try##Name(__VA_ARGS__); \
++    if (!memory && yozora_address_drop()) [[unlikely]] \
++        memory = bmalloc::api::try##Name(__VA_ARGS__); \
++    RELEASE_ASSERT(memory); \
++    return memory; }()
++#else
++#define ALLOCATE_OR_CRASH(Name, name, ...) bmalloc::api::name(__VA_ARGS__)
++#endif
+ #include <string.h>
+ #include <wtf/Atomics.h>
+ #include <wtf/CheckedArithmetic.h>
+@@ -334,7 +347,7 @@
+ {
+     ASSERT_IS_WITHIN_LIMIT(size);
+     assertMallocRestrictionForCurrentThreadScope();
+-    void* result = bmalloc::api::malloc(size, bmalloc::CompactAllocationMode::NonCompact);
++    void* result = ALLOCATE_OR_CRASH(Malloc, malloc, size, bmalloc::CompactAllocationMode::NonCompact);
+ #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
+     if (!AvoidRecordingScope::avoidRecordingCount())
+         MallocCallTracker::singleton().recordMalloc(result, size);
+@@ -347,7 +360,7 @@
+ {
+     ASSERT_IS_WITHIN_LIMIT(size);
+     assertMallocRestrictionForCurrentThreadScope();
+-    void* result = bmalloc::api::zeroedMalloc(size, bmalloc::CompactAllocationMode::NonCompact);
++    void* result = ALLOCATE_OR_CRASH(ZeroedMalloc, zeroedMalloc, size, bmalloc::CompactAllocationMode::NonCompact);
+ #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
+     if (!AvoidRecordingScope::avoidRecordingCount())
+         MallocCallTracker::singleton().recordMalloc(result, size);
+@@ -381,7 +394,7 @@
+ {
+     ASSERT_IS_WITHIN_LIMIT(size);
+     assertMallocRestrictionForCurrentThreadScope();
+-    void* result = bmalloc::api::realloc(object, size, bmalloc::CompactAllocationMode::NonCompact);
++    void* result = ALLOCATE_OR_CRASH(Realloc, realloc, object, size, bmalloc::CompactAllocationMode::NonCompact);
+ #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
+     if (!AvoidRecordingScope::avoidRecordingCount())
+         MallocCallTracker::singleton().recordRealloc(object, result, size);
+@@ -479,7 +492,7 @@
+ {
+     ASSERT_IS_WITHIN_LIMIT(size);
+     assertMallocRestrictionForCurrentThreadScope();
+-    void* result = bmalloc::api::malloc(size, bmalloc::CompactAllocationMode::Compact);
++    void* result = ALLOCATE_OR_CRASH(Malloc, malloc, size, bmalloc::CompactAllocationMode::Compact);
+ #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
+     if (!AvoidRecordingScope::avoidRecordingCount())
+         MallocCallTracker::singleton().recordMalloc(result, size);
+@@ -492,7 +505,7 @@
+ {
+     ASSERT_IS_WITHIN_LIMIT(size);
+     assertMallocRestrictionForCurrentThreadScope();
+-    void* result = bmalloc::api::zeroedMalloc(size, bmalloc::CompactAllocationMode::Compact);
++    void* result = ALLOCATE_OR_CRASH(ZeroedMalloc, zeroedMalloc, size, bmalloc::CompactAllocationMode::Compact);
+ #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
+     if (!AvoidRecordingScope::avoidRecordingCount())
+         MallocCallTracker::singleton().recordMalloc(result, size);
+@@ -524,7 +537,7 @@
+ {
+     ASSERT_IS_WITHIN_LIMIT(size);
+     assertMallocRestrictionForCurrentThreadScope();
+-    void* result = bmalloc::api::realloc(object, size, bmalloc::CompactAllocationMode::Compact);
++    void* result = ALLOCATE_OR_CRASH(Realloc, realloc, object, size, bmalloc::CompactAllocationMode::Compact);
+ #if ENABLE(MALLOC_HEAP_BREAKDOWN) && TRACK_MALLOC_CALLSTACK
+     if (!AvoidRecordingScope::avoidRecordingCount())
+         MallocCallTracker::singleton().recordRealloc(object, result, size);
+@@ -683,7 +696,7 @@
+ 
+ void* malloc(Kind kind, size_t size)
+ {
+-    void* result = bmalloc::api::malloc(size, bmalloc::CompactAllocationMode::Compact, bmalloc::heapKind(kind));
++    void* result = ALLOCATE_OR_CRASH(Malloc, malloc, size, bmalloc::CompactAllocationMode::Compact, bmalloc::heapKind(kind));
+     BPROFILE_ALLOCATION(GIGACAGE, kind, result, size);
+     WTF::compilerFence();
+     return result;
+@@ -699,7 +712,7 @@
+ 
+ void* zeroedMalloc(Kind kind, size_t size)
+ {
+-    void* result = bmalloc::api::zeroedMalloc(size, bmalloc::CompactAllocationMode::Compact, bmalloc::heapKind(kind));
++    void* result = ALLOCATE_OR_CRASH(ZeroedMalloc, zeroedMalloc, size, bmalloc::CompactAllocationMode::Compact, bmalloc::heapKind(kind));
+     BPROFILE_ALLOCATION(GIGACAGE, kind, result, size);
+     WTF::compilerFence();
+     return result;
+--- a/Source/WebCore/PAL/pal/text/TextCodecUTF8.cpp
++++ b/Source/WebCore/PAL/pal/text/TextCodecUTF8.cpp
+@@ -486,7 +486,16 @@
+     // - 16-bit strings: max 3 UTF-8 bytes per code unit (BMP characters use 1 code unit
+     //   and up to 3 bytes; non-BMP use 2 code units and 4 bytes, i.e. only 2 per unit).
+     size_t maxBytesPerUnit = string.is8Bit() ? 2 : 3;
+-    Vector<uint8_t> bytes(WTF::checkedProduct<size_t>(string.length(), maxBytesPerUnit));
++    size_t capacity = WTF::checkedProduct<size_t>(string.length(), maxBytesPerUnit);
++#if PLATFORM(YOZORA)
++    // a large text is counted first, the worst case is up to three times what it needs
++    if (string.length() > 65536) {
++        capacity = 0;
++        for (auto character : string.codePoints())
++            capacity += character < 0x80 ? 1 : character < 0x800 ? 2 : character < 0x10000 ? 3 : 4;
++    }
++#endif
++    Vector<uint8_t> bytes(capacity);
+     size_t bytesWritten = 0;
+     for (auto character : string.codePoints())
+         U8_APPEND_UNSAFE(bytes, bytesWritten, character);
+--- a/Source/bmalloc/mimalloc/mimalloc/src/arena.c
++++ b/Source/bmalloc/mimalloc/mimalloc/src/arena.c
+@@ -288,6 +288,8 @@
+   }
+   arena_reserve = _mi_align_up(arena_reserve, MI_ARENA_SLICE_SIZE);
+ 
++  // yozora: not on ios 6, where a hole for a large one is hard to find
++  #if !(defined(__APPLE__) && defined(__arm__))
+   if (arena_count >= 1 && arena_count <= 128) {
+     // scale up the arena sizes exponentially every 8 entries
+     const size_t multiplier = (size_t)1 << _mi_clamp(arena_count/8, 0, 16);
+@@ -296,6 +298,7 @@
+       arena_reserve = reserve;
+     }
+   }
++  #endif
+ 
+   // try to accommodate the requested size for huge allocations
+   req_size = _mi_align_up(req_size + MI_ARENA_MAX_CHUNK_OBJ_SIZE, MI_ARENA_MAX_CHUNK_OBJ_SIZE); // over-reserve for meta-info

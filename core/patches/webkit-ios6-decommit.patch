@@ -1,6 +1,6 @@
 --- a/Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c
 +++ b/Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c
-@@ -492,6 +492,16 @@
+@@ -492,6 +492,15 @@
  
  int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
    int err = 0;
@@ -9,8 +9,7 @@
 +    // MADV_FREE makes them clean, the system takes them when it needs them. it does nothing once a region was cut into parts, so never do that.
 +    // they still count for the app, which is ended at a fixed size (645 mb on an iphone 5), so they leave the map for a moment. the region is whole after it
 +    if (unix_madvise(start, size, MADV_FREE) == 0) {
-+      if (mprotect(start, size, PROT_NONE) == 0) { mprotect(start, size, PROT_READ | PROT_WRITE); }
-+      *needs_recommit = false;
++      *needs_recommit = mprotect(start, size, PROT_NONE) == 0 && mprotect(start, size, PROT_READ | PROT_WRITE) != 0;
 +      return 0;
 +    }
 +  #endif
@@ -29,3 +28,19 @@
  #elif HAVE(MADV_FREE_REUSE)
      while (madvise(address, bytes, MADV_FREE_REUSABLE) == -1 && errno == EAGAIN) { }
  #elif HAVE(MADV_FREE)
+--- a/Source/bmalloc/mimalloc/mimalloc/src/options.c
++++ b/Source/bmalloc/mimalloc/mimalloc/src/options.c
+@@ -47,6 +47,13 @@
+ #define MI_DEFAULT_ARENA_EAGER_COMMIT 2
+ #endif
+ 
++// yozora: ios 6 has 760 mb of addresses for everything, and an arena is never given back. three of 128 mb left holes of 4 mb, then a
++// large script had no place any more. small arenas follow what is needed, large pieces come from the system and go back to it whole
++#if defined(__APPLE__) && defined(__arm__)
++#define MI_DEFAULT_ARENA_RESERVE 16L*1024L
++#define MI_DEFAULT_ARENA_MAX_OBJECT_SIZE 4L*1024L
++#endif
++
+ // in KiB
+ #ifndef MI_DEFAULT_ARENA_RESERVE
+  #if (MI_INTPTR_SIZE>4)

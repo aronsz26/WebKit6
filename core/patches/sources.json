@@ -1134,12 +1134,17 @@
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c",
       "before": "bffb37e2d9b49926ee38630ea74928cd0dc501c2ddbff9921b0b756a8e52eb63",
-      "after": "a89986e38979dc9321eb07251d13008b28b39d81ffc12ab81088889cd0a422b5"
+      "after": "788d644b3aa278b72877f5483627625af6ac0d131c40875b88ab9f3fe2bb8147"
     },
     {
       "path": "Source/WTF/wtf/posix/OSAllocatorPOSIX.cpp",
       "before": "bdc4949287c41026ea0468925351fc772a12070249f058f0b71744b7a56e4e82",
       "after": "f36a306bbad71db0176ec9888cd0fe4798733e877169470fd61c82b2ab5dfa59"
+    },
+    {
+      "path": "Source/bmalloc/mimalloc/mimalloc/src/options.c",
+      "before": "af916ef59a64e883d60babb3a83113cc0cef0c66f03122aabf801ef7b0d77390",
+      "after": "252e03f32221ed83e02380db094ef999efa7aa0cbc193bc93c33c40dc7dd20c0"
     }
   ],
   "webkit-ios6-scroll": [
@@ -1271,7 +1276,7 @@
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/src/page.c",
       "before": "64e5ed0391dfeddb4d1074605e8b3b023026ba2892e46fbd034dc5bcdce6f02d",
-      "after": "5a76e09c54f70faa7b0d1e8fb4a6784269a15956783b2b1a5bfc18cb8e10db1c"
+      "after": "2cd28def759b4b3a256f82f73480cd5562f55485810f26dfeb20fc8ab47e3fd4"
     },
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/src/theap.c",
@@ -1282,6 +1287,21 @@
       "path": "Source/JavaScriptCore/runtime/VM.cpp",
       "before": "46f8d44f4f08327a4a3e81b4f5f2436df0b79f2c898500671366b97a1c00ca66",
       "after": "ceaaea3e16132ba359e986fc21413c08168a36ac6af525773b69e378ebd38e06"
+    },
+    {
+      "path": "Source/WTF/wtf/FastMalloc.cpp",
+      "before": "bd97fe24e86c9a9b0d3c67ba696ef0c66876dcbaca13e9433ff6c87e3e75d1f6",
+      "after": "7fb60505559741173cac7c3238770f03508219f099f2bead2b0b195cb7cd9378"
+    },
+    {
+      "path": "Source/WebCore/PAL/pal/text/TextCodecUTF8.cpp",
+      "before": "ec6904c81dce8cb65232ad83e3ae844be4c8eb520120f591a85eeeee6d47d018",
+      "after": "9d830cd05525060439d8fa1af6cb42d197bda6d198b3b974ccf0240a6748d1a8"
+    },
+    {
+      "path": "Source/bmalloc/mimalloc/mimalloc/src/arena.c",
+      "before": "6d8f16d215f9eedb79fe0574bca4a53937a0fe02c70957f6a5c35102a048e061",
+      "after": "7601c6b1a96ab7647aa4af8e440341d7e623817e98d6bd751dbd4e9cbdb72b58"
     }
   ],
   "webkit-ios6-pictures": [
