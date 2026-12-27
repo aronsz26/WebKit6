@@ -11,6 +11,6 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>NSPrincipalClass</key>
-	<string>WK6AppsController</string>
+	<string>WK6RootController</string>
 </dict>
 </plist>

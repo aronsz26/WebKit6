@@ -1,4 +1,4 @@
-// "Choose Apps" in the settings: one switch for each app that may use the engine
+// the page in the settings, and behind it one switch for each app that may use the engine
 #import <UIKit/UIKit.h>
 
 #define SETTINGS CFSTR("com.aronsz26.webkit6.safari")
@@ -12,6 +12,7 @@
 @interface PSListController : UIViewController {
     NSArray *_specifiers;
 }
+- (NSArray *)loadSpecifiersFromPlistName:(NSString *)name target:(id)target;
 @end
 @interface UIImage (WebKit6)
 + (UIImage *)_applicationIconImageForBundleIdentifier:(NSString *)app format:(int)format scale:(CGFloat)scale;
@@ -72,5 +73,84 @@ enum { SwitchCell = 6 };
 - (void)set:(id)value for:(PSSpecifier *)row {
     CFPreferencesSetAppValue((CFStringRef)[row propertyForKey:@"key"], value, SETTINGS);
     CFPreferencesAppSynchronize(SETTINGS);
+}
+@end
+
+#define REPORT "/private/var/lib/webkit6/webkit6-report"
+
+// what the program for the developer says. it may take a while, not on the main thread
+static NSString *Ask(const char *command) {
+    NSMutableData *said = [NSMutableData data];
+    FILE *pipe = popen(command, "r");
+    char bytes[4096];
+    for (size_t n; pipe && (n = fread(bytes, 1, sizeof bytes, pipe)) > 0;)
+        [said appendBytes:bytes length:n];
+    if (pipe)
+        pclose(pipe);
+    NSString *text = [[[NSString alloc] initWithData:said encoding:NSUTF8StringEncoding] autorelease];
+    return [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+}
+
+
+// the page itself, its rows are in Root.plist
+@interface WK6RootController : PSListController {
+    UIAlertView *_sending;
+    NSDate *_sent;
+}
+@end
+@implementation WK6RootController
+- (void)dealloc {
+    [_sending release];
+    [_sent release];
+    [super dealloc];
+}
+- (id)specifiers {
+    if (!_specifiers)
+        _specifiers = [[self loadSpecifiersFromPlistName:@"Root" target:self] copy];
+    return _specifiers;
+}
+- (void)tell:(NSString *)title message:(NSString *)message {
+    [[[[UIAlertView alloc] initWithTitle:title message:message delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil] autorelease] show];
+}
+- (void)sendReport:(id)sender {
+    (void)sender;
+    if (_sent && -[_sent timeIntervalSinceNow] < 60) {
+        [self tell:@"Report Already Sent" message:@"Please wait a minute before you send another one."];
+        return;
+    }
+    UIAlertView *alert = [[[UIAlertView alloc] initWithTitle:@"Send Report" message:@"What went wrong? (optional)" delegate:self
+                                           cancelButtonTitle:@"Cancel" otherButtonTitles:@"Send", nil] autorelease];
+    alert.alertViewStyle = UIAlertViewStylePlainTextInput;
+    [alert textFieldAtIndex:0].placeholder = @"e.g. example.com stays blank";
+    [alert show];
+}
+- (void)alertView:(UIAlertView *)alert didDismissWithButtonIndex:(NSInteger)index {
+    if (index == alert.cancelButtonIndex || _sending)
+        return;
+    NSString *note = [[[alert textFieldAtIndex:0].text copy] autorelease];
+    _sending = [[UIAlertView alloc] initWithTitle:@"Sending Report…" message:nil delegate:nil cancelButtonTitle:nil otherButtonTitles:nil];
+    [_sending show];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+        NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"webkit6-note.txt"];
+        [note ? note : @"" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        NSString *answer = [Ask([[NSString stringWithFormat:@REPORT " report '%@'", file] fileSystemRepresentation]) retain];
+        [[NSFileManager defaultManager] removeItemAtPath:file error:NULL];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [_sending dismissWithClickedButtonIndex:0 animated:NO];
+            [_sending release];
+            _sending = nil;
+            if ([answer hasPrefix:@"WK6-"]) {
+                [_sent release];
+                _sent = [[NSDate alloc] init];
+                [self tell:@"Report Sent" message:[NSString stringWithFormat:@"Thank you! The number of your report is\n%@\n\nMention it when you ask for help.", answer]];
+            } else if ([answer isEqualToString:@"error 429"])
+                [self tell:@"Report Not Sent" message:@"Too many reports from this network. Try again later."];
+            else
+                [self tell:@"Report Not Sent" message:@"The developer could not be reached. Check the internet connection."];
+            [answer release];
+        });
+        [pool drain];
+    });
 }
 @end

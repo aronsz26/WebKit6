@@ -85,15 +85,16 @@ far.run(['rsync', '-a', str(o), host+':'+R+'/loader.o'], check=True)
 far.run(['ssh', host, 'cd '+R+' && '+LD+' -dylib -install_name /Library/MobileSubstrate/DynamicLibraries/WebKit6Safari.dylib -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o loader.dylib loader.o -framework Foundation -framework UIKit -lobjc -lSystem'], check=True)
 far.run(['rsync', '-a', host+':'+R+'/loader.dylib', str(small)], check=True); subprocess.run([TC+'/ldid', '-S', str(small)], check=True)
 (sub/'WebKit6Safari.plist').write_text('{ Filter = { Bundles = ( "com.apple.UIKit" ); }; }\n')
+shutil.rmtree(out/'PreferenceBundles', ignore_errors=True)
 pane = out/'Preferences'; pane.mkdir(exist_ok=True); [shutil.copy('loader/'+n, pane/n) for n in ('WebKit6.plist', 'WebKit6.png', 'WebKit6@2x.png')]
-# the list of apps in the settings, and the page for the developer
-for name, info in (('WebKit6Prefs', 'Info.plist'), ('WebKit6Report', 'Report-Info.plist')):
+# the page in the settings
+for name in ('WebKit6Prefs',):
     box = out/('PreferenceBundles/'+name+'.bundle'); box.mkdir(parents=True, exist_ok=True); o = objdir/(name+'.o')
     subprocess.run(base+['-fno-objc-arc', '-fPIC', '-Os', '-Wall', '-Wextra', '-c', 'loader/prefs/'+name+'.m', '-o', str(o)], check=True)
     far.run(['rsync', '-a', str(o), host+':'+R+'/prefs.o'], check=True)
     far.run(['ssh', host, 'cd '+R+' && '+LD+' -bundle -undefined dynamic_lookup -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o prefs.bundle prefs.o -framework Foundation -framework CoreFoundation -framework UIKit -lobjc -lSystem'], check=True)
     far.run(['rsync', '-a', host+':'+R+'/prefs.bundle', str(box/name)], check=True); subprocess.run([TC+'/ldid', '-S', str(box/name)], check=True)
-    shutil.copy('loader/prefs/'+info, box/'Info.plist')
+    for n in ('prefs/Info.plist', 'prefs/Root.plist', 'WebKit6.png', 'WebKit6@2x.png'): shutil.copy('loader/'+n, box)
 # the relay for videos
 relay = out/'relay'; relay.mkdir(exist_ok=True); tool = relay/'webkit6-relay'; o = objdir/'relay.o'
 subprocess.run(base+['-Os', '-Wall', '-Wextra', '-c', 'safari/relay/relay.c', '-o', str(o)], check=True)

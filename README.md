@@ -32,13 +32,14 @@ Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connec
 - **Wi-Fi Login** and **Home Screen Websites**: on by default.
 - **All Apps**: off by default, turns the engine on in every app that shows websites. **Choose Apps** sets a single one. Close the app in the app switcher first.
 - **Large Scripts**: off by default. Very big JavaScript files are skipped because they make these phones slow and eat their memory. YouTube, sign-in pages, chats and captchas may always load them. A page that stays blank without them is tried again with them, in Private Browsing you are asked first. You can allow them for one more site with the share button in Safari.
-- **Diagnostics & Report**: how the engine is doing, a switch for sharing that and a button that sends a report to the developer
+- **Send Report to Developer**: write what went wrong, send it and get a number for your report
+- **Share Diagnostics**: on by default, see below
 
 If Safari or another app crashes three times right after starting, it goes back to Apple's engine by itself and tells you.
 
 ## Diagnostics
 
-Nothing is sent before you say yes. Safari asks once, and the switch is in Settings > WebKit6 > Diagnostics & Report.
+Diagnostics are on by default. The switch in Settings > WebKit6 turns them off.
 
 - **Share Diagnostics** sends once a day: a random number, the iPhone model, the iOS and WebKit6 version, free space, whether the engine runs, how often Safari crashed and how often iOS ended it
 - **Send Report to Developer** only sends when you tap it. It adds what you wrote, the last three crash reports of Safari, your WebKit6 switches and the list of installed packages. Web addresses, mail addresses and the device key Apple puts into crash reports are taken out first

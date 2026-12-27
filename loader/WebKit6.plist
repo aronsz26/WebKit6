@@ -4,127 +4,18 @@
 <dict>
 	<key>entry</key>
 	<dict>
+		<key>bundle</key>
+		<string>WebKit6Prefs</string>
 		<key>cell</key>
 		<string>PSLinkCell</string>
+		<key>detail</key>
+		<string>WK6RootController</string>
 		<key>icon</key>
 		<string>WebKit6.png</string>
+		<key>isController</key>
+		<true/>
 		<key>label</key>
 		<string>WebKit6</string>
 	</dict>
-	<key>items</key>
-	<array>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>footerText</key>
-			<string>Safari shows websites with the new engine. The switch takes effect when Safari starts again: close it in the app switcher.</string>
-			<key>label</key>
-			<string>Safari</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.aronsz26.webkit6.safari</string>
-			<key>key</key>
-			<string>Enabled</string>
-			<key>label</key>
-			<string>New Engine</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>footerText</key>
-			<string>Websites inside other apps. All Apps turns the engine on everywhere, Choose Apps sets a single one. An app has to be closed in the app switcher first. Apps with a sign-in from Google or Facebook may refuse the new engine, then leave them off.</string>
-			<key>label</key>
-			<string>Apps</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.aronsz26.webkit6.safari</string>
-			<key>key</key>
-			<string>App-com.apple.WebSheet</string>
-			<key>label</key>
-			<string>Wi-Fi Login</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.aronsz26.webkit6.safari</string>
-			<key>key</key>
-			<string>App-com.apple.webapp</string>
-			<key>label</key>
-			<string>Home Screen Websites</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<false/>
-			<key>defaults</key>
-			<string>com.aronsz26.webkit6.safari</string>
-			<key>key</key>
-			<string>AllApps</string>
-			<key>label</key>
-			<string>All Apps</string>
-		</dict>
-		<dict>
-			<key>bundle</key>
-			<string>WebKit6Prefs</string>
-			<key>cell</key>
-			<string>PSLinkCell</string>
-			<key>detail</key>
-			<string>WK6AppsController</string>
-			<key>isController</key>
-			<true/>
-			<key>label</key>
-			<string>Choose Apps</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>footerText</key>
-			<string>Large scripts make pages slow and need a lot of memory. For a single website use the share button in Safari.</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<false/>
-			<key>defaults</key>
-			<string>com.aronsz26.webkit6.safari</string>
-			<key>key</key>
-			<string>YZLargeScripts</string>
-			<key>label</key>
-			<string>Large Scripts</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-		</dict>
-		<dict>
-			<key>bundle</key>
-			<string>WebKit6Report</string>
-			<key>cell</key>
-			<string>PSLinkCell</string>
-			<key>detail</key>
-			<string>WK6DiagnosticsController</string>
-			<key>isController</key>
-			<true/>
-			<key>label</key>
-			<string>Diagnostics &amp; Report</string>
-		</dict>
-	</array>
-	<key>title</key>
-	<string>WebKit6</string>
 </dict>
 </plist>

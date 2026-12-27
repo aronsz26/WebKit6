@@ -1,6 +1,6 @@
 // webkit6-report: what the developer gets to know. on its own and with its own curl, so it works when the engine or safari do not.
 //   show          the numbers of the page in the settings, as json
-//   diagnostics   the same to the developer, once a day and only when somebody said yes. launchd starts it
+//   diagnostics   the same to the developer, once a day unless somebody switched it off. launchd starts it
 //   report FILE   everything that helps with a fault, FILE is what the person wrote. prints the number of the report
 #import <Foundation/Foundation.h>
 #import <CFNetwork/CFNetwork.h>
@@ -222,7 +222,8 @@ static long Send(NSDictionary *what, NSDictionary **answer) {
 }
 
 static int Diagnostics(void) {
-    if (![[Plist([PREFS stringByAppendingString:@".plist"]) objectForKey:@"ShareDiagnostics"] boolValue])
+    id share = [Plist([PREFS stringByAppendingString:@".plist"]) objectForKey:@"ShareDiagnostics"];
+    if (share && ![share boolValue])
         return 0;
     NSString *path = [PREFS stringByAppendingString:@".sent.plist"];
     NSTimeInterval since = [[NSDate date] timeIntervalSince1970] - [[Plist(path) objectForKey:@"sent"] doubleValue];
@@ -251,7 +252,7 @@ static int Report(NSString *file) {
     [report setObject:@"report" forKey:@"kind"];
     [report setObject:note ? [note length] > 2000 ? [note substringToIndex:2000] : note : @"" forKey:@"note"];
     [report setObject:[NSString stringWithFormat:@"all apps %d, single apps %d, large scripts %d, diagnostics %d", [[settings objectForKey:@"AllApps"] boolValue], apps,
-                       [[settings objectForKey:@"YZLargeScripts"] boolValue], [[settings objectForKey:@"ShareDiagnostics"] boolValue]] forKey:@"settings"];
+                       [[settings objectForKey:@"YZLargeScripts"] boolValue], ![settings objectForKey:@"ShareDiagnostics"] || [[settings objectForKey:@"ShareDiagnostics"] boolValue]] forKey:@"settings"];
     [report setObject:Clean(fault ? fault : @"") forKey:@"fault"];
     [report setObject:Packages() forKey:@"packages"];
     [report setObject:crashes forKey:@"crashReports"];

@@ -3,7 +3,7 @@ D=/private/var/lib/webkit6
 mkdir -p $D/data && chown mobile:mobile $D/data && chmod 700 $D/data || { echo "WebKit6 has no place for its data. Is the iPhone full?"; exit 1; }
 # hands videos to the system player
 launchctl list | grep -q com.aronsz26.webkit6.relay || launchctl load /Library/LaunchDaemons/com.aronsz26.webkit6.relay.plist 2>/dev/null
-# once a day, and only after a yes in safari or the settings
+# once a day, a switch in the settings turns it off
 launchctl list | grep -q com.aronsz26.webkit6.diagnostics || launchctl load /Library/LaunchDaemons/com.aronsz26.webkit6.diagnostics.plist 2>/dev/null
 # from builds before the package
 rm -f $D/fonts/AppleColorEmoji.ttf $D/NOTICE-Emoji.txt
