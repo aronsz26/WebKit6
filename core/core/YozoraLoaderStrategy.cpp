@@ -335,6 +335,8 @@ public:
     void detach()
     {
         m_loader = nullptr;
+        // an answer that waits holds the job, and the job the answer
+        auto waiting = WTF::move(m_responseCompletion);
         m_gather_timer.stop();
         m_gathered.clear();
         m_stale.reset();
@@ -346,6 +348,7 @@ public:
     }
     void defer(bool value)
     {
+        Ref protectedThis { *this };
         m_deferred = value;
         if (!value && m_responseCompletion) {
             auto completion = WTF::move(m_responseCompletion);
@@ -489,7 +492,7 @@ private:
                     loader->didFinishLoading(NetworkLoadMetrics::emptyMetrics());
                 detach();
             };
-            if (m_deferred)
+            if (m_deferred && m_loader)
                 m_responseCompletion = WTF::move(resume);
             else
                 resume();
@@ -722,7 +725,7 @@ private:
             return;
         loader->didReceiveResponse(WTF::move(parsed), [this, protectedThis, request = Ref { request }] {
             auto resume = [request] { request->completeDidReceiveResponse(); };
-            if (m_deferred)
+            if (m_deferred && m_loader)
                 m_responseCompletion = WTF::move(resume);
             else if (m_loader && !m_loader->reachedTerminalState())
                 resume();

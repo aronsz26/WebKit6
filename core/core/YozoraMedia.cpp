@@ -99,7 +99,8 @@ void push_request(yozora_core& core, const yozora_media_request& request)
             }
         }
     }
-    bool full = !done && queue.size() >= request_limit;
+    // a player that is not told to close stays for good
+    bool full = !done && queue.size() >= request_limit && request.command != YOZORA_MEDIA_CLOSE;
     if (!done && !full)
         queue.push_back(request);
     pthread_mutex_unlock(&core.lock);

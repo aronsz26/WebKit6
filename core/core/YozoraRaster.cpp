@@ -245,8 +245,10 @@ void traceBounds(const yozora_scene_layer& layer, const char* verdict, const SkR
         step(clip.x()), step(clip.y()), step(clip.width()), step(clip.height()), step(area.x()), step(area.y()), step(area.width()), step(area.height()),
         step(coverage.x()), step(coverage.y()), step(coverage.width()), step(coverage.height()));
     std::lock_guard<std::mutex> guard(lock);
+    if (lines >= 300)
+        return;
     auto& previous = last[layer.id];
-    if (previous == text || lines >= 300)
+    if (previous == text)
         return;
     previous = text;
     ++lines;

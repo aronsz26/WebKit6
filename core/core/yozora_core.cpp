@@ -62,6 +62,7 @@
 #include "HitTestResult.h"
 #include "LocalFrameInlines.h"
 #include "LocalFrameView.h"
+#include "CachedResource.h"
 #include "MemoryCache.h"
 #include "MemoryRelease.h"
 #include "PerformanceLogging.h"
@@ -486,6 +487,7 @@ static yozora_core* core_create(const char* fonts, const char* roots, char* erro
         return nullptr;
     update_screen(320, 480);
     auto* core = new yozora_core;
+    core->is_private = YozoraPrivateSession::active();
     // the pixel budget follows the device memory, a memory warning drops the cache and the scenes on top of that
     yozora_device device;
     yozora_device_info(&device);
@@ -906,20 +908,27 @@ static void core_destroy(yozora_core* core)
     core_resolve_external(*core, PolicyAction::Ignore);
     // a page that is only let go of stays whole: its listeners and observers hold the window and the window holds them. vimeo.com left 100 mb behind
     // with every tab that was closed
-    Vector<Ref<Document>> documents;
-    for (RefPtr<Frame> frame = core->page->mainFrame(); frame; frame = frame->tree().traverseNext()) {
-        if (RefPtr local = dynamicDowncast<LocalFrame>(frame.get()); local && local->document())
-            documents.append(*local->document());
+    {
+        Vector<Ref<Document>> documents;
+        for (RefPtr<Frame> frame = core->page->mainFrame(); frame; frame = frame->tree().traverseNext()) {
+            if (RefPtr local = dynamicDowncast<LocalFrame>(frame.get()); local && local->document())
+                documents.append(*local->document());
+        }
+        // the private session is over (or began) before its pages are gone, what their last scripts send would go with the wrong cookies
+        if (core->is_private != YozoraPrivateSession::active())
+            core->page->settings().setScriptEnabled(false);
+        Ref main = *core->page->localMainFrame();
+        main->loader().stopAllLoaders();
+        // the unload scripts still run in here and can ask the core for things
+        main->loader().detachFromParent();
+        for (auto& document : documents)
+            document->removeAllEventListeners();
     }
-    Ref main = *core->page->localMainFrame();
-    main->loader().stopAllLoaders();
     setYozoraHistoryLoad(*core->page, false);
     setYozoraDesktopPage(*core->page, false);
+    core_resolve_external(*core, PolicyAction::Ignore);
     core->graphics_root = nullptr;
     core->raster.reset();
-    main->loader().detachFromParent();
-    for (auto& document : documents)
-        document->removeAllEventListeners();
     core->page = nullptr;
     yozora_navigation_destroy(core->navigation);
     delete core;
@@ -1402,8 +1411,12 @@ static int reload_as(yozora_core* core, LoadKind kind)
         auto acknowledge = makeScopeExit([&] { load_started(*core); });
         core->page->localMainFrame()->loader().stopAllLoaders();
         // scripts that were left out stay in memory as failed ones, and the page that may have them now got those
-        if (core->skipped_scripts.load())
-            MemoryCache::singleton().evictResources();
+        if (core->skipped_scripts.load()) {
+            MemoryCache::singleton().forEachResource([&](auto& resource) {
+                if (resource.type() == CachedResource::Type::Script && core->refused_scripts.contains(resource.url().string()))
+                    MemoryCache::singleton().remove(resource);
+            });
+        }
         if (yozora_navigation_reload(core->navigation, &core->token) != YOZORA_OK)
             return;
         yozora_navigation_snapshot snapshot;
@@ -2522,7 +2535,7 @@ extern "C" void yozora_core_set_page_zoom(yozora_core* core, int percent, int fo
     percent = yozora_zoom_clamp_fit(percent);
     focal_y = std::clamp(focal_y, 0, 16384);
     YozoraCoreThread::post([core, percent, focal_y] {
-        if (core->page_zoom_percent == percent)
+        if (!yozora_core_is_live(core) || core->page_zoom_percent == percent)
             return;
         RefPtr frame = core->page->localMainFrame();
         RefPtr view = frame ? frame->view() : nullptr;
@@ -3587,6 +3600,7 @@ extern "C" int yozora_core_set_composition(yozora_core* core, const char* text, 
 {
     if (!core || !text || yozora_core_input_kind(core) == YOZORA_INPUT_NONE)
         return 0;
+    core->last_input_ms = steady_ms();
     std::string copy(text);
     unsigned start = caret_start < 0 ? 0 : static_cast<unsigned>(caret_start);
     unsigned end = caret_end < caret_start ? start : static_cast<unsigned>(caret_end);
@@ -3614,6 +3628,7 @@ extern "C" int yozora_core_confirm_composition(yozora_core* core, const char* te
 {
     if (!core || yozora_core_input_kind(core) == YOZORA_INPUT_NONE)
         return 0;
+    core->last_input_ms = steady_ms();
     bool replace = text != nullptr;
     std::string copy(text ? text : "");
     YozoraCoreThread::post([core, copy, replace] {
@@ -3645,7 +3660,8 @@ extern "C" void yozora_core_reveal_input(yozora_core* core)
 // everything goes
 static void release_memory_on_core(bool everything)
 {
-    if (live_cores().isEmpty())
+    // the last page may just have gone, its garbage has not
+    if (!script_vm.load())
         return;
     for (auto* core : live_cores()) {
         if (everything) {
@@ -3686,15 +3702,15 @@ extern "C" void yozora_release_memory_async(void)
     });
 }
 
-static unsigned footprint_mb();
+static unsigned held_mb();
 
 extern "C" void yozora_sweep_memory_async(void)
 {
     YozoraCoreThread::post([] {
         long long start = steady_ms();
-        unsigned before = footprint_mb();
+        unsigned before = held_mb();
         release_memory_on_core(false);
-        std::fprintf(stderr, "yozora: memory swept, %u to %u MB in %lld ms\n", before, footprint_mb(), steady_ms() - start);
+        std::fprintf(stderr, "yozora: memory swept, %u to %u MB in %lld ms\n", before, held_mb(), steady_ms() - start);
     });
 }
 
@@ -3718,10 +3734,7 @@ static unsigned footprint_mb()
 static unsigned footprint_mb() { return 0; }
 #endif
 
-extern "C" unsigned yozora_memory_mb(void) { return footprint_mb(); }
-
-// what the whole phone can still give: free pages and the ones of files, which come back from the disk. the resident size says little when it gets tight,
-// the kernel takes pages out of the map that it cannot write anywhere, and they stay in use: 117 mb were counted when 270 were held
+// what the whole phone can still give: free pages, the ones of files, which come back from the disk, and the ones an app gave up
 static unsigned available_mb()
 {
 #if defined(__APPLE__) && !defined(__LP64__)
@@ -3738,6 +3751,20 @@ static unsigned available_mb()
 
 extern "C" unsigned yozora_memory_left_mb(void) { return available_mb(); }
 
+// memory that was given back counts as resident until the kernel has a use for it, so this goes by what the phone has less than it had
+static unsigned held_mb()
+{
+    static std::atomic<unsigned> most { 0 };
+    unsigned resident = footprint_mb(), left = available_mb();
+    if (!left)
+        return resident;
+    if (left > most)
+        most = left;
+    return std::min(resident, most - left);
+}
+
+extern "C" unsigned yozora_memory_mb(void) { return held_mb(); }
+
 // 0 there is room, 1 the tabs nobody sees should go, 2 the page on screen should give back what it can. short of memory a 4S ends the apps that wait
 // for calls and starts them again at once, that takes what was won: a tab that rests goes well before that
 extern "C" int yozora_memory_tight(void)
@@ -3751,12 +3778,18 @@ extern "C" int yozora_memory_tight(void)
     return left < (small ? 60 : 170) ? 2 : left < (small ? 160 : 260) ? 1 : 0;
 }
 
-// the page goes on meanwhile, only the end of the collection stops it for a moment
+namespace JSC { void yozoraForgetScripts(VM&); }
+
+// the page goes on meanwhile, only the end of the collection stops it for a moment. what the page before left in the caches would keep its scripts alive:
+// tiktok.com still had 125 mb a minute after it was gone
 static void collect_quietly()
 {
     YozoraCoreThread::post([] {
+        YozoraBytecodeCache::flush(0);
+        MemoryCache::singleton().pruneDeadResourcesToSize(0);
         Ref vm = WebCore::commonVM();
         JSC::JSLockHolder lock(vm);
+        JSC::yozoraForgetScripts(vm.get());
         vm->heap.collectAsync(JSC::CollectionScope::Full);
     });
 }
@@ -3770,7 +3803,21 @@ static void collect_async(unsigned before)
         if (!vm->heap.currentThreadIsDoingGCWork())
             vm->heap.collectNow(JSC::Sync, JSC::CollectionScope::Full);
         WTF::releaseFastMallocFreeMemory();
-        std::fprintf(stderr, "yozora: scripts swept in %lld ms, %u to %u MB\n", steady_ms() - start, before, footprint_mb());
+        std::fprintf(stderr, "yozora: scripts swept in %lld ms, %u to %u MB\n", steady_ms() - start, before, held_mb());
+    });
+}
+
+// the wrappers of a page only let go of it when they are swept, and what it held is garbage after that: collections that take their time do not get there.
+// not while a finger is on the page
+static void collect_thoroughly(unsigned before)
+{
+    YozoraCoreThread::post([before] {
+        bool touched = false;
+        for (auto* core : live_cores())
+            touched = touched || steady_ms() - core->last_input_ms.load() < 3000;
+        if (!touched)
+            collect_async(before);
+        collect_quietly();
     });
 }
 
@@ -3782,9 +3829,9 @@ extern "C" int yozora_watch_memory(void)
     static yozora_device device;
     if (!device.memory_mb)
         yozora_device_info(&device);
-    unsigned memory = device.memory_mb, now_mb = footprint_mb();
+    unsigned memory = device.memory_mb, resident = footprint_mb(), now_mb = held_mb();
     long long now = steady_ms();
-    if (!now_mb)
+    if (!resident)
         return 0;
     // of 512 mb the system keeps more than a third for itself and the app is ended before it holds the half
     const unsigned crowded = memory < 900 ? memory * 2 / 5 : memory / 2, grown = memory < 900 ? 50 : 80;
@@ -3800,7 +3847,7 @@ extern "C" int yozora_watch_memory(void)
     bool swept = false;
     // the tiles on screen stay, a warning of the system soon after may take them too. more often than every ten seconds a page that needs all of
     // it would do nothing else
-    if (now - last > 10000 && now_mb > memory / 8 && yozora_memory_tight() == 2) {
+    if (now - last > 10000 && resident > memory / 8 && yozora_memory_tight() == 2) {
         last = now;
         measure = now + 3000;
         replaced_ms = 0;
@@ -3821,22 +3868,22 @@ extern "C" int yozora_watch_memory(void)
         again = 0;
     if (again && now >= again) {
         again = 0;
-        if (now_mb > memory / 5) {
-            collect_quietly();
+        if (resident > memory / 8) {
+            collect_thoroughly(now_mb);
             trim = now + 2500;
         }
     }
     if (replaced && now - replaced > 4000) {
         again = now + 6000;
         replaced_ms = 0;
-        if (now_mb > memory / 8) {
+        if (resident > memory / 8) {
             collect_quietly();
             trim = now + 2500;
         }
     }
     // a page that stays gives back what it does not use any more
     static long long given;
-    if (!trim && now - given > 15000 && now - last > 5000 && now_mb > memory / 8 && yozora_memory_tight())
+    if (!trim && now - given > 15000 && now - last > 5000 && resident > memory / 8 && yozora_memory_tight())
         trim = now;
     if (trim && now >= trim) {
         trim = 0;
@@ -3852,7 +3899,7 @@ extern "C" int yozora_watch_memory(void)
                     core->raster->trimUnused();
             }
             WTF::releaseFastMallocFreeMemory();
-            std::fprintf(stderr, "yozora: free memory given back in %lld ms, %u to %u MB\n", steady_ms() - start, now_mb, footprint_mb());
+            std::fprintf(stderr, "yozora: free memory given back in %lld ms, %u to %u MB\n", steady_ms() - start, now_mb, held_mb());
         });
     }
     if (replaced && replaced != early && now - replaced > 400 && (now_mb > memory / 3 || yozora_memory_tight())) {
@@ -4063,9 +4110,10 @@ extern "C" void yozora_flush_site_data(void)
     YozoraCoreThread::call([] { YozoraStorage::flush(); });
 }
 
+// not waited for: a page can sit in an alert, and the thread that asks here is the one that answers it
 extern "C" void yozora_clear_site_data(void)
 {
-    YozoraCoreThread::call([] {
+    YozoraCoreThread::post([] {
         YozoraCookies::clear();
         YozoraStorage::clear();
         YozoraIDB::clear();
@@ -4102,7 +4150,7 @@ extern "C" int yozora_private_session(void)
 
 extern "C" void yozora_clear_private_session(void)
 {
-    YozoraCoreThread::call([] {
+    YozoraCoreThread::post([] {
         YozoraCookies::clearPrivate();
         YozoraStorage::clearPrivate();
         YozoraIDB::clearPrivate();
@@ -4142,7 +4190,7 @@ extern "C" int yozora_set_bytecode_cache(const char* directory, size_t max_bytes
 
 extern "C" void yozora_clear_bytecode_cache(void)
 {
-    YozoraCoreThread::call([] { YozoraBytecodeCache::clear(); });
+    YozoraCoreThread::post([] { YozoraBytecodeCache::clear(); });
 }
 
 extern "C" void yozora_flush_bytecode_cache(void)

@@ -114,6 +114,8 @@ static NSTimer *YZPulse;
     void (^_pending)(void);
     BOOL _creating;
     CFTimeInterval _parkedAt, _hiddenAt;
+    CFTimeInterval _triedAt; // large scripts, and the load that got them
+    unsigned _triedPage;
     BOOL _unseen, _wasShown;
     CFTimeInterval _lastScene;
     CFTimeInterval _lastPicture;
@@ -154,6 +156,10 @@ static NSTimer *YZPulse;
     NSString *_sheetImage;
     YZSheet *_control;
     YZFilePicker *_picker;
+    void (^_giveUpInput)(void); // tells the page that a picker went without an answer
+    yozora_geolocation_request _place;
+    BOOL _placeWaits;
+    unsigned _placePage;
     NSMutableDictionary *_players;
     YZVideoController *_video;
     unsigned _leavingVideo;
@@ -216,7 +222,7 @@ static void YZScriptsAdd(NSMutableDictionary *state, NSString *host, NSString *l
     NSMutableArray *hosts = [NSMutableArray arrayWithArray:[state objectForKey:list]];
     [hosts removeObject:host];
     [hosts addObject:host];
-    if ([hosts count] > 50)
+    if ([hosts count] > 200)
         [hosts removeObjectAtIndex:0];
     [state setObject:hosts forKey:list];
 }
@@ -477,7 +483,8 @@ static void YZStartEngine(void) {
     YZSafariPage *active = [self activePage];
     NSString *host = [YZScripts() objectForKey:@"tried"];
     // somebody went on to another page, or it runs for a while
-    if (![host isEqualToString:[active host]] || time - YZTriedAt > 90) {
+    if (!active || active->_triedAt != YZTriedAt || ![host isEqualToString:[active host]] || time - YZTriedAt > 90
+        || yozora_core_navigations(active->_core) > active->_triedPage) {
         YZScriptsWentWell();
         return;
     }
@@ -607,6 +614,9 @@ static void YZStartEngine(void) {
     [_rows release];
     [_findText release];
     [_refused release];
+    [_sheetLink release];
+    [_sheetImage release];
+    [_giveUpInput release];
     [_photos release];
     _opener.delegate = nil;
     [_opener release];
@@ -674,7 +684,8 @@ static void YZStartEngine(void) {
         return;
     _creating = YES;
     NSString *fonts = [YZSafariResources stringByAppendingPathComponent:@"fonts"], *roots = [YZCertificates rootsPath];
-    [self retain];
+    // __block is not retained: the thread behind would otherwise be the last to let go of the page, and views only go on the main thread
+    __block YZSafariPage *page = [self retain];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
         NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
         char error[256] = { 0 };
@@ -682,8 +693,8 @@ static void YZStartEngine(void) {
         if (!core)
             NSLog(@"webkit6: no core: %s", error);
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self coreMade:core];
-            [self release];
+            [page coreMade:core];
+            [page release];
         });
         [pool drain];
     });
@@ -724,8 +735,20 @@ static void YZStartEngine(void) {
     [self layout];
 }
 
+// the page waits for an answer to all it asked, a tab that is hidden meanwhile could not rest otherwise
 - (void)closeQuestions {
     yozora_core_drop_dialog(_core);
+    if (_alert && _alertKind == YZAlertAuth)
+        yozora_core_auth_respond(_core, _alertID, NULL, NULL);
+    // a no would be kept for the site, so it is asked again when the tab is back
+    if (_alert && _alertKind == YZAlertPlace) {
+        _placeWaits = YES;
+        _placePage = yozora_core_navigations(_core);
+    }
+    if (_giveUpInput) {
+        _giveUpInput();
+        [self inputDone];
+    }
     _alert.delegate = nil;
     [_alert dismissWithClickedButtonIndex:_alert.cancelButtonIndex animated:NO];
     [_alert release];
@@ -747,6 +770,15 @@ static void YZStartEngine(void) {
         [picker cancel];
         [picker release];
     }
+}
+
+- (void)giveUpInputWith:(void (^)(void))work {
+    [self inputDone];
+    _giveUpInput = [work copy];
+}
+- (void)inputDone {
+    [_giveUpInput release];
+    _giveUpInput = nil;
 }
 
 - (void)destroyCore {
@@ -778,6 +810,7 @@ static void YZStartEngine(void) {
     _core = NULL;
     _hasScene = NO;
     _finding = 0;
+    _placeWaits = NO;
     if (_loading)
         [self finishLoadingFailed:NO];
     yozora_core_destroy_async(core);
@@ -785,8 +818,9 @@ static void YZStartEngine(void) {
 
 // the tab gives its page back. safari does not notice, so it is loaded again when the tab is seen
 - (void)drop {
-    if (_core || _pending)
-        _dropped = YES;
+    if (!_core && !_pending)
+        return;
+    _dropped = YES;
     CGSize page = _view.bounds.size;
     UIImage *picture = page.width > 0 ? [self pictureOfSize:CGSizeMake(160, floorf(160 * page.height / page.width))] : nil;
     if (picture) {
@@ -902,10 +936,10 @@ static void YZStartEngine(void) {
     if (!_core)
         return;
     yozora_core *core = _core;
-    [self retain];
+    __block YZSafariPage *page = [self retain];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         free(yozora_core_run_script(core, [source UTF8String]));
-        dispatch_async(dispatch_get_main_queue(), ^{ [self release]; });
+        dispatch_async(dispatch_get_main_queue(), ^{ [page release]; });
     });
 }
 
@@ -928,6 +962,8 @@ static void YZStartEngine(void) {
         return;
     if (!_rows)
         _rows = [[NSMutableDictionary alloc] init];
+    if ([_rows count] >= 100)
+        [_rows removeObjectForKey:[[_rows keyEnumerator] nextObject]];
     [_rows setObject:[NSNumber numberWithInt:row] forKey:[self rowKeyAt:_base + _current url:_entryURL]];
 }
 
@@ -1180,7 +1216,9 @@ static void YZStartEngine(void) {
     yozora_load_state state = yozora_core_state(_core);
     // one that was left while it loads gets a moment, one that was opened behind the page time to finish
     BOOL small = [[NSProcessInfo processInfo] physicalMemory] < 700ULL * 1024 * 1024;
-    if (state == YOZORA_LOAD_LOADING && !_popup && time - _hiddenAt > (!_wasShown ? 60 : small ? 12 : 25)) {
+    // what is not in the list of the tab yet could not be loaded again
+    BOOL known = _entries && [_entryURL isEqualToString:_url];
+    if (state == YOZORA_LOAD_LOADING && !_popup && known && time - _hiddenAt > (!_wasShown ? 60 : small ? 12 : 25)) {
         [self drop];
         return;
     }
@@ -1408,7 +1446,7 @@ static void YZStartEngine(void) {
         return;
     }
     yozora_core *core = _core;
-    [self retain];
+    __block YZSafariPage *page = [self retain];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
         char *answer = yozora_core_run_script(core, "(function(){var s=0,n=0,p=document.querySelectorAll('p,pre'),i,l;for(i=0;i<p.length&&i<400;i++){"
             "if(!p[i].offsetParent||p[i].closest('li,footer,nav,aside'))continue;l=p[i].textContent.trim().length;if(l>=140){s+=Math.sqrt(l-140);n++}}"
@@ -1416,11 +1454,11 @@ static void YZStartEngine(void) {
         BOOL found = answer && !strcmp(answer, "yes");
         free(answer);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (found && core == _core && _state == YOZORA_LOAD_COMPLETE) {
-                _article = YES;
-                [self showReaderButton];
+            if (found && core == page->_core && page->_state == YOZORA_LOAD_COMPLETE) {
+                page->_article = YES;
+                [page showReaderButton];
             }
-            [self release];
+            [page release];
         });
     });
 }
@@ -1438,16 +1476,16 @@ static void YZStartEngine(void) {
     yozora_core *core = _core;
     NSString *address = [[_url copy] autorelease];
     _readerComes = YES;
-    [self retain];
+    __block YZSafariPage *page = [self retain];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         char *html = yozora_core_reader_page(core, "{\"theme\":\"light\",\"accent\":\"#2a5db0\",\"fontPercent\":100}");
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!html || core != _core || ![address isEqualToString:_url] || !yozora_core_load_html(core, html, strlen(html), [address UTF8String])) {
-                _readerComes = _article = NO;
-                [self showReaderButton];
+            if (!html || core != page->_core || ![address isEqualToString:page->_url] || !yozora_core_load_html(core, html, strlen(html), [address UTF8String])) {
+                page->_readerComes = page->_article = NO;
+                [page showReaderButton];
             }
             free(html);
-            [self release];
+            [page release];
         });
     });
 }
@@ -1549,18 +1587,19 @@ static void YZStartEngine(void) {
 
 - (BOOL)tryLargeScripts {
     NSString *host = [self host];
-    if (![host length])
+    // a private page asks, nothing of it is written down
+    if (![host length] || yozora_private_session())
         return NO;
-    if (!yozora_private_session()) {
-        NSMutableDictionary *state = YZScripts();
-        if ([[state objectForKey:@"ask"] containsObject:host])
-            return NO;
-        YZScriptsAdd(state, host, @"pass");
-        [state setObject:host forKey:@"tried"];
-        if (![state writeToFile:YZScriptsFile() atomically:YES])
-            return NO;
-        YZTriedAt = CACurrentMediaTime();
-    }
+    NSMutableDictionary *state = YZScripts();
+    // it has them already and stays empty
+    if ([[state objectForKey:@"ask"] containsObject:host] || [[state objectForKey:@"pass"] containsObject:host])
+        return NO;
+    YZScriptsAdd(state, host, @"pass");
+    [state setObject:host forKey:@"tried"];
+    if (![state writeToFile:YZScriptsFile() atomically:YES])
+        return NO;
+    _triedAt = YZTriedAt = CACurrentMediaTime();
+    _triedPage = yozora_core_navigations(_core) + 1;
     if ([[NSProcessInfo processInfo] physicalMemory] < 700ULL * 1024 * 1024)
         [YZSafariPage dropHiddenPages];
     yozora_large_scripts_pass_site([host UTF8String]);
@@ -1629,10 +1668,11 @@ static void YZStartEngine(void) {
         [self askKind:YZAlertAuth title:[NSString stringWithUTF8String:auth.host] message:message confirm:YZSafariText(@"Log In")];
         return;
     }
-    yozora_geolocation_request place;
-    if (yozora_core_take_geolocation_request(_core, &place)) {
-        _alertID = place.id;
-        [self askKind:YZAlertPlace title:[NSString stringWithUTF8String:place.origin] message:YZSafariText(@"May this website use your current location?")
+    BOOL again = _placeWaits && _placePage == yozora_core_navigations(_core);
+    _placeWaits = NO;
+    if (again || yozora_core_take_geolocation_request(_core, &_place)) {
+        _alertID = _place.id;
+        [self askKind:YZAlertPlace title:[NSString stringWithUTF8String:_place.origin] message:YZSafariText(@"May this website use your current location?")
               confirm:YZSafariText(@"Allow")];
         return;
     }
@@ -1723,9 +1763,11 @@ static void YZStartEngine(void) {
         }
         if (list[i].state == YOZORA_DOWNLOAD_FAILED) {
             yozora_download_forget(list[i].id);
+            if ([_photos count])
+                [_photos removeObject:[_photos anyObject]];
             [self tell:YZTCore([NSString stringWithUTF8String:list[i].error])];
         }
-        if (list[i].state == YOZORA_DOWNLOAD_DONE && !_opener && ![self root].presentedViewController) {
+        if (list[i].state == YOZORA_DOWNLOAD_DONE && !_opener && !_alert && !_sheet && !_control && !_picker && ![self root].presentedViewController) {
             yozora_download_forget(list[i].id);
             [self openFile:[NSString stringWithUTF8String:list[i].path]];
         }
@@ -1780,13 +1822,15 @@ static void YZStartEngine(void) {
             [flags addObject:[NSNumber numberWithInt:choice->items[i].flags]];
         }
         unsigned identifier = choice->id;
+        [self giveUpInputWith:choice->multiple ? ^{ yozora_core_choices_respond(core, identifier, NULL, -1); } : ^{ yozora_core_choice_respond(core, identifier, -1); }];
         if (choice->multiple)
             _control = [[YZPickers presentMultipleChoicesInView:host title:nil texts:texts flags:flags bottomInset:0 completion:^(NSIndexSet *chosen) {
                 [_control release];
                 _control = nil;
+                [self inputDone];
                 int indexes[YOZORA_CHOICE_MAX];
                 int count = chosen ? 0 : -1;
-                for (NSUInteger index = [chosen firstIndex]; index != NSNotFound && count < YOZORA_CHOICE_MAX; index = [chosen indexGreaterThanIndex:index])
+                for (NSUInteger index = chosen ? [chosen firstIndex] : NSNotFound; index != NSNotFound && count < YOZORA_CHOICE_MAX; index = [chosen indexGreaterThanIndex:index])
                     indexes[count++] = (int)index;
                 yozora_core_choices_respond(core, identifier, indexes, count);
             }] retain];
@@ -1794,6 +1838,7 @@ static void YZStartEngine(void) {
             _control = [[YZPickers presentChoicesInView:host title:nil texts:texts flags:flags selected:choice->selected bottomInset:0 completion:^(NSInteger index) {
                 [_control release];
                 _control = nil;
+                [self inputDone];
                 yozora_core_choice_respond(core, identifier, (int)index);
             }] retain];
         return;
@@ -1808,6 +1853,7 @@ static void YZStartEngine(void) {
                 return;
             YZFilePicker *done = _picker;
             _picker = nil;
+            [self inputDone];
             const char *list[64];
             int count = 0;
             for (NSString *path in paths) {
@@ -1818,15 +1864,18 @@ static void YZStartEngine(void) {
             [done release];
         }];
         _picker = picker;
+        [self giveUpInputWith:^{ yozora_core_files_respond(core, identifier, NULL, 0); }];
         [picker present];
         return;
     }
     yozora_color_request color;
     if (yozora_core_take_color(core, &color)) {
         unsigned identifier = color.id;
+        [self giveUpInputWith:^{ yozora_core_color_respond(core, identifier, NULL); }];
         _control = [[YZPickers presentColorInView:host value:[NSString stringWithUTF8String:color.value] bottomInset:0 completion:^(NSString *hex) {
             [_control release];
             _control = nil;
+            [self inputDone];
             yozora_core_color_respond(core, identifier, [hex UTF8String]);
         }] retain];
         return;
@@ -1834,10 +1883,12 @@ static void YZStartEngine(void) {
     yozora_date_request date;
     if (yozora_core_take_date(core, &date)) {
         unsigned identifier = date.id;
+        [self giveUpInputWith:^{ yozora_core_date_respond(core, identifier, NULL); }];
         _control = [[YZPickers presentDateInView:host type:[NSString stringWithUTF8String:date.type] value:[NSString stringWithUTF8String:date.value]
                                          minimum:date.minimum maximum:date.maximum step:date.step bottomInset:0 completion:^(NSString *value) {
             [_control release];
             _control = nil;
+            [self inputDone];
             yozora_core_date_respond(core, identifier, [value UTF8String]);
         }] retain];
     }
@@ -1888,7 +1939,13 @@ static void YZStartEngine(void) {
     [controller shutDown];
     unsigned mediaID = controller.mediaID;
     _leavingVideo = mediaID;
-    [[self root] dismissViewControllerAnimated:animated completion:^{
+    UIViewController *root = [self root];
+    if (!root) {
+        _leavingVideo = 0;
+        [controller release];
+        return;
+    }
+    [root dismissViewControllerAnimated:animated completion:^{
         if (_leavingVideo == mediaID)
             _leavingVideo = 0;
         [controller release];
