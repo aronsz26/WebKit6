@@ -1,0 +1,248 @@
+--- a/Source/JavaScriptCore/heap/FastMallocAlignedMemoryAllocator.cpp
++++ b/Source/JavaScriptCore/heap/FastMallocAlignedMemoryAllocator.cpp
+@@ -28,7 +28,7 @@
+ 
+ #include <wtf/FastMalloc.h>
+ 
+-#if PLATFORM(YOZORA) && OS(DARWIN) && CPU(ARM64)
++#if PLATFORM(YOZORA) && OS(DARWIN)
+ #define YOZORA_BLOCK_POOL 1
+ #include "MarkedBlock.h"
+ #include <array>
+@@ -47,10 +47,10 @@
+ class YozoraBlockPool {
+ public:
+     static constexpr size_t block = MarkedBlock::blockSize;
+-    static constexpr size_t chunk = 4 * MB;
++    static constexpr size_t chunk = sizeof(void*) == 8 ? 4 * MB : 1 * MB;
+     static constexpr size_t words = chunk / block / 64;
+     // that many stay ready, a collection frees and takes many in turn
+-    static constexpr size_t warm = 8 * MB / block;
++    static constexpr size_t warm = (sizeof(void*) == 8 ? 8 * MB : 1 * MB) / block;
+ 
+     static YozoraBlockPool& singleton()
+     {
+@@ -84,7 +84,7 @@
+                 --best->warm;
+                 --m_warm;
+             } else if (best->returnedBits[word] & mask)
+-                madvise(result, block, MADV_FREE_REUSE);
++                reuse(result);
+             best->returnedBits[word] &= ~mask;
+             best->freeBits[word] &= ~mask;
+             --best->free;
+@@ -117,13 +117,22 @@
+             ++owner.warm;
+             ++m_warm;
+         } else {
+-            madvise(pointer, block, MADV_FREE_REUSABLE);
++            giveBack(pointer);
+             owner.returnedBits[index / 64] |= mask;
+         }
+         return true;
+     }
+ 
+ private:
++#if CPU(ARM)
++    // ios 6 keeps pages an advice gave up, a new mapping frees them
++    static void giveBack(void* pointer) { mmap(pointer, block, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE | MAP_ANON, -1, 0); }
++    static void reuse(void*) { }
++#else
++    static void giveBack(void* pointer) { madvise(pointer, block, MADV_FREE_REUSABLE); }
++    static void reuse(void* pointer) { madvise(pointer, block, MADV_FREE_REUSE); }
++#endif
++
+     struct Chunk {
+         WTF_DEPRECATED_MAKE_STRUCT_FAST_ALLOCATED(Chunk);
+         char* base { nullptr };
+--- a/Source/bmalloc/mimalloc/mimalloc/include/mimalloc/types.h
++++ b/Source/bmalloc/mimalloc/mimalloc/include/mimalloc/types.h
+@@ -119,6 +119,11 @@
+ // Enable large pages for objects between 64KiB and 512KiB.
+ // This should perhaps be disabled by default as for many workloads the block sizes above 64 KiB
+ // are quite random which can lead to too many partially used large pages (but see issue #1104).
++// yozora: ios 6, where an app may hold little. what is free inside of a page goes back to the system too, see `mi_page_punch`
++#if defined(__APPLE__) && defined(__arm__)
++#define MI_YOZORA_HOLES  1
++#define MI_ENABLE_LARGE_PAGES  0
++#endif
+ #ifndef MI_ENABLE_LARGE_PAGES
+ #define MI_ENABLE_LARGE_PAGES  1
+ #endif
+@@ -379,6 +384,9 @@
+   struct mi_page_s*         prev;              // previous page owned by the theap with the same `block_size`
+   size_t                    slice_committed;   // committed size relative to the first arena slice of the page data (or 0 if the page is fully committed already)
+   mi_memid_t                memid;             // const: provenance of the page memory
++  #if MI_YOZORA_HOLES
++  uint32_t                  holes;             // system pages given back, the blocks that start in them are in no list until then
++  #endif
+ } mi_page_t;
+ 
+ 
+--- a/Source/bmalloc/mimalloc/mimalloc/include/mimalloc/internal.h
++++ b/Source/bmalloc/mimalloc/mimalloc/include/mimalloc/internal.h
+@@ -280,6 +280,9 @@
+ void          _mi_deferred_free(mi_theap_t* theap, bool force);
+ 
+ void          _mi_page_free_collect(mi_page_t* page, bool force);
++#if MI_YOZORA_HOLES
++size_t        _mi_page_punch(mi_page_t* page);
++#endif
+ void          _mi_page_free_collect_partly(mi_page_t* page, mi_block_t* head);
+ mi_decl_nodiscard bool _mi_page_init(mi_theap_t* theap, mi_page_t* page);
+ bool          _mi_page_queue_is_valid(mi_theap_t* theap, const mi_page_queue_t* pq);
+--- a/Source/bmalloc/mimalloc/mimalloc/src/page.c
++++ b/Source/bmalloc/mimalloc/mimalloc/src/page.c
+@@ -196,6 +196,112 @@
+   return true;
+ }
+ 
++#if MI_YOZORA_HOLES
++#include <sys/mman.h>
++#define YZ_PAGE  ((size_t)4096)
++#define YZ_GONE  ((uintptr_t)0x59A5C0DE)
++
++static void yz_give_back(uint8_t* start, size_t size) {
++  // no advice frees a page on ios 6, a new mapping does. it reads as zeros
++  mmap(start, size, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE | MAP_ANON, -1, 0);
++}
++
++// the blocks that start in one of the given pages, back into the empty free list
++static void mi_page_refill(mi_page_t* page) {
++  const size_t bsize = page->block_size;
++  while (page->free == NULL && page->holes != 0) {
++    const size_t index = mi_ctz(page->holes);
++    page->holes &= page->holes - 1;
++    const size_t from = (size_t)((uint8_t*)page + index*YZ_PAGE - page->page_start);
++    size_t i = (from + bsize - 1) / bsize;
++    mi_block_t* tail = NULL;
++    for (; i < page->capacity && i*bsize < from + YZ_PAGE; i++) {
++      mi_block_t* const block = (mi_block_t*)(page->page_start + i*bsize);
++      mi_block_set_next(page, block, NULL);
++      if (tail == NULL) { page->free = block; } else { mi_block_set_next(page, tail, block); }
++      tail = block;
++    }
++    page->free_is_zero = false;
++  }
++}
++
++// nothing in here can move, so one block in use kept all of a page that a loading site had filled. only the owner may call this
++size_t _mi_page_punch(mi_page_t* page) {
++  const size_t bsize = page->block_size;
++  size_t given = 0;
++  if (page->used == 0 || page->used == page->capacity || page->memid.is_pinned) return 0;
++  if (bsize > MI_SMALL_MAX_OBJ_SIZE) {
++    // the first word of a block is its link, the system pages behind that one can go
++    for (mi_block_t* block = page->free; block != NULL; block = mi_block_next(page, block)) {
++      uintptr_t* const word = (uintptr_t*)block;
++      uint8_t* const start = (uint8_t*)_mi_align_up((uintptr_t)block + 2*sizeof(uintptr_t), YZ_PAGE);
++      uint8_t* const end = (uint8_t*)_mi_align_down((uintptr_t)block + bsize, YZ_PAGE);
++      if (end <= start || word[1] == (YZ_GONE ^ (uintptr_t)block)) continue;
++      yz_give_back(start, end - start);
++      word[1] = YZ_GONE ^ (uintptr_t)block;
++      given += end - start;
++    }
++    page->free_is_zero = false;
++    return given;
++  }
++  if (mi_page_full_size(page) > 32*YZ_PAGE) return 0;
++  // a map of the free blocks, those out of the list as well
++  uint32_t map[MI_SMALL_PAGE_SIZE / sizeof(void*) / 32] = { 0 };
++  #define YZ_FREE(i)  (map[(i) / 32] & (1u << ((i) % 32)))
++  size_t count = 0;
++  for (mi_block_t* block = page->free; block != NULL; block = mi_block_next(page, block)) {
++    const size_t i = ((uint8_t*)block - page->page_start) / bsize;
++    map[i / 32] |= 1u << (i % 32);
++    count++;
++  }
++  if (count * bsize < YZ_PAGE) return 0;
++  const size_t pages = MI_SMALL_PAGE_SIZE / YZ_PAGE;
++  for (size_t p = 1; p < pages; p++) {
++    if (!(page->holes & (1u << p))) continue;
++    const size_t from = (size_t)((uint8_t*)page + p*YZ_PAGE - page->page_start);
++    for (size_t i = (from + bsize - 1) / bsize; i < page->capacity && i*bsize < from + YZ_PAGE; i++) {
++      map[i / 32] |= 1u << (i % 32);
++    }
++  }
++  uint32_t holes = 0;
++  for (size_t p = 1; p < pages; p++) {
++    uint8_t* const start = (uint8_t*)page + p*YZ_PAGE;
++    if ((page->holes & (1u << p)) || start < page->page_start) continue;
++    const size_t from = start - page->page_start;
++    size_t i = from / bsize;
++    const size_t last = (from + YZ_PAGE - 1) / bsize;
++    if (last >= page->capacity) break;
++    while (i <= last && YZ_FREE(i)) i++;
++    if (i > last) holes |= 1u << p;
++  }
++  if (holes == 0) return 0;
++  // out of the list first, their links are gone after that
++  mi_block_t* head = NULL;
++  mi_block_t* tail = NULL;
++  for (mi_block_t* block = page->free; block != NULL; ) {
++    mi_block_t* const next = mi_block_next(page, block);
++    if (!(holes & (1u << (((uint8_t*)block - (uint8_t*)page) / YZ_PAGE)))) {
++      if (tail == NULL) { head = block; } else { mi_block_set_next(page, tail, block); }
++      tail = block;
++    }
++    block = next;
++  }
++  if (tail != NULL) { mi_block_set_next(page, tail, NULL); }
++  page->free = head;
++  page->free_is_zero = false;
++  page->holes |= holes;
++  for (size_t p = 1; p < pages; p++) {
++    size_t n = 0;
++    while (p + n < pages && (holes & (1u << (p + n)))) n++;
++    if (n == 0) continue;
++    yz_give_back((uint8_t*)page + p*YZ_PAGE, n*YZ_PAGE);
++    given += n*YZ_PAGE;
++    p += n;
++  }
++  return given;
++}
++#endif
++
+ void _mi_page_free_collect(mi_page_t* page, bool force) {
+   mi_assert_internal(page!=NULL);
+ 
+@@ -224,6 +330,9 @@
+     }
+   }
+ 
++  #if MI_YOZORA_HOLES
++  if mi_unlikely(page->holes != 0 && page->free == NULL) { mi_page_refill(page); }
++  #endif
+   mi_assert_internal(!force || page->local_free == NULL);
+ }
+ 
+--- a/Source/bmalloc/mimalloc/mimalloc/src/theap.c
++++ b/Source/bmalloc/mimalloc/mimalloc/src/theap.c
+@@ -103,7 +103,12 @@
+   else if (collect == MI_ABANDON) {
+     // still used blocks but the thread is done; abandon the page
+     _mi_page_abandon(page, pq);
++  }
++  #if MI_YOZORA_HOLES
++  else if (collect == MI_FORCE) {
++    _mi_page_punch(page);
+   }
++  #endif
+   return true; // don't break
+ }
+ 
+@@ -585,7 +590,14 @@
+     size_t bitidx = (blockidx / MI_INTPTR_BITS);
+     size_t bit = blockidx - (bitidx * MI_INTPTR_BITS);
+     free_map[bitidx] |= ((uintptr_t)1 << bit);
++  }
++  #if MI_YOZORA_HOLES
++  for (size_t i = 0; page->holes != 0 && i < page->capacity; i++) {
++    if (page->holes & ((uint32_t)1 << ((pstart + i*bsize - (uint8_t*)page) / 4096))) {
++      free_map[i / MI_INTPTR_BITS] |= ((uintptr_t)1 << (i % MI_INTPTR_BITS));
++    }
+   }
++  #endif
+   mi_assert_internal(page->capacity == (free_count + page->used));
+ 
+   // walk through all blocks skipping the free ones

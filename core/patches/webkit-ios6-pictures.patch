@@ -1,0 +1,288 @@
+--- a/Source/WebCore/platform/image-decoders/png/PNGImageDecoder.cpp
++++ b/Source/WebCore/platform/image-decoders/png/PNGImageDecoder.cpp
+@@ -337,6 +337,9 @@
+     // The options we set here match what Mozilla does.
+ 
+     m_hasInfo = true;
++#if PLATFORM(YOZORA)
++    m_interlaced = interlaceType == PNG_INTERLACE_ADAM7;
++#endif
+     if (m_isAnimated) {
+         png_save_uint_32(m_dataIHDR.data(), 13);
+         memcpySpan(std::span { m_dataIHDR }.subspan(4), "IHDR"_span);
+@@ -585,8 +588,192 @@
+ 
+     unsigned colorChannels = m_reader->hasAlpha() ? 4 : 3;
+     png_progressive_combine_row(m_png, interlaceBuffer + (rowIndex * colorChannels * size().width()), rowBuffer);
++}
++
++#if PLATFORM(YOZORA)
++// a still picture is unpacked at the size it is shown, as jpegs and webps are. each row of the small one is the mean of the rows it stands for
++namespace {
++struct ScaledPNG {
++    IntSize full, scaled;
++    unsigned step { 1 };
++    bool plainGamma { false };
++    ImageBackingStore* store { nullptr };
++    uint32_t* sums { nullptr };
++    unsigned channels { 4 };
++    unsigned gathered { 0 };
++    bool hasAlpha { false };
++    bool complete { false };
++};
++}
++
++static void PNGAPI scaledHeader(png_structp png, png_infop info)
++{
++    auto& scaled = *static_cast<ScaledPNG*>(png_get_progressive_ptr(png));
++    png_uint_32 width, height;
++    int bitDepth, colorType, interlaceType, compressionType, filterType;
++    png_get_IHDR(png, info, &width, &height, &bitDepth, &colorType, &interlaceType, &compressionType, &filterType);
++    if (static_cast<int>(width) != scaled.full.width() || static_cast<int>(height) != scaled.full.height() || interlaceType != PNG_INTERLACE_NONE)
++        png_error(png, "not this way");
++    if (colorType == PNG_COLOR_TYPE_PALETTE || (colorType == PNG_COLOR_TYPE_GRAY && bitDepth < 8) || png_get_valid(png, info, PNG_INFO_tRNS))
++        png_set_expand(png);
++    if (bitDepth == 16)
++        png_set_strip_16(png);
++    if (colorType == PNG_COLOR_TYPE_GRAY || colorType == PNG_COLOR_TYPE_GRAY_ALPHA)
++        png_set_gray_to_rgb(png);
++    double gamma = cInverseGamma;
++    if (!scaled.plainGamma && png_get_gAMA(png, info, &gamma) && (gamma <= 0.0 || gamma > cMaxGamma)) {
++        gamma = cInverseGamma;
++        png_set_gAMA(png, info, gamma);
++    }
++    png_set_gamma(png, cDefaultGamma, gamma);
++    png_read_update_info(png, info);
++    scaled.channels = png_get_channels(png, info);
++    if (scaled.channels != 3 && scaled.channels != 4)
++        png_error(png, "not this way");
+ }
+ 
++static void PNGAPI scaledRow(png_structp png, png_bytep row, png_uint_32 index, int)
++{
++    auto& scaled = *static_cast<ScaledPNG*>(png_get_progressive_ptr(png));
++    if (!row || index >= static_cast<png_uint_32>(scaled.full.height()))
++        return;
++    unsigned width = scaled.full.width(), step = scaled.step;
++    auto* sum = scaled.sums;
++    if (scaled.channels == 3) {
++        for (unsigned x = 0; x < width; sum += 4) {
++            uint32_t red = 0, green = 0, blue = 0;
++            for (unsigned end = std::min(width, x + step); x < end; ++x, row += 3) {
++                red += row[0];
++                green += row[1];
++                blue += row[2];
++            }
++            sum[0] += red * 255;
++            sum[1] += green * 255;
++            sum[2] += blue * 255;
++        }
++    } else {
++        for (unsigned x = 0; x < width; sum += 4) {
++            uint32_t red = 0, green = 0, blue = 0, alpha = 0;
++            for (unsigned end = std::min(width, x + step); x < end; ++x, row += 4) {
++                uint32_t a = row[3];
++                red += row[0] * a;
++                green += row[1] * a;
++                blue += row[2] * a;
++                alpha += a;
++            }
++            sum[0] += red;
++            sum[1] += green;
++            sum[2] += blue;
++            sum[3] += alpha;
++        }
++    }
++    ++scaled.gathered;
++    if ((index + 1) % step && index + 1 != static_cast<png_uint_32>(scaled.full.height()))
++        return;
++    sum = scaled.sums;
++    int y = index / step;
++    for (int x = 0; x < scaled.scaled.width(); ++x, sum += 4) {
++        uint32_t points = std::min(step, width - x * step) * scaled.gathered, all = points * 255;
++        uint32_t alpha = scaled.channels == 3 ? 255 : (sum[3] + points / 2) / points;
++        auto mean = [&](uint32_t value) { return std::min(alpha, (value + all / 2) / all); };
++        if (alpha != 255)
++            scaled.hasAlpha = true;
++        scaled.store->pixelAt(x, y) = alpha << 24 | mean(sum[0]) << 16 | mean(sum[1]) << 8 | mean(sum[2]);
++    }
++    std::memset(scaled.sums, 0, scaled.scaled.width() * 4 * sizeof(uint32_t));
++    scaled.gathered = 0;
++}
++
++static void PNGAPI scaledEnd(png_structp png, png_infop)
++{
++    static_cast<ScaledPNG*>(png_get_progressive_ptr(png))->complete = true;
++}
++
++// nothing in here has a destructor, an error jumps out of it
++static bool readScaled(png_structp png, png_infop info, const uint8_t* bytes, size_t size)
++{
++    if (setjmp(JMPBUF(png)))
++        return false;
++    png_process_data(png, info, const_cast<png_bytep>(bytes), size);
++    return true;
++}
++
++IntSize PNGImageDecoder::frameSizeAtIndex(size_t, SubsamplingLevel level) const
++{
++    auto full = size();
++    if (full.isEmpty() || level <= SubsamplingLevel::Default || m_isAnimated || m_interlaced)
++        return full;
++    int step = 1 << static_cast<int>(std::min(level, SubsamplingLevel::Last));
++    return { (full.width() + step - 1) / step, (full.height() + step - 1) / step };
++}
++
++PlatformImagePtr PNGImageDecoder::createFrameImageAtIndex(size_t index, SubsamplingLevel level, const DecodingOptions& options)
++{
++    if (!index && level > SubsamplingLevel::Default && !m_isAnimated && !m_interlaced) {
++        Locker locker { m_lock };
++        if (!failed() && isSizeAvailable()) {
++            if (auto image = createScaledFrameImage(level))
++                return image;
++        }
++    }
++    return ScalableImageDecoder::createFrameImageAtIndex(index, level, options);
++}
++
++PlatformImagePtr PNGImageDecoder::createScaledFrameImage(SubsamplingLevel level)
++{
++    assertIsHeld(m_lock);
++    if (!m_data || !m_premultiplyAlpha)
++        return nullptr;
++    ScaledPNG scaled;
++    scaled.full = size();
++    scaled.scaled = frameSizeAtIndex(0, level);
++    scaled.step = 1u << static_cast<int>(std::min(level, SubsamplingLevel::Last));
++    scaled.plainGamma = m_ignoreGammaAndColorProfile;
++    auto store = ImageBackingStore::create(scaled.scaled, m_premultiplyAlpha);
++    if (!store)
++        return nullptr;
++    scaled.store = store.get();
++    Vector<uint32_t> sums(FillWith { }, static_cast<size_t>(scaled.scaled.width()) * 4, 0u);
++    scaled.sums = sums.mutableSpan().data();
++    auto png = png_create_read_struct(PNG_LIBPNG_VER_STRING, nullptr, decodingFailed, decodingWarning);
++    if (!png)
++        return nullptr;
++    auto info = png_create_info_struct(png);
++    bool read = false;
++    if (info) {
++        png_set_progressive_read_fn(png, &scaled, scaledHeader, scaledRow, scaledEnd);
++        RefPtr data = m_data;
++        auto span = data->span();
++        read = readScaled(png, info, span.data(), span.size());
++    }
++    png_destroy_read_struct(&png, info ? &info : nullptr, nullptr);
++    // the rows of a file that is still coming in are shown, the rest stays clear
++    if (!read || (!scaled.complete && isAllDataReceived()))
++        return nullptr;
++    m_scaledFrameDecoded = scaled.complete;
++    m_scaledFrameHasAlpha = scaled.hasAlpha || !scaled.complete;
++    return store->image();
++}
++
++bool PNGImageDecoder::frameIsCompleteAtIndex(size_t index) const
++{
++    if (ScalableImageDecoder::frameIsCompleteAtIndex(index))
++        return true;
++    Locker locker { m_lock };
++    return !index && m_scaledFrameDecoded;
++}
++
++bool PNGImageDecoder::frameHasAlphaAtIndex(size_t index) const
++{
++    {
++        Locker locker { m_lock };
++        if (!index && m_scaledFrameDecoded)
++            return m_scaledFrameHasAlpha;
++    }
++    return ScalableImageDecoder::frameHasAlphaAtIndex(index);
++}
++#endif
++
+ void PNGImageDecoder::pngComplete()
+ {
+     assertIsHeld(m_lock);
+--- a/Source/WebCore/platform/image-decoders/png/PNGImageDecoder.h
++++ b/Source/WebCore/platform/image-decoders/png/PNGImageDecoder.h
+@@ -93,7 +93,20 @@
+ 
+         ScalableImageDecoderFrame* firstFrameBuffer();
+ 
++#if PLATFORM(YOZORA)
++        IntSize frameSizeAtIndex(size_t, SubsamplingLevel) const override;
++        PlatformImagePtr createFrameImageAtIndex(size_t, SubsamplingLevel, const DecodingOptions&) override;
++        bool frameIsCompleteAtIndex(size_t) const override;
++        bool frameHasAlphaAtIndex(size_t) const override;
++#endif
++
+     private:
++#if PLATFORM(YOZORA)
++        PlatformImagePtr createScaledFrameImage(SubsamplingLevel);
++        bool m_interlaced { false };
++        bool m_scaledFrameDecoded WTF_GUARDED_BY_LOCK(m_lock) { false };
++        bool m_scaledFrameHasAlpha WTF_GUARDED_BY_LOCK(m_lock) { true };
++#endif
+         PNGImageDecoder(AlphaOption, GammaAndColorProfileOption);
+         void tryDecodeSize(bool allDataReceived) override { decode(true, 0, allDataReceived); }
+ 
+--- a/Source/WebCore/platform/graphics/ImageFrameAnimator.cpp
++++ b/Source/WebCore/platform/graphics/ImageFrameAnimator.cpp
+@@ -28,6 +28,7 @@
+ 
+ #include "BitmapImageSource.h"
+ #include "Logging.h"
++#include <wtf/RAMSize.h>
+ #include <wtf/TZoneMallocInlines.h>
+ #include <wtf/text/TextStream.h>
+ 
+@@ -65,7 +66,12 @@
+ {
+     // Animated images over a certain size are considered large enough that we'll
+     // only hang on to one frame at a time.
++#if PLATFORM(YOZORA)
++    // yozora: some of these on a page were as much as the phone gives an app
++    static const unsigned LargeAnimationCutoff = (ramSize() < 700 * MB ? 6 : ramSize() < 1700 * MB ? 12 : 30) * MB;
++#else
+     static constexpr unsigned LargeAnimationCutoff = 30 * 1024 * 1024;
++#endif
+ 
+     Ref source = m_source.get();
+     if (source->decodedSize() < LargeAnimationCutoff)
+--- a/Source/WebCore/loader/cache/MemoryCache.cpp
++++ b/Source/WebCore/loader/cache/MemoryCache.cpp
+@@ -314,6 +314,11 @@
+             Seconds elapsedTime = currentTime - current->m_lastDecodedAccessTime;
+             if (!shouldDestroyDecodedDataForAllLiveResources && elapsedTime < cMinDelayBeforeLiveDecodedPrune) {
+                 LOG(ResourceLoading, " current time is less than min delay before pruning (%.3fms)", elapsedTime.milliseconds());
++#if PLATFORM(YOZORA)
++                // yozora: a page that came to rest after this kept all of its pictures
++                if (!m_pruneTimer.isActive())
++                    m_pruneTimer.startOneShot(cMinDelayBeforeLiveDecodedPrune - elapsedTime + 50_ms);
++#endif
+                 return;
+             }
+ 
+--- a/Source/WebCore/style/StyleSheetContentsCache.cpp
++++ b/Source/WebCore/style/StyleSheetContentsCache.cpp
+@@ -27,6 +27,7 @@
+ #include "StyleSheetContentsCache.h"
+ 
+ #include "StyleSheetContents.h"
++#include <wtf/RAMSize.h>
+ 
+ namespace WebCore {
+ namespace Style {
+@@ -51,7 +52,12 @@
+     m_cache.add(WTF::move(key), contents);
+     contents->addedToMemoryCache();
+ 
++#if PLATFORM(YOZORA)
++    // yozora: each one holds its text and all of its rules
++    static const unsigned maximumCacheSize = ramSize() < 700 * MB ? 32 : ramSize() < 1700 * MB ? 96 : 256;
++#else
+     static constexpr auto maximumCacheSize = 256;
++#endif
+     if (m_cache.size() > maximumCacheSize) {
+         auto toRemove = m_cache.random();
+         toRemove->value->removedFromMemoryCache();

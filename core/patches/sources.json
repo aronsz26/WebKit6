@@ -1200,5 +1200,105 @@
       "before": "0a6cfdd54a18b9df8d840707ceda5eea544cfc60f4a00bda311cc1f7c66e179b",
       "after": "8ecc7d7885b328762f3ace3643dc52bca07bc1a333d18a1ad67b2462adc05a39"
     }
+  ],
+  "webkit-ios6-jump": [
+    {
+      "path": "Source/JavaScriptCore/assembler/ARMv7Assembler.h",
+      "before": "8d2ba771f80bd99a47c954747fa97138f3917365f33c3ab0865119025a17cc2f",
+      "after": "9697658c4af390d762552f8cb18769c9790748df6def43c5796756336b80bede"
+    }
+  ],
+  "webkit-ios6-filter": [
+    {
+      "path": "Source/WebCore/platform/graphics/filters/Filter.cpp",
+      "before": "2299e14b213fca33c4486c07b7b903e34a4d10d598db4a815918bb392576bee4",
+      "after": "a5bc0e9e9eed1a46442a2bcfe98b0222e64980b35f86fb95cffe975277da851c"
+    },
+    {
+      "path": "Source/WebCore/platform/graphics/GraphicsContextSwitcher.cpp",
+      "before": "51bf381eb25f7b6749e39666217c46d7bd543529cb4578e744689d078e44a9db",
+      "after": "3212d554c167d0b3598d2c15331c136bfa799b75159b6f8d6a80970b00be0d36"
+    },
+    {
+      "path": "Source/WebCore/rendering/RenderLayerFilters.cpp",
+      "before": "10e23586a615715326971fba2aa351ef0c99f52d1289522342b345aa1f90b3ec",
+      "after": "c20f4cb8f784715f3d0f36de27bbfb39917f6739b51b89200bfcc6583df52490"
+    },
+    {
+      "path": "Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceFilter.cpp",
+      "before": "c0218df92959b8d7d83383021d7708fe1756c72c5f7d5e84ae146d06440ea0fb",
+      "after": "fa709594d3c80c14549bc052f0a700d3de0249a0eae627695cade506fe9a7eb5"
+    },
+    {
+      "path": "Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceMasker.cpp",
+      "before": "8f19eb6755e573e1bba7b4e62af72d6d2f41e24166a6e8c2584186786f66c8ad",
+      "after": "d0e44a0b9d9e6a7a2bf9ea101096021c74e4276b5f0eb38a5d8eae06bb2508ca"
+    },
+    {
+      "path": "Source/WebCore/rendering/CSSFilterRenderer.cpp",
+      "before": "d350357acf768468578c5539052186c266d956f33bc1f07fc2e79893f5005f8e",
+      "after": "f284988cde3ae4eb08f5e407bc4bb5f6fd6394e5105ec0f0f227f6e85a6cbc21"
+    }
+  ],
+  "webkit-ios6-watchdog": [
+    {
+      "path": "Source/JavaScriptCore/runtime/Watchdog.cpp",
+      "before": "00b30a0491e839c28129f96e42ca9421e386477fc245d40efb8c16ef1f92ae5e",
+      "after": "ff1b053da1236dc3a4f092b7af642f21a6af293209cd844ebc1549f857d7af7f"
+    }
+  ],
+  "webkit-ios6-heap": [
+    {
+      "path": "Source/JavaScriptCore/heap/FastMallocAlignedMemoryAllocator.cpp",
+      "before": "4352d0535fbdee5d1cb37d63cb261c0c72bdf1f8348ce44b36f42fdae949389d",
+      "after": "3e1f8128e547ad8da0f386d096ee019759069bf2314cd5fefe0bfdcb7e9c72da"
+    },
+    {
+      "path": "Source/bmalloc/mimalloc/mimalloc/include/mimalloc/types.h",
+      "before": "2b80b91fe90a6de5ca40496e51bba6756c344c98e687f1539eb56f1422cc45cd",
+      "after": "cf9d80705670922c47421c999a2211a5346939a6ec5e5841de40ee8ff578df15"
+    },
+    {
+      "path": "Source/bmalloc/mimalloc/mimalloc/include/mimalloc/internal.h",
+      "before": "8fb8ebc851ac349893f358fef1190a34001e6be7194cbcc343903465f54d770a",
+      "after": "54fce74b76e0af29ccd547eb8f44212a76deaa8457580767990b93a2e42cb4c6"
+    },
+    {
+      "path": "Source/bmalloc/mimalloc/mimalloc/src/page.c",
+      "before": "64e5ed0391dfeddb4d1074605e8b3b023026ba2892e46fbd034dc5bcdce6f02d",
+      "after": "da55590b042f442cdddeac4671fbc6847bee9fc857dea35cd5eaec0a5d4aafcb"
+    },
+    {
+      "path": "Source/bmalloc/mimalloc/mimalloc/src/theap.c",
+      "before": "dfe152dadbc3d762b57e51dee2ddb405d15a0a3b73b9fb118d4d54d400196983",
+      "after": "3747a95400cd93538d8af65a3ea229cc5a6d48742a0850480eb8e1b987a98d04"
+    }
+  ],
+  "webkit-ios6-pictures": [
+    {
+      "path": "Source/WebCore/platform/image-decoders/png/PNGImageDecoder.cpp",
+      "before": "b080c26a189cf0aea3f1d82abb4057f80179656bdfa83ad9041e95401d96e59e",
+      "after": "21e52222587610f2d1930a6b05a35fe7de0f63a2f288451ed8c854628c176312"
+    },
+    {
+      "path": "Source/WebCore/platform/image-decoders/png/PNGImageDecoder.h",
+      "before": "83ad3cf6123a104f00cb9cf32725c071d35d3c80da243c287c7a1078b04c6077",
+      "after": "c1374f94b30f0b21f61b66a023f256f9a4affddc8914eb50029d610ac384061c"
+    },
+    {
+      "path": "Source/WebCore/platform/graphics/ImageFrameAnimator.cpp",
+      "before": "9650fb54f0650690fcbb984c020be1299af3dde84e2b39b8c49658d6725e3eaf",
+      "after": "fb4ddcbde217a563a98b8cc5a92e3fdd63c0508e0637ed5c50ec2742ecc09296"
+    },
+    {
+      "path": "Source/WebCore/loader/cache/MemoryCache.cpp",
+      "before": "9f9e40952f7d9fd041e929faff3a1d41a7302f262b7d3c742edf90efd49c2355",
+      "after": "3318bb406e1d01fd44e8b579080e662010d235031151185bfe97d765425ea587"
+    },
+    {
+      "path": "Source/WebCore/style/StyleSheetContentsCache.cpp",
+      "before": "871ce190d05e57f1fcc3efdd4c9719601930c925f61c31b9d90b9c7d7162d9a7",
+      "after": "d50e6d3e041b5dee2b3e280c9274af217684bd1d9f079f10b6ef56686f5caab6"
+    }
   ]
 }

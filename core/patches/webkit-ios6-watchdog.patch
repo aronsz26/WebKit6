@@ -1,0 +1,14 @@
+--- a/Source/JavaScriptCore/runtime/Watchdog.cpp
++++ b/Source/JavaScriptCore/runtime/Watchdog.cpp
+@@ -79,6 +79,11 @@
+         return false;
+     }
+ 
++#if PLATFORM(YOZORA)
++    // yozora: the old deadline looked like a new one below, so a script that was let go on once was never looked at again
++    stopTimer();
++#endif
++
+     // Note: we should not be holding the lock while calling the callbacks. The callbacks may
+     // call setTimeLimit() which will try to lock as well.
+ 

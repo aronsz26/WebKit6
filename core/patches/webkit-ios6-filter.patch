@@ -1,0 +1,264 @@
+--- a/Source/WebCore/platform/graphics/filters/Filter.cpp
++++ b/Source/WebCore/platform/graphics/filters/Filter.cpp
+@@ -31,6 +31,7 @@
+ #include "FilterResults.h"
+ #include "FilterStyle.h"
+ #include "ImageBuffer.h"
++#include <wtf/RAMSize.h>
+ 
+ namespace WebCore {
+ 
+@@ -95,6 +96,16 @@
+     auto scaledFilterRegion = scaledByFilterScale(m_geometry.filterRegion);
+ 
+     FloatSize clampingScale(1, 1);
++#if PLATFORM(YOZORA)
++    // yozora: a chain of effects makes a buffer for each of them. a large one is made with fewer points on a phone, most of it is blurred anyway
++    static const float most = ramSize() < 700 * MB ? 0.8e6f : ramSize() < 1700 * MB ? 2e6f : 0;
++    float area = scaledFilterRegion.width() * scaledFilterRegion.height();
++    if (most && area > most) {
++        float smaller = sqrtf(most / area);
++        m_geometry.scale = m_geometry.scale * FloatSize(smaller, smaller);
++        return true;
++    }
++#endif
+     if (!ImageBuffer::sizeNeedsClamping(scaledFilterRegion.size(), clampingScale))
+         return false;
+ 
+--- a/Source/WebCore/platform/graphics/GraphicsContextSwitcher.cpp
++++ b/Source/WebCore/platform/graphics/GraphicsContextSwitcher.cpp
+@@ -31,9 +31,132 @@
+ #include "ImageBufferContextSwitcher.h"
+ #include "TransparencyLayerContextSwitcher.h"
+ #include <wtf/TZoneMallocInlines.h>
++#if PLATFORM(YOZORA)
++#include "CSSFilterRenderer.h"
++#include "FEColorMatrix.h"
++#include "FEComponentTransfer.h"
++#include "FEDropShadow.h"
++#include "FEGaussianBlur.h"
++WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_BEGIN
++#include <skia/core/SkCanvas.h>
++#include <skia/core/SkColorFilter.h>
++#include <skia/core/SkImageFilter.h>
++#include <skia/effects/SkImageFilters.h>
++WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_END
++#endif
+ 
+ namespace WebCore {
+ 
++#if PLATFORM(YOZORA)
++// yozora: the page is recorded and drawn tile by tile. a filter as a layer of the recording needs the pixels of one tile while that is drawn, the
++// buffers of the whole box stayed with the recording: 66 mb for the shadows of meta.com, and ios ended the app of a 4S
++static sk_sp<SkColorFilter> yozoraColorFilter(const FilterFunction& function)
++{
++    if (auto* effect = dynamicDowncast<FEComponentTransfer>(function)) {
++        auto alpha = effect->computeLookupTable(effect->alphaFunction());
++        auto red = effect->computeLookupTable(effect->redFunction());
++        auto green = effect->computeLookupTable(effect->greenFunction());
++        auto blue = effect->computeLookupTable(effect->blueFunction());
++        return SkColorFilters::TableARGB(alpha.data(), red.data(), green.data(), blue.data());
++    }
++    auto* effect = dynamicDowncast<FEColorMatrix>(function);
++    if (!effect)
++        return nullptr;
++    auto values = FEColorMatrix::normalizedFloats(effect->values());
++    std::array<float, 9> parts;
++    if (effect->type() == ColorMatrixType::FECOLORMATRIX_TYPE_MATRIX && values.size() == 20)
++        return SkColorFilters::Matrix(values.span().data());
++    if (effect->type() == ColorMatrixType::FECOLORMATRIX_TYPE_SATURATE)
++        FEColorMatrix::calculateSaturateComponents(parts, values[0]);
++    else if (effect->type() == ColorMatrixType::FECOLORMATRIX_TYPE_HUEROTATE)
++        FEColorMatrix::calculateHueRotateComponents(parts, values[0]);
++    else
++        return nullptr;
++    const float matrix[20] = { parts[0], parts[1], parts[2], 0, 0, parts[3], parts[4], parts[5], 0, 0, parts[6], parts[7], parts[8], 0, 0, 0, 0, 0, 1, 0 };
++    return SkColorFilters::Matrix(matrix);
++}
++
++static sk_sp<SkImageFilter> yozoraImageFilter(const Filter& filter)
++{
++    auto* chain = dynamicDowncast<CSSFilterRenderer>(filter);
++    if (!chain)
++        return nullptr;
++    sk_sp<SkImageFilter> result;
++    unsigned shadows = 0;
++    for (Ref function : chain->functions()) {
++        if (function->filterType() == FilterFunction::Type::SourceGraphic)
++            continue;
++        if (auto* effect = dynamicDowncast<FEDropShadow>(function.get())) {
++            // each one draws all before it twice
++            if (++shadows > 3)
++                return nullptr;
++            auto offset = filter.resolvedSize({ effect->dx(), effect->dy() });
++            auto sigma = filter.resolvedSize({ effect->stdDeviationX(), effect->stdDeviationY() });
++            result = SkImageFilters::DropShadow(offset.width(), offset.height(), sigma.width(), sigma.height(), effect->shadowColor().colorWithAlphaMultipliedBy(effect->shadowOpacity()), WTF::move(result));
++        } else if (auto* effect = dynamicDowncast<FEGaussianBlur>(function.get())) {
++            if (effect->edgeMode() != EdgeModeType::None)
++                return nullptr;
++            result = SkImageFilters::Blur(effect->stdDeviationX(), effect->stdDeviationY(), WTF::move(result));
++        } else if (auto colors = yozoraColorFilter(function))
++            result = SkImageFilters::ColorFilter(WTF::move(colors), WTF::move(result));
++        else
++            return nullptr;
++        if (!result)
++            return nullptr;
++    }
++    return result;
++}
++
++class YozoraFilterLayerSwitcher final : public GraphicsContextSwitcher {
++    WTF_MAKE_TZONE_ALLOCATED_INLINE(YozoraFilterLayerSwitcher);
++public:
++    YozoraFilterLayerSwitcher(RefPtr<Filter>&& filter, sk_sp<SkImageFilter>&& effect)
++        : GraphicsContextSwitcher(WTF::move(filter))
++        , m_effect(WTF::move(effect))
++    {
++    }
++
++private:
++    void begin(GraphicsContext& context, float opacity)
++    {
++        SkPaint paint;
++        paint.setImageFilter(m_effect);
++        paint.setAlphaf(opacity);
++        context.platformContext()->saveLayer(nullptr, &paint);
++        context.save();
++        context.setAlpha(1);
++        context.clearDropShadow();
++        context.setCompositeOperation(CompositeOperator::SourceOver);
++    }
++
++    void beginClipAndDrawSourceImage(GraphicsContext& context, const FloatRect&, const FloatRect& clipRect, NOESCAPE const Function<void(GraphicsContext&)>& applyAdditionalDestinationClip) override
++    {
++        context.save();
++        if (applyAdditionalDestinationClip)
++            applyAdditionalDestinationClip(context);
++        context.clip(intersection(m_filter->filterRegion(), clipRect));
++        begin(context, context.alpha());
++    }
++
++    void beginDrawSourceImage(GraphicsContext& context, float opacity) override
++    {
++        context.save();
++        begin(context, opacity);
++    }
++
++    void endClipAndDrawSourceImage(GraphicsContext& context, const DestinationColorSpace& colorSpace) override { endDrawSourceImage(context, colorSpace); }
++
++    void endDrawSourceImage(GraphicsContext& context, const DestinationColorSpace&) override
++    {
++        context.restore();
++        context.platformContext()->restore();
++        context.restore();
++    }
++
++    sk_sp<SkImageFilter> m_effect;
++};
++#endif
++
+ WTF_MAKE_TZONE_ALLOCATED_IMPL(GraphicsContextSwitcher);
+ 
+ std::unique_ptr<GraphicsContextSwitcher> GraphicsContextSwitcher::create(GraphicsContext& destinationContext, const FloatRect& sourceImageRect, const DestinationColorSpace& colorSpace, RefPtr<Filter>&& filter, FilterResults* results)
+@@ -41,6 +164,14 @@
+     if (filter && filter->filterRenderingModes().contains(FilterRenderingMode::GraphicsContext))
+         return makeUnique<TransparencyLayerContextSwitcher>(destinationContext, sourceImageRect, WTF::move(filter));
+ 
++#if PLATFORM(YOZORA)
++    if (filter && !results && destinationContext.hasPlatformContext() && colorSpace == DestinationColorSpace::SRGB() && !destinationContext.hasDropShadow()
++        && destinationContext.compositeOperation() == CompositeOperator::SourceOver && destinationContext.blendMode() == BlendMode::Normal) {
++        if (auto effect = yozoraImageFilter(*filter))
++            return makeUnique<YozoraFilterLayerSwitcher>(WTF::move(filter), WTF::move(effect));
++    }
++#endif
++
+     return makeUnique<ImageBufferContextSwitcher>(destinationContext, sourceImageRect, colorSpace, WTF::move(filter), results);
+ }
+ 
+--- a/Source/WebCore/rendering/RenderLayerFilters.cpp
++++ b/Source/WebCore/rendering/RenderLayerFilters.cpp
+@@ -198,6 +198,10 @@
+     };
+ 
+     bool hasUpdatedBackingStore = false;
++#if PLATFORM(YOZORA)
++    // yozora: nothing of the last paint is kept, and a new region may need another scale
++    m_filter = nullptr;
++#endif
+     if (!m_filter || geometryReferenceGeometryChanged(m_filter->geometry(), geometry) || m_preferredFilterRenderingModes != preferredFilterRenderingModes) {
+         OptionSet<FilterRenderingOption> renderingOptions;
+         if (renderer.settings().showDebugBorders())
+@@ -272,6 +276,10 @@
+ #endif
+ 
+     m_targetSwitcher->endClipAndDrawSourceImage(destinationContext, colorSpace);
++#if PLATFORM(YOZORA)
++    // yozora: the recording has the result, the buffer of the source would only wait for the next paint
++    m_targetSwitcher = nullptr;
++#endif
+ 
+     LOG_WITH_STREAM(Filters, stream << "RenderLayerFilters " << this << " applyFilterEffect done\n");
+ }
+--- a/Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceFilter.cpp
++++ b/Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceFilter.cpp
+@@ -81,6 +81,10 @@
+ 
+     LOG(Filters, "LegacyRenderSVGResourceFilter %p applyResource renderer %p", this, &renderer);
+ 
++#if PLATFORM(YOZORA)
++    if (auto it = m_rendererFilterDataMap.find(renderer); it != m_rendererFilterDataMap.end() && it->value->state == FilterData::Built && !it->value->targetSwitcher)
++        m_rendererFilterDataMap.remove(it);
++#endif
+     if (auto it = m_rendererFilterDataMap.find(renderer); it != m_rendererFilterDataMap.end()) {
+         FilterData* filterData = it->value.get();
+         if (filterData->state == FilterData::PaintingSource || filterData->state == FilterData::Applying) {
+@@ -220,6 +224,11 @@
+     if (filterData.targetSwitcher) {
+         filterData.state = FilterData::Built;
+         filterData.targetSwitcher->endDrawSourceImage(*context, DestinationColorSpace::LinearSRGB());
++#if PLATFORM(YOZORA)
++        // yozora: the recording has the result. the buffers of all steps stayed for the next paint, 117 mb on calendly.com
++        filterData.targetSwitcher = nullptr;
++        filterData.filter = nullptr;
++#endif
+     }
+ 
+     LOG_WITH_STREAM(Filters, stream << "LegacyRenderSVGResourceFilter " << this << " postApplyResource done\n");
+@@ -250,6 +259,10 @@
+         // Repaint the image on the screen.
+         markClientForInvalidation(objectFilterDataPair.key, RepaintInvalidation);
+ 
++#if PLATFORM(YOZORA)
++        if (!filterData->filter)
++            continue;
++#endif
+         protect(filterData->filter)->clearEffectResult(effect);
+     }
+ }
+--- a/Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceMasker.cpp
++++ b/Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceMasker.cpp
+@@ -101,6 +101,10 @@
+         return { };
+ 
+     SVGRenderingContext::clipToImageBuffer(*context, decoratedBounds, scale, maskerData->maskImage, missingMaskerData);
++#if PLATFORM(YOZORA)
++    // yozora: the recording keeps what it needs
++    maskerData->maskImage = nullptr;
++#endif
+     return { ApplyResult::ResourceApplied };
+ }
+ 
+--- a/Source/WebCore/rendering/CSSFilterRenderer.cpp
++++ b/Source/WebCore/rendering/CSSFilterRenderer.cpp
+@@ -50,6 +50,11 @@
+ 
+     Ref filterRenderer = adoptRef(*new CSSFilterRenderer(geometry, renderingOptions, hasFilterThatMovesPixels, hasFilterThatShouldBeRestrictedBySecurityOrigin));
+ 
++#if PLATFORM(YOZORA)
++    // yozora: before the filters of an svg inside take the scale over
++    filterRenderer->clampFilterRegionIfNeeded();
++#endif
++
+     if (!filterRenderer->buildFilterFunctions(renderer, filter, preferredRenderingModes, renderingOptions, destinationContext)) {
+         LOG_WITH_STREAM(Filters, stream << "CSSFilterRenderer::create: failed to build filters " << filter);
+         return nullptr;
