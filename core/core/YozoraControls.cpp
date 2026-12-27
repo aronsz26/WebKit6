@@ -387,6 +387,8 @@ void yozora_open_file_panel(yozora_core& core, FileChooser& chooser)
             chosen.append(String::fromUTF8(path.c_str()));
         if (!chosen.isEmpty())
             chooser->chooseFiles(chosen);
+        else
+            chooser->cancelFileChoosing();
     };
     pthread_mutex_lock(&core.lock);
     core.shared.files.push_back(request);

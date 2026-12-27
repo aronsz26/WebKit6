@@ -172,6 +172,8 @@ struct yozora_core {
     bool suspended { false };
     std::atomic<int> parked { 0 };
     unsigned dialogs { 0 };
+    // nobody is left who could answer a question
+    std::atomic<bool> closing { false };
     MonotonicTime dialogs_since;
 
     pthread_mutex_t lock;

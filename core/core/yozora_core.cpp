@@ -365,6 +365,13 @@ void yozora_initialize_javascript(void)
     YozoraCoreThread::call([] { initialize_javascript_on_core(); });
 }
 
+// page.c of mimalloc
+#if defined(__APPLE__) && defined(__arm__)
+extern "C" int yozora_address_room(void);
+#else
+static int yozora_address_room() { return 2; }
+#endif
+
 static bool initialize_process(const char* fonts, const char* roots, char* error, size_t capacity)
 {
     static bool ready = false;
@@ -422,6 +429,7 @@ static bool initialize_process(const char* fonts, const char* roots, char* error
         return false;
     }
     ready = true;
+    yozora_address_room();
     YozoraCookies::start();
     return true;
 }
@@ -948,18 +956,20 @@ static void free_stuck_script()
 
 extern "C" void yozora_core_destroy(yozora_core* core)
 {
-    if (core)
-        free_stuck_script();
-    if (core)
-        YozoraCoreThread::call([core] { core_destroy(core); });
+    if (!core)
+        return;
+    core->closing = true;
+    free_stuck_script();
+    YozoraCoreThread::call([core] { core_destroy(core); });
 }
 
 extern "C" void yozora_core_destroy_async(yozora_core* core)
 {
-    if (core)
-        free_stuck_script();
-    if (core)
-        YozoraCoreThread::post([core] { core_destroy(core); });
+    if (!core)
+        return;
+    core->closing = true;
+    free_stuck_script();
+    YozoraCoreThread::post([core] { core_destroy(core); });
 }
 
 static bool suspend_now(yozora_core* core, bool suspend)
@@ -3117,7 +3127,7 @@ bool core_ask(yozora_core& core, LocalFrame& frame, int kind, const String& mess
         return false;
     RefPtr document = frame.document();
     pthread_mutex_lock(&dialog_lock);
-    if (!dialogs_enabled) {
+    if (!dialogs_enabled || core.closing) {
         pthread_mutex_unlock(&dialog_lock);
         return false;
     }
@@ -3415,6 +3425,7 @@ extern "C" void yozora_core_two_touches(yozora_core* core, int phase, int x, int
 {
     if (!core || phase < -1 || phase > 4 || second_phase < -1 || second_phase > 4)
         return;
+    core->last_input_ms = steady_ms();
     int scroll = yozora_core_scroll_y(core);
     YozoraCoreThread::post([core, phases = std::array { phase, second_phase }, places = std::array { IntPoint(x, scroll + y), IntPoint(second_x, scroll + second_y) }] {
         RefPtr frame = core->page->localMainFrame();
@@ -3758,9 +3769,9 @@ static unsigned held_mb()
     unsigned resident = footprint_mb(), left = available_mb();
     if (!left)
         return resident;
-    if (left > most)
-        most = left;
-    return std::min(resident, most - left);
+    unsigned best = most;
+    while (left > best && !most.compare_exchange_weak(best, left)) { }
+    return std::min(resident, std::max(best, left) - left);
 }
 
 extern "C" unsigned yozora_memory_mb(void) { return held_mb(); }
@@ -3775,7 +3786,9 @@ extern "C" int yozora_memory_tight(void)
     unsigned left = available_mb(), small = device.memory_mb < 900;
     if (!left || device.memory_mb >= 1700)
         return 0;
-    return left < (small ? 60 : 170) ? 2 : left < (small ? 160 : 260) ? 1 : 0;
+    // an app only has 760 mb of addresses, once they are used up the memory that is free does not help
+    int room = yozora_address_room();
+    return !room || left < (small ? 60 : 170) ? 2 : room < 2 || left < (small ? 160 : 260) ? 1 : 0;
 }
 
 namespace JSC { void yozoraForgetScripts(VM&); }
@@ -3794,10 +3807,14 @@ static void collect_quietly()
     });
 }
 
-static void collect_async(unsigned before)
+static void collect_async(unsigned before, bool only_idle = false)
 {
-    YozoraCoreThread::post([before] {
+    YozoraCoreThread::post([before, only_idle] {
         long long start = steady_ms();
+        for (auto* core : live_cores()) {
+            if (only_idle && (core->touch_open || core->second_open || start - core->last_input_ms.load() < 3000))
+                return;
+        }
         Ref vm = WebCore::commonVM();
         JSC::JSLockHolder lock(vm);
         if (!vm->heap.currentThreadIsDoingGCWork())
@@ -3811,14 +3828,8 @@ static void collect_async(unsigned before)
 // not while a finger is on the page
 static void collect_thoroughly(unsigned before)
 {
-    YozoraCoreThread::post([before] {
-        bool touched = false;
-        for (auto* core : live_cores())
-            touched = touched || steady_ms() - core->last_input_ms.load() < 3000;
-        if (!touched)
-            collect_async(before);
-        collect_quietly();
-    });
+    collect_async(before, true);
+    collect_quietly();
 }
 
 extern "C" int yozora_watch_memory(void)
@@ -3844,10 +3855,11 @@ extern "C" int yozora_watch_memory(void)
     if (!measure)
         floor = std::min(floor, now_mb);
     long long replaced = replaced_ms.load();
-    bool swept = false;
+    // buffers nobody wrote to take addresses and no memory
+    bool swept = false, holds = resident > memory / 8 || yozora_address_room() < 2;
     // the tiles on screen stay, a warning of the system soon after may take them too. more often than every ten seconds a page that needs all of
     // it would do nothing else
-    if (now - last > 10000 && resident > memory / 8 && yozora_memory_tight() == 2) {
+    if (now - last > 10000 && holds && yozora_memory_tight() == 2) {
         last = now;
         measure = now + 3000;
         replaced_ms = 0;
@@ -3868,7 +3880,7 @@ extern "C" int yozora_watch_memory(void)
         again = 0;
     if (again && now >= again) {
         again = 0;
-        if (resident > memory / 8) {
+        if (holds) {
             collect_thoroughly(now_mb);
             trim = now + 2500;
         }
@@ -3876,14 +3888,14 @@ extern "C" int yozora_watch_memory(void)
     if (replaced && now - replaced > 4000) {
         again = now + 6000;
         replaced_ms = 0;
-        if (resident > memory / 8) {
+        if (holds) {
             collect_quietly();
             trim = now + 2500;
         }
     }
     // a page that stays gives back what it does not use any more
     static long long given;
-    if (!trim && now - given > 15000 && now - last > 5000 && resident > memory / 8 && yozora_memory_tight())
+    if (!trim && now - given > 15000 && now - last > 5000 && holds && yozora_memory_tight())
         trim = now;
     if (trim && now >= trim) {
         trim = 0;
@@ -4190,7 +4202,11 @@ extern "C" int yozora_set_bytecode_cache(const char* directory, size_t max_bytes
 
 extern "C" void yozora_clear_bytecode_cache(void)
 {
-    YozoraCoreThread::post([] { YozoraBytecodeCache::clear(); });
+    YozoraCoreThread::post([] {
+        // a file that is still being written would come back
+        YozoraBytecodeCache::waitForWrites();
+        YozoraBytecodeCache::clear();
+    });
 }
 
 extern "C" void yozora_flush_bytecode_cache(void)
