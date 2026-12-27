@@ -3745,7 +3745,7 @@ extern "C" int yozora_memory_tight(void)
     unsigned left = available_mb(), small = device.memory_mb < 900;
     if (!left || device.memory_mb >= 1700)
         return 0;
-    return left < (small ? 55 : 100) ? 3 : left < (small ? 60 : 170) ? 2 : left < (small ? 110 : 260) ? 1 : 0;
+    return left < (small ? 50 : 100) ? 3 : left < (small ? 60 : 170) ? 2 : left < (small ? 110 : 260) ? 1 : 0;
 }
 
 // the page goes on meanwhile, only the end of the collection stops it for a moment

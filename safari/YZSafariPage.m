@@ -304,10 +304,8 @@ static void YZScriptsForget(void) {
     static CFTimeInterval watched;
     if (time - watched > 1) {
         watched = time;
-        if (YZTriedAt && yozora_memory_tight() == 3)
-            [YZSafariPage giveUpScripts];
-        if (YZTriedAt && time - YZTriedAt > 90)
-            YZScriptsWentWell();
+        if (YZTriedAt)
+            [YZSafariPage watchScriptsAtTime:time];
         if (yozora_watch_memory())
             [YZSafariPage releaseMemory];
         else
@@ -458,18 +456,37 @@ static void YZStartEngine(void) {
     [YZBrowser() updateScrollViewContentSize];
 }
 
-// the scripts do not fit after all. the page starts over without them and asks, before ios ends the app
-+ (void)giveUpScripts {
++ (BOOL)dropHiddenPages {
+    YZSafariPage *active = [self activePage];
+    BOOL dropped = NO;
+    for (YZSafariPage *page in [self pages]) {
+        if (page == active || !page->_core || page->_popup || (active && active->_popup))
+            continue;
+        [page drop];
+        dropped = YES;
+    }
+    return dropped;
+}
+
+// when the scripts do not fit after all the page starts over without them and asks, before ios ends the app
++ (void)watchScriptsAtTime:(CFTimeInterval)time {
+    static CFTimeInterval made;
+    YZSafariPage *active = [self activePage];
     NSString *host = [YZScripts() objectForKey:@"tried"];
-    YZTriedAt = 0;
-    if (!host)
+    // somebody went on to another page, or it runs for a while
+    if (![host isEqualToString:[active host]] || time - YZTriedAt > 90) {
+        YZScriptsWentWell();
         return;
+    }
+    if (yozora_memory_tight() < 3 || time - made < 3)
+        return;
+    made = time;
+    if ([self dropHiddenPages])
+        return;
+    YZTriedAt = 0;
     YZScriptsAsk(host);
     yozora_large_scripts_set_site([host UTF8String], 0);
-    for (YZSafariPage *page in [self pages]) {
-        if (page->_core && [[page host] isEqualToString:host])
-            [page drop];
-    }
+    [active drop];
 }
 
 + (void)releaseMemory {
@@ -1533,6 +1550,8 @@ static void YZStartEngine(void) {
             return NO;
         YZTriedAt = CACurrentMediaTime();
     }
+    if ([[NSProcessInfo processInfo] physicalMemory] < 700ULL * 1024 * 1024)
+        [YZSafariPage dropHiddenPages];
     yozora_large_scripts_pass_site([host UTF8String]);
     if (yozora_core_load_again(_core))
         [self tellLoading:nil];
