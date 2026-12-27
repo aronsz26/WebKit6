@@ -3736,7 +3736,10 @@ static unsigned available_mb()
 #endif
 }
 
-// 0 there is room, 1 the tabs nobody sees should go, 2 the page on screen should give back what it can, 3 ios ends the app soon
+extern "C" unsigned yozora_memory_left_mb(void) { return available_mb(); }
+
+// 0 there is room, 1 the tabs nobody sees should go, 2 the page on screen should give back what it can. short of memory a 4S ends the apps that wait
+// for calls and starts them again at once, that takes what was won: a tab that rests goes well before that
 extern "C" int yozora_memory_tight(void)
 {
     static yozora_device device;
@@ -3745,7 +3748,7 @@ extern "C" int yozora_memory_tight(void)
     unsigned left = available_mb(), small = device.memory_mb < 900;
     if (!left || device.memory_mb >= 1700)
         return 0;
-    return left < (small ? 50 : 100) ? 3 : left < (small ? 60 : 170) ? 2 : left < (small ? 110 : 260) ? 1 : 0;
+    return left < (small ? 60 : 170) ? 2 : left < (small ? 160 : 260) ? 1 : 0;
 }
 
 // the page goes on meanwhile, only the end of the collection stops it for a moment
@@ -3797,7 +3800,7 @@ extern "C" int yozora_watch_memory(void)
     bool swept = false;
     // the tiles on screen stay, a warning of the system soon after may take them too. more often than every ten seconds a page that needs all of
     // it would do nothing else
-    if (now - last > 10000 && now_mb > memory / 8 && yozora_memory_tight() >= 2) {
+    if (now - last > 10000 && now_mb > memory / 8 && yozora_memory_tight() == 2) {
         last = now;
         measure = now + 3000;
         replaced_ms = 0;

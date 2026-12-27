@@ -481,7 +481,8 @@ static void YZStartEngine(void) {
         YZScriptsWentWell();
         return;
     }
-    if (yozora_memory_tight() < 3 || time - made < 3)
+    unsigned left = yozora_memory_left_mb(), least = [[NSProcessInfo processInfo] physicalMemory] < 700ULL * 1024 * 1024 ? 80 : 110;
+    if (!left || left > least || time - made < 3)
         return;
     made = time;
     if ([self dropHiddenPages])
