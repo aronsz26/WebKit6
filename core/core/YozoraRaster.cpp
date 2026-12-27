@@ -1343,7 +1343,7 @@ struct Raster::State {
                 state.refine_pending = false;
                 state.requested = true;
             }
-            while (!state.stopping && !state.clear_cache && (!state.requested || !state.scene)) {
+            while (!state.stopping && !state.clear_cache && !state.trim_unused && (!state.requested || !state.scene)) {
                 // a memory warning takes the scene away. waiting for a time that has passed would hold the lock for ever then, and
                 // the interface with it
                 if (!state.scene)
@@ -1398,6 +1398,9 @@ struct Raster::State {
                     } else
                         ++entry;
                 }
+#if defined(__APPLE__) && (defined(__arm__) || defined(__arm64__))
+                SurfacePool::singleton().trim();
+#endif
                 continue;
             }
             auto scene = state.scene;

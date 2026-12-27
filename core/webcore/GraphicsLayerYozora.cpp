@@ -41,6 +41,7 @@
 #include <execinfo.h>
 #include <map>
 #include <wtf/NeverDestroyed.h>
+#include <wtf/RAMSize.h>
 #include <wtf/TZoneMallocInlines.h>
 #if ENABLE(WEBGL)
 #include "GraphicsContextGLYozora.h"
@@ -442,7 +443,8 @@ public:
         int first = row(visible.y() + screen), last = row(visible.y() + screen * 2);
         int top = row(up ? visible.y() - screen : visible.y()), bottom = row(up ? visible.maxY() : visible.maxY() + screen);
         // rows far from the screen are given up, a long page would keep the drawing of all it showed
-        int keep_top = row(visible.y() - screen * 1.5f), keep_bottom = row(visible.maxY() + screen * 1.5f);
+        static const float spare = ramSize() < 700 * MB ? 0.5f : 1.5f;
+        int keep_top = row(visible.y() - screen * spare), keep_bottom = row(visible.maxY() + screen * spare);
         std::erase_if(m_strips, [&](auto& strip) { return strip.first < keep_top || strip.first > keep_bottom; });
         // the raster takes one block of rows: what is not joined to the screen is no use
         auto joined = [&] {
