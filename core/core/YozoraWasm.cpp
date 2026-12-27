@@ -249,15 +249,22 @@ std::string letters(const uint8_t* types, uint32_t count)
 // an array that grows as values are put in, so each value is reachable from the array before the next one is made
 struct Output {
     JSContextRef ctx;
+    JSValueRef error { nullptr };
     JSObjectRef array;
     unsigned length { 0 };
 
     explicit Output(JSContextRef context)
         : ctx(context)
-        , array(JSObjectMakeArray(context, 0, nullptr, nullptr))
+        , array(JSObjectMakeArray(context, 0, nullptr, &error))
     {
     }
-    void push(JSValueRef value) { JSObjectSetPropertyAtIndex(ctx, array, length++, value, nullptr); }
+    // no array when the time of a script is up or the memory, viber.com wrote into the missing one
+    bool failed() const { return !array || error; }
+    void push(JSValueRef value)
+    {
+        if (!failed())
+            JSObjectSetPropertyAtIndex(ctx, array, length++, value, &error);
+    }
     void push_number(double value) { push(JSValueMakeNumber(ctx, value)); }
     void push_string(const std::string& text) { push(make_string(ctx, text.c_str())); }
 };
@@ -437,6 +444,7 @@ struct Entry {
 
 void keep_pending(JSContextRef ctx, JSValueRef exception)
 {
+    JSC::JSLockHolder lock(::toJS(ctx));
     auto& state = thread_state();
     JSC::JSValue value = ::toJS(::toJS(ctx), exception);
     JSC::gcProtect(value);
@@ -448,6 +456,7 @@ void keep_pending(JSContextRef ctx, JSValueRef exception)
 
 JSValueRef release_pending(JSContextRef ctx, JSValueRef* exception)
 {
+    JSC::JSLockHolder lock(::toJS(ctx));
     auto& state = thread_state();
     if (!state.has_pending)
         return raise_status(ctx, exception, "runtime", "a host function failed");
@@ -465,8 +474,14 @@ yozora_wasm_status host_call(void* user, yozora_wasm_context*, const yozora_wasm
         return YOZORA_WASM_HOST_ERROR;
     JSValueRef exception = nullptr;
     Output out(ctx);
-    for (size_t i = 0; i < host->params.size(); ++i)
+    for (size_t i = 0; !out.failed() && i < host->params.size(); ++i)
         put_slot(ctx, out, host->params[i], arguments[i]);
+    if (out.failed()) {
+        if (!out.error)
+            return YOZORA_WASM_NO_MEMORY;
+        keep_pending(ctx, out.error);
+        return YOZORA_WASM_HOST_ERROR;
+    }
     JSValueRef argument = out.array;
     JSObjectRef function = JSValueToObject(ctx, ::toRef(::toJS(ctx), host->function), nullptr);
     JSValueRef answer = JSObjectCallAsFunction(ctx, function, nullptr, 1, &argument, &exception);
@@ -507,8 +522,14 @@ JSValueRef finish_call(JSContextRef ctx, JSValueRef* exception, yozora_wasm_stat
     if (status != YOZORA_WASM_OK)
         return raise_engine(ctx, exception, status, error);
     Output out(ctx);
-    for (uint32_t i = 0; i < count; ++i)
+    for (uint32_t i = 0; !out.failed() && i < count; ++i)
         put_slot(ctx, out, types[i], results[i]);
+    if (out.failed()) {
+        if (!out.error)
+            return raise_status(ctx, exception, "range", "out of memory");
+        *exception = out.error;
+        return nullptr;
+    }
     return out.array;
 }
 
@@ -524,10 +545,15 @@ bool source_bytes(JSContextRef ctx, JSValueRef value, const uint8_t*& bytes, siz
         return bytes || !size;
     case kJSTypedArrayTypeNone:
         return false;
-    default:
-        bytes = static_cast<const uint8_t*>(JSObjectGetTypedArrayBytesPtr(ctx, object, nullptr));
+    default: {
+        // the pointer is the start of the buffer under the view, not of the view
         size = JSObjectGetTypedArrayByteLength(ctx, object, nullptr);
+        size_t offset = JSObjectGetTypedArrayByteOffset(ctx, object, nullptr);
+        bytes = static_cast<const uint8_t*>(JSObjectGetTypedArrayBytesPtr(ctx, object, nullptr));
+        if (bytes)
+            bytes += offset;
         return bytes || !size;
+    }
     }
 }
 
@@ -950,7 +976,9 @@ NATIVE(native_table_create)
     }
     if (!(initial >= 0) || initial > YOZORA_WASM_MAX_TABLE_ELEMENTS || (has_maximum && maximum > 4294967295.0))
         return raise_status(ctx, exception, "range", "WebAssembly.Table(): the size is out of range");
-    JSObjectRef holder = JSObjectMakeArray(ctx, 1, &argv[3], nullptr);
+    JSObjectRef holder = JSObjectMakeArray(ctx, 1, &argv[3], exception);
+    if (!holder)
+        return nullptr;
     Cursor cursor(ctx, holder);
     yozora_wasm_slot fill = 0;
     if (!get_slot(cursor, letter_type(letter), fill, exception))
@@ -973,7 +1001,7 @@ NATIVE(native_table_get)
         return raise_status(ctx, exception, "range", "WebAssembly.Table.get(): invalid address");
     Output out(ctx);
     put_slot(ctx, out, yozora_wasm_table_type(table), slot);
-    return JSObjectGetPropertyAtIndex(ctx, out.array, 0, nullptr);
+    return out.failed() ? nullptr : JSObjectGetPropertyAtIndex(ctx, out.array, 0, nullptr);
 }
 
 NATIVE(native_table_set)
@@ -983,7 +1011,9 @@ NATIVE(native_table_set)
         return raise_status(ctx, exception, "type", "not a table");
     auto* table = static_cast<yozora_wasm_table*>(handle->object);
     double index = number_argument(ctx, argc, argv, 1);
-    JSObjectRef holder = JSObjectMakeArray(ctx, 1, &argv[2], nullptr);
+    JSObjectRef holder = JSObjectMakeArray(ctx, 1, &argv[2], exception);
+    if (!holder)
+        return nullptr;
     Cursor cursor(ctx, holder);
     yozora_wasm_slot slot = 0;
     if (!get_slot(cursor, yozora_wasm_table_type(table), slot, exception))
@@ -1000,7 +1030,9 @@ NATIVE(native_table_grow)
         return raise_status(ctx, exception, "type", "not a table");
     auto* table = static_cast<yozora_wasm_table*>(handle->object);
     double delta = number_argument(ctx, argc, argv, 1);
-    JSObjectRef holder = JSObjectMakeArray(ctx, 1, &argv[2], nullptr);
+    JSObjectRef holder = JSObjectMakeArray(ctx, 1, &argv[2], exception);
+    if (!holder)
+        return nullptr;
     Cursor cursor(ctx, holder);
     yozora_wasm_slot fill = 0;
     if (!get_slot(cursor, yozora_wasm_table_type(table), fill, exception))
