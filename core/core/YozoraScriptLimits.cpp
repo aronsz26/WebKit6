@@ -531,6 +531,7 @@ static bool showsSomething(Document& document)
 }
 
 // the text can be there and not be shown: github.com waits for a script with 2900 letters under a white screen. looks at points of the first screen
+// under the bar that nearly all pages have at the top
 static bool firstScreenIsBlank(Document& document)
 {
     RefPtr view = document.view();
@@ -538,7 +539,7 @@ static bool firstScreenIsBlank(Document& document)
         return false;
     constexpr int columns = 8, rows = 14;
     unsigned seen = 0;
-    for (int i = 0; i < columns * rows; ++i) {
+    for (int i = columns * 2; i < columns * rows; ++i) {
         RefPtr element = document.elementFromPoint((i % columns + 0.5) * view->layoutWidth() / columns, (i / columns + 0.5) * view->layoutHeight() / rows);
         if (!element)
             continue;
@@ -551,7 +552,7 @@ static bool firstScreenIsBlank(Document& document)
             continue;
         for (RefPtr parent = element; parent && shows; parent = parent->parentElementInComposedTree())
             shows = !parent->renderer() || parent->renderer()->opacity() > 0.1f;
-        if (shows && ++seen > 4)
+        if (shows && ++seen > 3)
             return false;
     }
     return true;
@@ -559,14 +560,13 @@ static bool firstScreenIsBlank(Document& document)
 
 void noteEmptyPage(yozora_core& core)
 {
-    if (!core.skipped_scripts.load())
-        return;
-    // small scripts may still bring something, a page with a logo gets more time than a white one
-    for (bool white : { true, false }) {
+    // small scripts may still bring something, a page with a logo gets more time than a white one. adobe.com asks for its large ones after it has loaded
+    for (int seconds : { 2, 7, 14 }) {
+        bool white = seconds == 2;
         RefPtr shown = core.page->localMainFrame() ? core.page->localMainFrame()->document() : nullptr;
         if (!shown)
             return;
-        RunLoop::mainSingleton().dispatchAfter(white ? 2_s : 7_s, [white, page = WeakPtr { *core.page }, asked = shown->identifier(), touched = core.last_input_ms.load()] {
+        RunLoop::mainSingleton().dispatchAfter(Seconds(seconds), [white, page = WeakPtr { *core.page }, asked = shown->identifier(), touched = core.last_input_ms.load()] {
             auto* core = page ? yozora_core_for_page(page.get()) : nullptr;
             RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && core->skipped_scripts.load() && !core->empty_page ? page->localMainFrame() : nullptr;
             RefPtr document = frame ? frame->document() : nullptr;

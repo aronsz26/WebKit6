@@ -1310,5 +1310,12 @@
       "before": "e97ceeac6901f2e86283f89584c71a0f3e325c340351db85dfc43cb4f62ac00c",
       "after": "8a51a1a437fa1c6c4f2d8485629f0a9391cab65b0baa622abd3ed47462380441"
     }
+  ],
+  "webkit-ios6-video": [
+    {
+      "path": "Source/WebCore/html/HTMLMediaElement.cpp",
+      "before": "8b644ce95e48ea8fb7d728cce1bc93fb6ad62c4a291539f41a463897c20f9e8e",
+      "after": "55141c784f8d7773692af6f36d95d804ab66edd617e87cf8f3ede2d5a092a5ef"
+    }
   ]
 }

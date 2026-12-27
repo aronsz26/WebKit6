@@ -1,0 +1,13 @@
+--- a/Source/WebCore/html/HTMLMediaElement.cpp
++++ b/Source/WebCore/html/HTMLMediaElement.cpp
+@@ -3345,6 +3345,10 @@
+         // we go directly from below HAVE_METADATA to higher than
+         // HAVE_METADATA.
+         if (m_readyState >= HAVE_METADATA && oldState < HAVE_METADATA) {
++#if PLATFORM(YOZORA)
++            // yozora: the player has pictures only once it plays. github.com waited for the ones of two videos and never finished loading
++            setShouldDelayLoadEvent(false);
++#endif
+             prepareMediaFragmentURI();
+             durationChanged();
+             scheduleResizeEvent(player->naturalSize());
