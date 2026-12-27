@@ -107,6 +107,22 @@
 			<key>label</key>
 			<string>Large Scripts</string>
 		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+		</dict>
+		<dict>
+			<key>bundle</key>
+			<string>WebKit6Report</string>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>WK6DiagnosticsController</string>
+			<key>isController</key>
+			<true/>
+			<key>label</key>
+			<string>Diagnostics &amp; Report</string>
+		</dict>
 	</array>
 	<key>title</key>
 	<string>WebKit6</string>

@@ -1,4 +1,4 @@
 #!/bin/sh
 # an update keeps it, not every setup can load it again without a restart
-[ "$1" = upgrade ] || launchctl unload /Library/LaunchDaemons/com.aronsz26.webkit6.relay.plist 2>/dev/null
+[ "$1" = upgrade ] || for d in relay diagnostics; do launchctl unload /Library/LaunchDaemons/com.aronsz26.webkit6.$d.plist 2>/dev/null; done
 exit 0

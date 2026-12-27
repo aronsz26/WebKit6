@@ -86,13 +86,14 @@ far.run(['ssh', host, 'cd '+R+' && '+LD+' -dylib -install_name /Library/MobileSu
 far.run(['rsync', '-a', host+':'+R+'/loader.dylib', str(small)], check=True); subprocess.run([TC+'/ldid', '-S', str(small)], check=True)
 (sub/'WebKit6Safari.plist').write_text('{ Filter = { Bundles = ( "com.apple.UIKit" ); }; }\n')
 pane = out/'Preferences'; pane.mkdir(exist_ok=True); [shutil.copy('loader/'+n, pane/n) for n in ('WebKit6.plist', 'WebKit6.png', 'WebKit6@2x.png')]
-# the list of apps in the settings
-box = out/'PreferenceBundles/WebKit6Prefs.bundle'; box.mkdir(parents=True, exist_ok=True); o = objdir/'prefs.o'
-subprocess.run(base+['-fno-objc-arc', '-fPIC', '-Os', '-Wall', '-Wextra', '-c', 'loader/prefs/WebKit6Prefs.m', '-o', str(o)], check=True)
-far.run(['rsync', '-a', str(o), host+':'+R+'/prefs.o'], check=True)
-far.run(['ssh', host, 'cd '+R+' && '+LD+' -bundle -undefined dynamic_lookup -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o prefs.bundle prefs.o -framework Foundation -framework CoreFoundation -framework UIKit -lobjc -lSystem'], check=True)
-far.run(['rsync', '-a', host+':'+R+'/prefs.bundle', str(box/'WebKit6Prefs')], check=True); subprocess.run([TC+'/ldid', '-S', str(box/'WebKit6Prefs')], check=True)
-shutil.copy('loader/prefs/Info.plist', box)
+# the list of apps in the settings, and the page for the developer
+for name, info in (('WebKit6Prefs', 'Info.plist'), ('WebKit6Report', 'Report-Info.plist')):
+    box = out/('PreferenceBundles/'+name+'.bundle'); box.mkdir(parents=True, exist_ok=True); o = objdir/(name+'.o')
+    subprocess.run(base+['-fno-objc-arc', '-fPIC', '-Os', '-Wall', '-Wextra', '-c', 'loader/prefs/'+name+'.m', '-o', str(o)], check=True)
+    far.run(['rsync', '-a', str(o), host+':'+R+'/prefs.o'], check=True)
+    far.run(['ssh', host, 'cd '+R+' && '+LD+' -bundle -undefined dynamic_lookup -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o prefs.bundle prefs.o -framework Foundation -framework CoreFoundation -framework UIKit -lobjc -lSystem'], check=True)
+    far.run(['rsync', '-a', host+':'+R+'/prefs.bundle', str(box/name)], check=True); subprocess.run([TC+'/ldid', '-S', str(box/name)], check=True)
+    shutil.copy('loader/prefs/'+info, box/'Info.plist')
 # the relay for videos
 relay = out/'relay'; relay.mkdir(exist_ok=True); tool = relay/'webkit6-relay'; o = objdir/'relay.o'
 subprocess.run(base+['-Os', '-Wall', '-Wextra', '-c', 'safari/relay/relay.c', '-o', str(o)], check=True)
@@ -100,4 +101,16 @@ far.run(['rsync', '-a', str(o), host+':'+R+'/relay.o'], check=True)
 far.run(['ssh', host, 'cd '+R+' && '+LD+' -execute -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o webkit6-relay '+shlex.quote(rel(SDK))+'/usr/lib/crt1.3.1.o relay.o -lSystem'], check=True)
 far.run(['rsync', '-a', host+':'+R+'/webkit6-relay', str(tool)], check=True); subprocess.run([TC+'/ldid', '-S', str(tool)], check=True)
 shutil.copy('safari/relay/com.aronsz26.webkit6.relay.plist', relay)
+# what goes to the developer: a program of its own with its own curl, it has to work when the engine does not
+web = pathlib.Path(DEPS)/'armv7/web'; tool = relay/'webkit6-report'; o = objdir/'report.o'
+version = next(l.split(': ')[1] for l in open('packaging/ios6/control').read().splitlines() if l.startswith('Version: '))
+subprocess.run(base+['-fno-objc-arc', '-Os', '-Wall', '-Wextra', '-DWK6_VERSION="'+version+'"', '-DCURL_STATICLIB', '-I'+str(web/'include'), '-c', 'report/report.m', '-o', str(o)], check=True)
+far.run(['rsync', '-a', str(o), host+':'+R+'/report.o'], check=True)
+libs = [str(web/'lib'/('lib'+n+'.a')) for n in ('curl', 'nghttp2', 'ssl', 'crypto', 'brotlidec', 'brotlicommon', 'z')]
+if host != 'local':
+    (W/'work/link-report.txt').write_text('\n'.join(rel(p) for p in libs)+'\n'); far.run(['rsync', '-aL', '--files-from', str(W/'work/link-report.txt'), str(W)+'/', host+':'+R+'/'], check=True)
+far.run(['ssh', host, 'cd '+R+' && '+LD+' -execute -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -dead_strip -syslibroot '+shlex.quote(rel(SDK))+' -o webkit6-report '+shlex.quote(rel(SDK))+'/usr/lib/crt1.3.1.o report.o '
+    +' '.join(shlex.quote(rel(p)) for p in libs)+' -framework Foundation -framework CoreFoundation -framework CFNetwork -framework SystemConfiguration -framework Security -lobjc -lSystem'], check=True)
+far.run(['rsync', '-a', host+':'+R+'/webkit6-report', str(tool)], check=True); subprocess.run([TC+'/strip', str(tool)], check=True); subprocess.run([TC+'/ldid', '-S', str(tool)], check=True)
+shutil.copy('report/com.aronsz26.webkit6.diagnostics.plist', relay)
 print(res, sum(p.stat().st_size for p in res.rglob('*') if p.is_file())//1024//1024, 'MB, library', lib.stat().st_size//1024//1024, 'MB')

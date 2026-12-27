@@ -15,14 +15,38 @@
 static BOOL Safari;
 static NSString *Folder, *Guard;
 
+static BOOL Loaded;
+static NSString *Fault;
+// since when safari is on the screen, 0 while it is not. still there at the next start it was ended: by a crash, or by ios without a word
+static double Open;
+static NSMutableArray *Ended;
+
+// how the last start went is kept too, for the page with the diagnostics
 static BOOL WriteGuard(int starts) {
-    return [[NSDictionary dictionaryWithObject:[NSNumber numberWithInt:starts] forKey:@"starts"] writeToFile:Guard atomically:YES];
+    NSMutableDictionary *state = [NSMutableDictionary dictionaryWithObject:[NSNumber numberWithInt:starts] forKey:@"starts"];
+    if (Loaded)
+        [state setObject:[NSNumber numberWithBool:YES] forKey:@"loaded"];
+    if (Fault)
+        [state setObject:Fault forKey:@"fault"];
+    if (Open)
+        [state setObject:[NSNumber numberWithDouble:Open] forKey:@"open"];
+    if ([Ended count])
+        [state setObject:Ended forKey:@"ended"];
+    return [state writeToFile:Guard atomically:YES];
 }
 
 @interface WK6Guard : NSObject
 @end
 @implementation WK6Guard
 + (void)fine { WriteGuard(0); }
++ (void)left {
+    Open = 0;
+    WriteGuard(0);
+}
++ (void)back {
+    Open = Safari ? [[NSDate date] timeIntervalSince1970] : 0;
+    WriteGuard(0);
+}
 + (void)tellOff {
     BOOL german = [[[NSLocale preferredLanguages] objectAtIndex:0] hasPrefix:@"de"];
     NSString *name = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"];
@@ -63,7 +87,19 @@ static void Load(void) {
     done = YES;
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
-    int starts = [[[NSDictionary dictionaryWithContentsOfFile:Guard] objectForKey:@"starts"] intValue];
+    NSDictionary *last = [NSDictionary dictionaryWithContentsOfFile:Guard];
+    int starts = [[last objectForKey:@"starts"] intValue];
+    if (Safari) {
+        Ended = [[last objectForKey:@"ended"] mutableCopy];
+        if (!Ended)
+            Ended = [[NSMutableArray alloc] init];
+        double now = [[NSDate date] timeIntervalSince1970];
+        if ([last objectForKey:@"open"])
+            [Ended addObject:[NSArray arrayWithObjects:[last objectForKey:@"open"], [NSNumber numberWithDouble:now], nil]];
+        while ([Ended count] > 30)
+            [Ended removeObjectAtIndex:0];
+        Open = now;
+    }
     // a switch moved after the last start is a new try
     if (starts && Changed(SETTINGS) > Changed(Guard))
         starts = 0;
@@ -92,9 +128,13 @@ static void Load(void) {
     }
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     void *engine = dlopen(ENGINE, RTLD_NOW | RTLD_LOCAL);
-    if (!engine)
-        NSLog(@"webkit6: %s", dlerror());
-    else if (Safari) {
+    Loaded = engine != NULL;
+    if (!engine) {
+        const char *text = dlerror();
+        Fault = [[NSString alloc] initWithUTF8String:text ? text : "no reason given"];
+        NSLog(@"webkit6: %@", Fault);
+        WriteGuard(starts);
+    } else if (Safari) {
         void (*start)(void) = NULL;
         *(void **)&start = dlsym(engine, "webkit6_safari_start");
         if (start)
@@ -107,7 +147,8 @@ static void Load(void) {
     }
     if (log >= 0)
         NSLog(@"webkit6: the engine came up in %d ms", (int)((CFAbsoluteTimeGetCurrent() - began) * 1000));
-    [center addObserver:[WK6Guard class] selector:@selector(fine) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [center addObserver:[WK6Guard class] selector:@selector(left) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [center addObserver:[WK6Guard class] selector:@selector(back) name:UIApplicationWillEnterForegroundNotification object:nil];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [WK6Guard fine]; });
     [pool drain];
 }
