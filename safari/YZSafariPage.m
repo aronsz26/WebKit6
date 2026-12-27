@@ -465,6 +465,9 @@ static void YZStartEngine(void) {
         [page drop];
         dropped = YES;
     }
+    // what a page held is only free after a collection
+    if (dropped)
+        yozora_sweep_memory_async();
     return dropped;
 }
 
@@ -486,7 +489,10 @@ static void YZStartEngine(void) {
     YZTriedAt = 0;
     YZScriptsAsk(host);
     yozora_large_scripts_set_site([host UTF8String], 0);
+    // the script that runs would go on for seconds and take more
+    yozora_stop_scripts();
     [active drop];
+    yozora_sweep_memory_async();
 }
 
 + (void)releaseMemory {
