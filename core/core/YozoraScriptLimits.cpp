@@ -513,11 +513,11 @@ static bool hasLittleText(HTMLElement& body)
     return true;
 }
 
-// a logo in the middle or grey boxes are not a page yet, a large picture or a field to type in is one
+// a logo in the middle, grey boxes or a field alone are not a page yet, a large picture is one. the field of bing.com does nothing without its script
 static bool showsSomething(Document& document)
 {
     RefPtr view = document.view();
-    auto elements = document.querySelectorAll("img,video,canvas,input,textarea,iframe"_s);
+    auto elements = document.querySelectorAll("img,video,canvas,iframe"_s);
     if (!view || elements.hasException())
         return true;
     float screen = static_cast<float>(view->layoutWidth()) * view->layoutHeight();
@@ -527,8 +527,7 @@ static bool showsSomething(Document& document)
         if (!element)
             continue;
         auto box = element->boundingClientRect();
-        bool field = element->hasTagName(HTMLNames::inputTag) || element->hasTagName(HTMLNames::textareaTag);
-        if (field ? box.width() > 60 && box.height() > 12 : box.width() * box.height() > screen * 0.2f)
+        if (box.width() * box.height() > screen * 0.2f)
             return true;
     }
     return false;

@@ -898,6 +898,7 @@ extern "C" void yozora_core_answer_external(yozora_core* core, int opened)
 
 static void core_destroy(yozora_core* core)
 {
+    long long start = steady_ms();
     if (auto* popup = yozora_core_take_popup(core))
         core_destroy(popup);
     live_cores().removeFirst(core);
@@ -922,6 +923,7 @@ static void core_destroy(yozora_core* core)
     core->page = nullptr;
     yozora_navigation_destroy(core->navigation);
     delete core;
+    std::fprintf(stderr, "yozora: a tab was taken apart in %lld ms\n", steady_ms() - start);
 }
 
 // leaving a page that holds the core thread (new address, back, reload, stop, closing the tab) ends its
@@ -2212,7 +2214,9 @@ static bool core_thread_tick()
             core->stats.longest_tick_gap_ms = std::max(core->stats.longest_tick_gap_ms, gap_ms);
         }
         apply_scroll_request(*core);
-        if (!core->unseen)
+        if (core->unseen)
+            core->rendering = core->dirty = false;
+        else
             calm_timers(*core, tick_core(*core));
         publish_selection(*core);
         publish_state(*core);
@@ -3848,7 +3852,7 @@ extern "C" int yozora_watch_memory(void)
             std::fprintf(stderr, "yozora: free memory given back in %lld ms, %u to %u MB\n", steady_ms() - start, now_mb, footprint_mb());
         });
     }
-    if (replaced && replaced != early && now - replaced > 400 && now_mb > memory / 3) {
+    if (replaced && replaced != early && now - replaced > 400 && (now_mb > memory / 3 || yozora_memory_tight())) {
         early = replaced;
         swept = true;
     } else if (now_mb > memory / 3 && now_mb > floor + 150 && now - last > 15000) {
