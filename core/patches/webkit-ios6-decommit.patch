@@ -1,12 +1,13 @@
 --- a/Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c
 +++ b/Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c
-@@ -492,6 +492,13 @@
+@@ -492,6 +492,14 @@
  
  int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
    int err = 0;
 +  #if defined(__APPLE__) && defined(__arm__)
-+    // yozora: on ios 6 no advice gives pages back, they count for the app until the phone is short of memory. a new mapping frees them at once
-+    if (mmap(start, size, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE | MAP_ANON, unix_mmap_fd(), 0) == start) {
++    // yozora: ios 6 keeps the pages of a part that is unmapped or mapped over until all of the region goes, no matter what the resident size says.
++    // MADV_FREE makes them clean, the system takes them when it needs them. it does nothing once a region was cut into parts, so never do that
++    if (unix_madvise(start, size, MADV_FREE) == 0) {
 +      *needs_recommit = false;
 +      return 0;
 +    }
@@ -14,3 +15,15 @@
    #if defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
      // decommit on macOS: use MADV_FREE_REUSABLE as it does immediate rss accounting (issue #1097)
      err = unix_madvise(start, size, MADV_FREE_REUSABLE);
+--- a/Source/WTF/wtf/posix/OSAllocatorPOSIX.cpp
++++ b/Source/WTF/wtf/posix/OSAllocatorPOSIX.cpp
+@@ -270,6 +270,9 @@
+ {
+ #if OS(LINUX) || OS(HAIKU)
+     while (madvise(address, bytes, MADV_DONTNEED) == -1 && errno == EAGAIN) { }
++#elif PLATFORM(YOZORA) && OS(DARWIN) && CPU(ARM)
++    // ios 6 answers EINVAL to MADV_FREE_REUSABLE for the jit pool, it only ever grew
++    while (madvise(address, bytes, MADV_FREE) == -1 && errno == EAGAIN) { }
+ #elif HAVE(MADV_FREE_REUSE)
+     while (madvise(address, bytes, MADV_FREE_REUSABLE) == -1 && errno == EAGAIN) { }
+ #elif HAVE(MADV_FREE)

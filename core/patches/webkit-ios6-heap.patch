@@ -44,8 +44,8 @@
  
  private:
 +#if CPU(ARM)
-+    // ios 6 keeps pages an advice gave up, a new mapping frees them
-+    static void giveBack(void* pointer) { mmap(pointer, block, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE | MAP_ANON, -1, 0); }
++    // the only advice ios 6 follows. a new mapping on top keeps the old pages alive as long as the chunk
++    static void giveBack(void* pointer) { madvise(pointer, block, MADV_FREE); }
 +    static void reuse(void*) { }
 +#else
 +    static void giveBack(void* pointer) { madvise(pointer, block, MADV_FREE_REUSABLE); }
@@ -103,8 +103,8 @@
 +#define YZ_GONE  ((uintptr_t)0x59A5C0DE)
 +
 +static void yz_give_back(uint8_t* start, size_t size) {
-+  // no advice frees a page on ios 6, a new mapping does. it reads as zeros
-+  mmap(start, size, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE | MAP_ANON, -1, 0);
++  // see `_mi_prim_decommit`: a new mapping on top would only look as if it freed something
++  madvise(start, size, MADV_FREE);
 +}
 +
 +// the blocks that start in one of the given pages, back into the empty free list
@@ -246,3 +246,23 @@
    mi_assert_internal(page->capacity == (free_count + page->used));
  
    // walk through all blocks skipping the free ones
+--- a/Source/JavaScriptCore/runtime/VM.cpp
++++ b/Source/JavaScriptCore/runtime/VM.cpp
+@@ -1023,7 +1023,17 @@
+         heap.deleteAllUnlinkedCodeBlocks(effort);
+         heap.reportAbandonedObjectGraph();
+     });
++}
++
++#if PLATFORM(YOZORA)
++// the scripts of a page that is gone, without the compiled code of the one that runs
++JS_EXPORT_PRIVATE void yozoraForgetScripts(VM&);
++void yozoraForgetScripts(VM& vm)
++{
++    vm.codeCache()->clear();
++    vm.clearSourceProviderCaches();
+ }
++#endif
+ 
+ void VM::shrinkFootprintWhenIdle()
+ {

@@ -10,7 +10,7 @@
      if (m_isAnimated) {
          png_save_uint_32(m_dataIHDR.data(), 13);
          memcpySpan(std::span { m_dataIHDR }.subspan(4), "IHDR"_span);
-@@ -585,8 +588,192 @@
+@@ -585,7 +588,194 @@
  
      unsigned colorChannels = m_reader->hasAlpha() ? 4 : 3;
      png_progressive_combine_row(m_png, interlaceBuffer + (rowIndex * colorChannels * size().width()), rowBuffer);
@@ -56,8 +56,8 @@
 +    scaled.channels = png_get_channels(png, info);
 +    if (scaled.channels != 3 && scaled.channels != 4)
 +        png_error(png, "not this way");
- }
- 
++}
++
 +static void PNGAPI scaledRow(png_structp png, png_bytep row, png_uint_32 index, int)
 +{
 +    auto& scaled = *static_cast<ScaledPNG*>(png_get_progressive_ptr(png));
@@ -82,6 +82,9 @@
 +            uint32_t red = 0, green = 0, blue = 0, alpha = 0;
 +            for (unsigned end = std::min(width, x + step); x < end; ++x, row += 4) {
 +                uint32_t a = row[3];
++                // a mean can round up to opaque
++                if (a != 255)
++                    scaled.hasAlpha = true;
 +                red += row[0] * a;
 +                green += row[1] * a;
 +                blue += row[2] * a;
@@ -197,12 +200,11 @@
 +            return m_scaledFrameHasAlpha;
 +    }
 +    return ScalableImageDecoder::frameHasAlphaAtIndex(index);
-+}
+ }
 +#endif
-+
+ 
  void PNGImageDecoder::pngComplete()
  {
-     assertIsHeld(m_lock);
 --- a/Source/WebCore/platform/image-decoders/png/PNGImageDecoder.h
 +++ b/Source/WebCore/platform/image-decoders/png/PNGImageDecoder.h
 @@ -93,7 +93,20 @@

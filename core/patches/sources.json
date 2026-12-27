@@ -1134,7 +1134,12 @@
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/src/prim/unix/prim.c",
       "before": "bffb37e2d9b49926ee38630ea74928cd0dc501c2ddbff9921b0b756a8e52eb63",
-      "after": "915e669ea7c6e5fffb4eab640ba02007b8ee3c035a3a9ae8112f5c2459cc1b09"
+      "after": "3014964222ba0838d00fee2ee563a811da8f2c2beca58b1a521d22d22a77ba23"
+    },
+    {
+      "path": "Source/WTF/wtf/posix/OSAllocatorPOSIX.cpp",
+      "before": "bdc4949287c41026ea0468925351fc772a12070249f058f0b71744b7a56e4e82",
+      "after": "f36a306bbad71db0176ec9888cd0fe4798733e877169470fd61c82b2ab5dfa59"
     }
   ],
   "webkit-ios6-scroll": [
@@ -1251,7 +1256,7 @@
     {
       "path": "Source/JavaScriptCore/heap/FastMallocAlignedMemoryAllocator.cpp",
       "before": "4352d0535fbdee5d1cb37d63cb261c0c72bdf1f8348ce44b36f42fdae949389d",
-      "after": "3e1f8128e547ad8da0f386d096ee019759069bf2314cd5fefe0bfdcb7e9c72da"
+      "after": "d14ca06af11ed2a4697bcce8b2539c025cfe8875107b546144b1f646f7c3ba38"
     },
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/include/mimalloc/types.h",
@@ -1266,19 +1271,24 @@
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/src/page.c",
       "before": "64e5ed0391dfeddb4d1074605e8b3b023026ba2892e46fbd034dc5bcdce6f02d",
-      "after": "da55590b042f442cdddeac4671fbc6847bee9fc857dea35cd5eaec0a5d4aafcb"
+      "after": "a0aee61e35bfb643ac2fc365218bbceee5cf0e21dc534b2108e576f7fd10e41b"
     },
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/src/theap.c",
       "before": "dfe152dadbc3d762b57e51dee2ddb405d15a0a3b73b9fb118d4d54d400196983",
       "after": "3747a95400cd93538d8af65a3ea229cc5a6d48742a0850480eb8e1b987a98d04"
+    },
+    {
+      "path": "Source/JavaScriptCore/runtime/VM.cpp",
+      "before": "46f8d44f4f08327a4a3e81b4f5f2436df0b79f2c898500671366b97a1c00ca66",
+      "after": "ceaaea3e16132ba359e986fc21413c08168a36ac6af525773b69e378ebd38e06"
     }
   ],
   "webkit-ios6-pictures": [
     {
       "path": "Source/WebCore/platform/image-decoders/png/PNGImageDecoder.cpp",
       "before": "b080c26a189cf0aea3f1d82abb4057f80179656bdfa83ad9041e95401d96e59e",
-      "after": "21e52222587610f2d1930a6b05a35fe7de0f63a2f288451ed8c854628c176312"
+      "after": "3df289701e3dfcad7d49527d954361523fd4a348ab1db8a21e12a5e7ed0edd98"
     },
     {
       "path": "Source/WebCore/platform/image-decoders/png/PNGImageDecoder.h",
