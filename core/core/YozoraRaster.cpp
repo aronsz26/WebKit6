@@ -39,6 +39,11 @@
 #include "YozoraSurfacePool.h"
 #endif
 
+#if defined(__APPLE__) && defined(__arm__)
+// page.c of mimalloc
+extern "C" int yozora_address_drop(void);
+#endif
+
 struct yozora_scene {
     std::atomic<unsigned> references { 1 };
     std::vector<yozora_scene_layer> layers;
@@ -400,6 +405,10 @@ void paintPixels(TileJob& job)
     }
 #endif
     auto surface = SkSurfaces::Raster(info);
+#if defined(__APPLE__) && defined(__arm__)
+    if (!surface && yozora_address_drop())
+        surface = SkSurfaces::Raster(info);
+#endif
     if (!surface) {
         job.failed = true;
         return;

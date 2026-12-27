@@ -12,6 +12,13 @@
 #include "yozora_core.h"
 #include "../yozora_log.h"
 
+#if defined(__arm__)
+// page.c of mimalloc
+extern "C" int yozora_address_drop(void);
+#else
+static int yozora_address_drop() { return 0; }
+#endif
+
 namespace Yozora {
 namespace {
 
@@ -129,6 +136,13 @@ SurfacePool::Entry* SurfacePool::take(unsigned width, unsigned height)
             numbers[i] = CFNumberCreate(nullptr, kCFNumberSInt32Type, &values[i]);
         auto properties = CFDictionaryCreate(nullptr, keys, numbers, 5, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
         auto surface = f.create(properties);
+        if (!surface) {
+            // no addresses left for it: first what lies around, then the reserve
+            trim();
+            surface = f.create(properties);
+        }
+        if (!surface && yozora_address_drop())
+            surface = f.create(properties);
         CFRelease(properties);
         for (auto* number : numbers)
             CFRelease(number);
