@@ -48,8 +48,8 @@ Nothing is sent before you say yes. Safari asks once, and the switch is in Setti
 
 ## Compatibility
 
-- iPhone 4S on iOS 6.1.3, Safari tested with 1.0.2
-- iPhone 5 on iOS 6.1.4, tested with 1.0.2
+- iPhone 4S on iOS 6.1.3, Safari tested with 1.1 beta 6
+- iPhone 5 on iOS 6.1.4, tested with 1.1 beta 6
 - Jailbreak with MobileSubstrate and PreferenceLoader
 - About 120 MB on the iPhone, keep 250 MB free for the installation
 - Other iOS 6 devices are untested. The iPhone 3GS is not supported, it is too slow
