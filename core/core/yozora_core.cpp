@@ -83,6 +83,8 @@
 #include "ProcessWarming.h"
 #include "ResourceRequest.h"
 #include "Settings.h"
+#include <JavaScriptCore/HeapSnapshotBuilder.h>
+#include <wtf/FilePrintStream.h>
 #include <JavaScriptCore/InitializeThreading.h>
 #include <JavaScriptCore/ExecutableAllocator.h>
 #include <JavaScriptCore/Options.h>
@@ -90,6 +92,7 @@
 #include <JavaScriptCore/VM.h>
 #include <JavaScriptCore/Watchdog.h>
 #include <wtf/MainThread.h>
+#include <wtf/RAMSize.h>
 #include <wtf/RunLoop.h>
 #include <wtf/Scope.h>
 #include <wtf/text/StringBuilder.h>
@@ -516,7 +519,7 @@ static yozora_core* core_create(const char* fonts, const char* roots, char* erro
     settings.setNeedsSiteSpecificQuirks(true);
     // the default is 304 MB for a video, the page stops loading ahead at this
     if (small_phone())
-        settings.setMaximumSourceBufferSize(24 * 1024 * 1024);
+        settings.setMaximumSourceBufferSize((ramSize() < 700 * MB ? 16 : 24) * MB);
     settings.setTextAreasAreResizable(false);
     // scripts of current sites probe these objects before anything else
     settings.setBeaconAPIEnabled(true);
@@ -614,6 +617,8 @@ static yozora_core* core_create(const char* fonts, const char* roots, char* erro
     return core;
 }
 
+static void free_stuck_script();
+
 extern "C" yozora_core* yozora_core_create(const char* fonts, const char* roots, char* error, size_t capacity)
 {
     if (!error || !capacity)
@@ -622,7 +627,13 @@ extern "C" yozora_core* yozora_core_create(const char* fonts, const char* roots,
     yozora_core* core = nullptr;
     // every WebCore object lives on the core thread, the caller only waits for the first one to exist
     YozoraCoreThread::setTick(core_thread_tick);
-    YozoraCoreThread::call([&] { core = core_create(fonts, roots, error, capacity); });
+    // a new tab would wait for ever behind a script of another one that does not end
+    free_stuck_script();
+    YozoraScriptLimits::tabWaits(true);
+    YozoraCoreThread::call([&] {
+        YozoraScriptLimits::tabWaits(false);
+        core = core_create(fonts, roots, error, capacity);
+    });
     return core;
 }
 
@@ -892,11 +903,22 @@ static void core_destroy(yozora_core* core)
     live_cores().removeFirst(core);
     yozora_media_forget(*core);
     core_resolve_external(*core, PolicyAction::Ignore);
-    core->page->localMainFrame()->loader().stopAllLoaders();
+    // a page that is only let go of stays whole: its listeners and observers hold the window and the window holds them. vimeo.com left 100 mb behind
+    // with every tab that was closed
+    Vector<Ref<Document>> documents;
+    for (RefPtr<Frame> frame = core->page->mainFrame(); frame; frame = frame->tree().traverseNext()) {
+        if (RefPtr local = dynamicDowncast<LocalFrame>(frame.get()); local && local->document())
+            documents.append(*local->document());
+    }
+    Ref main = *core->page->localMainFrame();
+    main->loader().stopAllLoaders();
     setYozoraHistoryLoad(*core->page, false);
     setYozoraDesktopPage(*core->page, false);
     core->graphics_root = nullptr;
     core->raster.reset();
+    main->loader().detachFromParent();
+    for (auto& document : documents)
+        document->removeAllEventListeners();
     core->page = nullptr;
     yozora_navigation_destroy(core->navigation);
     delete core;
@@ -3641,7 +3663,7 @@ extern "C" void yozora_sweep_memory_async(void)
         long long start = steady_ms();
         unsigned before = footprint_mb();
         release_memory_on_core(false);
-        std::fprintf(stderr, "yozora: a tab was given up, %u to %u MB in %lld ms\n", before, footprint_mb(), steady_ms() - start);
+        std::fprintf(stderr, "yozora: memory swept, %u to %u MB in %lld ms\n", before, footprint_mb(), steady_ms() - start);
     });
 }
 
@@ -3666,6 +3688,34 @@ static unsigned footprint_mb() { return 0; }
 #endif
 
 extern "C" unsigned yozora_memory_mb(void) { return footprint_mb(); }
+
+// what the whole phone can still give: free pages and the ones of files, which come back from the disk. the resident size says little when it gets tight,
+// the kernel takes pages out of the map that it cannot write anywhere, and they stay in use: 117 mb were counted when 270 were held
+static unsigned available_mb()
+{
+#if defined(__APPLE__) && !defined(__LP64__)
+    vm_statistics_data_t info;
+    mach_msg_type_number_t count = HOST_VM_INFO_COUNT;
+    static mach_port_t host = mach_host_self();
+    if (host_statistics(host, HOST_VM_INFO, reinterpret_cast<host_info_t>(&info), &count) != KERN_SUCCESS)
+        return 0;
+    return std::max(1u, static_cast<unsigned>((static_cast<uint64_t>(info.free_count) + info.active_count + info.inactive_count) * vm_page_size >> 20));
+#else
+    return 0;
+#endif
+}
+
+// 0 there is room, 1 the tabs nobody sees should go, 2 the page on screen should give back what it can
+extern "C" int yozora_memory_tight(void)
+{
+    static yozora_device device;
+    if (!device.memory_mb)
+        yozora_device_info(&device);
+    unsigned left = available_mb(), small = device.memory_mb < 900;
+    if (!left || device.memory_mb >= 1700)
+        return 0;
+    return left < (small ? 60 : 170) ? 2 : left < (small ? 110 : 260) ? 1 : 0;
+}
 
 // the page goes on meanwhile, only the end of the collection stops it for a moment
 static void collect_quietly()
@@ -3714,6 +3764,15 @@ extern "C" int yozora_watch_memory(void)
         floor = std::min(floor, now_mb);
     long long replaced = replaced_ms.load();
     bool swept = false;
+    // the tiles on screen stay, a warning of the system soon after may take them too. more often than every ten seconds a page that needs all of
+    // it would do nothing else
+    if (now - last > 10000 && now_mb > memory / 8 && yozora_memory_tight() == 2) {
+        last = now;
+        measure = now + 3000;
+        replaced_ms = 0;
+        yozora_sweep_memory_async();
+        return 0;
+    }
     if (now_mb > crowded && now_mb > floor + grown && now - last > 5000) {
         last = now;
         measure = now + 3000;
@@ -3741,10 +3800,23 @@ extern "C" int yozora_watch_memory(void)
             trim = now + 2500;
         }
     }
+    // a page that stays gives back what it does not use any more
+    static long long given;
+    if (!trim && now - given > 15000 && now - last > 5000 && now_mb > memory / 8 && yozora_memory_tight())
+        trim = now;
     if (trim && now >= trim) {
         trim = 0;
+        given = now;
         YozoraCoreThread::post([now_mb] {
             long long start = steady_ms();
+            // the next fling makes the tiles far away again
+            bool moving = false;
+            for (auto* core : live_cores())
+                moving = moving || start - core->last_input_ms.load() < 3000;
+            if (!moving) {
+                for (auto* core : live_cores())
+                    core->raster->trimUnused();
+            }
             WTF::releaseFastMallocFreeMemory();
             std::fprintf(stderr, "yozora: free memory given back in %lld ms, %u to %u MB\n", steady_ms() - start, now_mb, footprint_mb());
         });
@@ -3899,22 +3971,65 @@ bool mi_heap_visit_blocks(mi_heap_s*, bool, bool (*)(const mi_heap_s*, const Yoz
 }
 static void log_heap()
 {
-    static size_t used[40], committed[40], pieces[40];
-    for (auto* list : { used, committed, pieces })
+    static size_t used[40], committed[40], pieces[40], idle[40];
+    static uint8_t* start;
+    static size_t length, kind;
+    static bool touched[4096];
+    start = nullptr;
+    // the pages of the system without any piece in use, and still there
+    static auto finish = [] {
+        auto page = [](uint8_t* at) { return (reinterpret_cast<uintptr_t>(at) + 4095) & ~uintptr_t(4095); };
+        for (uintptr_t at = page(start); start && at + 4096 <= reinterpret_cast<uintptr_t>(start) + length; at += 4096) {
+            size_t index = (at >> 12) - (reinterpret_cast<uintptr_t>(start) >> 12);
+            char there = 1;
+#if defined(__APPLE__)
+            mincore(reinterpret_cast<caddr_t>(at), 4096, &there);
+#endif
+            if (index < 4096 && !touched[index] && (there & 1))
+                idle[kind] += 4096;
+        }
+    };
+    for (auto* list : { used, committed, pieces, idle })
         std::fill(list, list + 40, 0);
-    mi_heap_visit_blocks(mi_heap_main(), false, [](const mi_heap_s*, const YozoraHeapArea* area, void*, size_t, void*) {
+    mi_heap_visit_blocks(mi_heap_main(), true, [](const mi_heap_s*, const YozoraHeapArea* area, void* piece, size_t size, void*) {
+        if (piece) {
+            size_t first = (reinterpret_cast<uintptr_t>(piece) >> 12) - (reinterpret_cast<uintptr_t>(start) >> 12);
+            size_t last = ((reinterpret_cast<uintptr_t>(piece) + size - 1) >> 12) - (reinterpret_cast<uintptr_t>(start) >> 12);
+            for (; first <= last && first < 4096; ++first)
+                touched[first] = true;
+            return true;
+        }
+        finish();
+        start = static_cast<uint8_t*>(area->blocks);
+        length = area->committed;
+        std::fill(touched, touched + 4096, false);
         unsigned bucket = 0;
         while (bucket < 39 && (size_t(1) << bucket) < area->block_size)
             ++bucket;
         used[bucket] += area->used * area->full_block_size;
         committed[bucket] += area->committed;
         pieces[bucket] += area->used;
+        kind = bucket;
         return true;
     }, nullptr);
+    finish();
     for (unsigned bucket = 0; bucket < 40; ++bucket) {
         if (committed[bucket] >> 20)
-            std::fprintf(stderr, "HEAP pieces up to %zu: %zu MB used of %zu MB, %zu pieces\n", size_t(1) << bucket, used[bucket] >> 20, committed[bucket] >> 20, pieces[bucket]);
+            std::fprintf(stderr, "HEAP pieces up to %zu: %zu MB used of %zu MB, %zu pieces, %zu KB idle\n", size_t(1) << bucket, used[bucket] >> 20, committed[bucket] >> 20, pieces[bucket], idle[bucket] >> 10);
     }
+}
+
+// what keeps what alive, for tools/heap_roots.py. YOZORA_HEAP_DUMP names the file
+static void dump_heap(const char* path)
+{
+    Ref vm = commonVM();
+    JSC::JSLockHolder lock(vm);
+    vm->heap.collectNow(JSC::Sync, JSC::CollectionScope::Full);
+    JSC::DeferGCForAWhile deferred(vm);
+    JSC::HeapSnapshotBuilder builder(vm->ensureHeapProfiler(), JSC::HeapSnapshotBuilder::SnapshotType::GCDebuggingSnapshot);
+    builder.buildSnapshot();
+    if (auto out = WTF::FilePrintStream::open(path, "w"))
+        builder.dumpToStream(*out);
 }
 
 extern "C" void yozora_log_memory(void)
@@ -3929,6 +4044,8 @@ extern "C" void yozora_log_memory(void)
         }
         auto cached = MemoryCache::singleton().getStatistics();
         std::fprintf(stderr, "CACHE pictures %lld in %d, scripts %lld in %d, styles %lld, fonts %lld\n", static_cast<long long>(cached.images.size), cached.images.count, static_cast<long long>(cached.scripts.size), cached.scripts.count, static_cast<long long>(cached.cssStyleSheets.size), static_cast<long long>(cached.fonts.size));
+        if (auto* path = std::getenv("YOZORA_HEAP_DUMP"))
+            dump_heap(path);
         log_heap();
         std::fprintf(stderr, "SKIA %zu\n", SkGraphics::GetResourceCacheTotalBytesUsed() + SkGraphics::GetFontCacheUsed());
 #if defined(__APPLE__)

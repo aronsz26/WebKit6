@@ -254,6 +254,8 @@ void yozora_release_memory_async(void);
 int yozora_watch_memory(void);
 /* what the app holds now, 0 when the system does not say */
 unsigned yozora_memory_mb(void);
+/* how the whole phone stands: 0 there is room, 1 the pages nobody sees should go, 2 the page on screen should give back what it can */
+int yozora_memory_tight(void);
 /* after pages were destroyed: their scripts and pictures go now and not with the next collection. the page on screen keeps what it shows */
 void yozora_sweep_memory_async(void);
 /* writes the requests that are on their way or wait to stderr, for a page that does not get on */

@@ -414,7 +414,7 @@ static void YZStartEngine(void) {
         most = memory < 700 ? 130 : memory / 3;
     }
     YZSafariPage *active = [self activePage];
-    if (!active || !active->_core || [[self pages] count] < 2 || yozora_memory_mb() < most)
+    if (!active || !active->_core || [[self pages] count] < 2 || (yozora_memory_mb() < most && !yozora_memory_tight()))
         return;
     BOOL dropped = NO;
     for (YZSafariPage *page in [self pages]) {

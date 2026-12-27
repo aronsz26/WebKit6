@@ -42,6 +42,7 @@ namespace {
 
 // set from the interface thread, read on the core thread
 std::atomic<bool> limiting { true };
+std::atomic<unsigned> waiting_tabs { 0 };
 std::atomic<unsigned> script_limit { 0 };
 std::atomic<unsigned> page_limit { 0 };
 std::atomic<unsigned> seconds_limit { 0 };
@@ -166,6 +167,8 @@ bool should_end(JSC::JSGlobalObject*, void*, void*)
         if (document && !core.suspended && allowed(document->url()))
             end = false;
     });
+    // a page that may take long still has to let go one day, and at once when a new tab waits for it. a check for robots went on for 25 minutes
+    end = end || waiting_tabs.load() || yozora_core_stalled_ms() > 45000;
     if (end)
         yozora_log(YOZORA_LOG_INFO, "script", "a script ran for more than %u s and was ended", seconds_limit.load());
     return end;
@@ -465,7 +468,8 @@ void fillPictures(yozora_core& core)
 static bool hasLittleText(HTMLElement& body)
 {
     unsigned letters = 0;
-    for (auto character : StringView(body.innerText()).codeUnits()) {
+    auto text = body.innerText();
+    for (auto character : StringView(text).codeUnits()) {
         if (!isASCIIWhitespace(character) && ++letters > 40)
             return false;
     }
@@ -499,11 +503,14 @@ void noteEmptyPage(yozora_core& core)
         return;
     // small scripts may still bring something, a page with a logo gets more time than a white one
     for (bool white : { true, false }) {
-        RunLoop::mainSingleton().dispatchAfter(white ? 2_s : 7_s, [white, page = WeakPtr { *core.page }] {
+        RefPtr shown = core.page->localMainFrame() ? core.page->localMainFrame()->document() : nullptr;
+        if (!shown)
+            return;
+        RunLoop::mainSingleton().dispatchAfter(white ? 2_s : 7_s, [white, page = WeakPtr { *core.page }, asked = shown->identifier()] {
             auto* core = page ? yozora_core_for_page(page.get()) : nullptr;
             RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && core->skipped_scripts.load() && !core->empty_page ? page->localMainFrame() : nullptr;
             RefPtr document = frame ? frame->document() : nullptr;
-            RefPtr body = document ? document->body() : nullptr;
+            RefPtr body = document && document->identifier() == asked ? document->body() : nullptr;
             if (!body)
                 return;
             if (white) {
@@ -518,6 +525,14 @@ void noteEmptyPage(yozora_core& core)
             yozora_log(YOZORA_LOG_INFO, "script", "the page stays empty without its large scripts");
         });
     }
+}
+
+void tabWaits(bool waits)
+{
+    if (waits)
+        ++waiting_tabs;
+    else
+        --waiting_tabs;
 }
 
 void installTimeLimit()
