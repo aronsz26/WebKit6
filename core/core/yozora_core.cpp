@@ -4323,6 +4323,9 @@ extern "C" int yozora_core_take_download_event(yozora_core* core, yozora_load_st
 
 void yozora_core_console(yozora_core& core, const std::string& line)
 {
+    static const bool told = std::getenv("YOZORA_CONSOLE");
+    if (told)
+        std::fprintf(stderr, "console: %s\n", line.c_str());
     pthread_mutex_lock(&core.lock);
     if (core.shared.console.size() >= 200)
         core.shared.console.pop_front();
