@@ -113,21 +113,22 @@ bool isNewsLink(const URL& page)
     return path.startsWith("/read/"_s) || path.startsWith("/articles/"_s) || path.startsWith("/rss/articles/"_s);
 }
 
-// the sites of a private session, nothing of them is stored
-pthread_mutex_t private_lock = PTHREAD_MUTEX_INITIALIZER;
-std::set<std::string>& private_sites()
+// sites that nobody decided about: pages that were empty without them, and whatever is allowed in a private session. only kept in memory here
+pthread_mutex_t passing_lock = PTHREAD_MUTEX_INITIALIZER;
+std::set<std::string>& passing_sites(bool of_private_session)
 {
-    static auto* sites = new std::set<std::string>;
-    return *sites;
+    static auto* sites = new std::set<std::string>[2];
+    return sites[of_private_session];
 }
 
-bool allowed_in_private(const std::string& host)
+bool allowed_for_now(const std::string& host)
 {
-    if (!yozora_private_session())
-        return false;
-    pthread_mutex_lock(&private_lock);
-    bool found = private_sites().count(host);
-    pthread_mutex_unlock(&private_lock);
+    pthread_mutex_lock(&passing_lock);
+    auto& sites = passing_sites(yozora_private_session());
+    bool found = false;
+    for (size_t at = 0; !found && host.find('.', at) != std::string::npos; at = host.find('.', at) + 1)
+        found = sites.count(host.substr(at));
+    pthread_mutex_unlock(&passing_lock);
     return found;
 }
 
@@ -137,7 +138,7 @@ bool allowed(const URL& page)
     std::string name(host.data(), host.length());
     if (name.empty())
         return false;
-    if (allowed_in_private(name))
+    if (allowed_for_now(name))
         return true;
     auto grant = YozoraSites::getForHost(YOZORA_SITE_LARGE_SCRIPTS, name);
     if (grant != YOZORA_GRANT_NONE)
@@ -220,9 +221,9 @@ namespace YozoraScriptLimits {
 
 void forgetPrivate()
 {
-    pthread_mutex_lock(&private_lock);
-    private_sites().clear();
-    pthread_mutex_unlock(&private_lock);
+    pthread_mutex_lock(&passing_lock);
+    passing_sites(true).clear();
+    pthread_mutex_unlock(&passing_lock);
 }
 
 static bool asksAboutCookies(const URL& script)
@@ -618,15 +619,15 @@ extern "C" void yozora_large_scripts_set_site(const char* host, int allow)
 {
     if (!host || !*host)
         return;
-    if (yozora_private_session()) {
-        pthread_mutex_lock(&private_lock);
-        if (allow)
-            private_sites().insert(host);
-        else
-            private_sites().erase(host);
-        pthread_mutex_unlock(&private_lock);
+    bool hidden = yozora_private_session();
+    pthread_mutex_lock(&passing_lock);
+    if (allow && hidden)
+        passing_sites(true).insert(host);
+    else if (!allow)
+        passing_sites(hidden).erase(host);
+    pthread_mutex_unlock(&passing_lock);
+    if (hidden)
         return;
-    }
     if (allow)
         YozoraSites::remember(YOZORA_SITE_LARGE_SCRIPTS, host, YOZORA_GRANT_ALLOW);
     else if (isAppHost(String::fromUTF8(host)))
@@ -635,11 +636,21 @@ extern "C" void yozora_large_scripts_set_site(const char* host, int allow)
         yozora_site_remove(YOZORA_SITE_LARGE_SCRIPTS, host);
 }
 
+extern "C" void yozora_large_scripts_pass_site(const char* host)
+{
+    pthread_mutex_lock(&passing_lock);
+    if (host)
+        passing_sites(yozora_private_session()).insert(host);
+    else
+        passing_sites(false).clear();
+    pthread_mutex_unlock(&passing_lock);
+}
+
 extern "C" int yozora_large_scripts_site(const char* host)
 {
     if (!host || !*host)
         return 0;
-    if (allowed_in_private(host))
+    if (allowed_for_now(host))
         return 1;
     auto grant = YozoraSites::getForHost(YOZORA_SITE_LARGE_SCRIPTS, host);
     return grant == YOZORA_GRANT_ALLOW || (grant == YOZORA_GRANT_NONE && isAppHost(String::fromUTF8(host))) ? 1 : 0;

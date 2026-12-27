@@ -431,6 +431,8 @@ unsigned yozora_core_blocked_on_page(yozora_core *core);
 void yozora_set_large_scripts(int enabled);
 void yozora_large_scripts_set_site(const char *host, int allow);
 int yozora_large_scripts_site(const char *host);
+/* the same without a decision of the person, it lasts as long as the process. NULL takes all of them back */
+void yozora_large_scripts_pass_site(const char *host);
 /* scripts left out on the page this core shows, counted from the start of its last load */
 unsigned yozora_core_skipped_scripts(yozora_core *core);
 /* the page has loaded, large scripts were left out and nothing is on it */

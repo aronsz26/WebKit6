@@ -200,31 +200,58 @@ enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScr
 
 #pragma mark large scripts of an empty page
 
-// a page that is empty without its large scripts gets them. the name of the site is on the disk until that went well: when it is still there at the
-// next start ios has ended the app, and from then on that site is asked about
+// a page that is empty without its large scripts gets them. the sites are kept with the other data and go with it, and none of a private session is.
+// the one that was tried last is on the disk until that went well: when it is still there at the next start ios has ended the app, and from then on
+// that site is asked about
 static CFTimeInterval YZTriedAt;
-static NSString *YZTriedFile(void) { return [YZSafariData stringByAppendingPathComponent:@"scripts-tried"]; }
-static NSString *YZAskedFile(void) { return [YZSafariData stringByAppendingPathComponent:@"scripts-asked.plist"]; }
+static NSString *YZScriptsFile(void) { return [YZSafariData stringByAppendingPathComponent:@"script-pages.plist"]; }
+
+static NSMutableDictionary *YZScripts(void) {
+    NSMutableDictionary *state = [NSMutableDictionary dictionaryWithContentsOfFile:YZScriptsFile()];
+    return state ? state : [NSMutableDictionary dictionary];
+}
+
+static void YZScriptsAdd(NSMutableDictionary *state, NSString *host, NSString *list) {
+    NSMutableArray *hosts = [NSMutableArray arrayWithArray:[state objectForKey:list]];
+    [hosts removeObject:host];
+    [hosts addObject:host];
+    if ([hosts count] > 50)
+        [hosts removeObjectAtIndex:0];
+    [state setObject:hosts forKey:list];
+}
 
 static void YZScriptsWentWell(void) {
+    if (!YZTriedAt)
+        return;
     YZTriedAt = 0;
-    unlink([YZTriedFile() fileSystemRepresentation]);
+    NSMutableDictionary *state = YZScripts();
+    [state removeObjectForKey:@"tried"];
+    [state writeToFile:YZScriptsFile() atomically:YES];
+}
+
+// not without a question any more
+static void YZScriptsAsk(NSString *host) {
+    NSMutableDictionary *state = YZScripts();
+    NSMutableArray *hosts = [NSMutableArray arrayWithArray:[state objectForKey:@"pass"]];
+    [hosts removeObject:host];
+    [state setObject:hosts forKey:@"pass"];
+    [state removeObjectForKey:@"tried"];
+    YZScriptsAdd(state, host, @"ask");
+    [state writeToFile:YZScriptsFile() atomically:YES];
 }
 
 static void YZScriptsOfLastRun(void) {
-    NSString *host = [NSString stringWithContentsOfFile:YZTriedFile() encoding:NSUTF8StringEncoding error:NULL];
-    if (![host length])
-        return;
-    YZScriptsWentWell();
-    yozora_large_scripts_set_site([host UTF8String], 0);
-    NSMutableArray *asked = [NSMutableArray arrayWithContentsOfFile:YZAskedFile()];
-    if (!asked)
-        asked = [NSMutableArray array];
-    [asked removeObject:host];
-    [asked addObject:host];
-    if ([asked count] > 100)
-        [asked removeObjectAtIndex:0];
-    [asked writeToFile:YZAskedFile() atomically:YES];
+    NSString *tried = [YZScripts() objectForKey:@"tried"];
+    if (tried)
+        YZScriptsAsk(tried);
+    for (NSString *host in [YZScripts() objectForKey:@"pass"])
+        yozora_large_scripts_pass_site([host UTF8String]);
+}
+
+static void YZScriptsForget(void) {
+    YZTriedAt = 0;
+    unlink([YZScriptsFile() fileSystemRepresentation]);
+    yozora_large_scripts_pass_site(NULL);
 }
 
 #pragma mark the pages of the process
@@ -343,7 +370,7 @@ static BOOL YZClearAsked(void) {
 
 // before the engine opens its files. later it holds them and clears them itself
 static void YZClearFiles(void) {
-    for (NSString *name in [NSArray arrayWithObjects:@"cookies.db", @"cookies.db-shm", @"cookies.db-wal", @"local-storage.txt", @"IndexedDB", @"Library", @"Pages", @"Scripts", @"scripts-tried", @"scripts-asked.plist", nil])
+    for (NSString *name in [NSArray arrayWithObjects:@"cookies.db", @"cookies.db-shm", @"cookies.db-wal", @"local-storage.txt", @"IndexedDB", @"Library", @"Pages", @"Scripts", @"script-pages.plist", nil])
         [[NSFileManager defaultManager] removeItemAtPath:[YZSafariData stringByAppendingPathComponent:name] error:NULL];
 }
 
@@ -493,6 +520,7 @@ static void YZStartEngine(void) {
         yozora_clear_site_data();
         yozora_clear_http_cache();
         yozora_clear_bytecode_cache();
+        YZScriptsForget();
     }
     [YZSafariLink wake];
 }
@@ -1461,10 +1489,19 @@ static void YZStartEngine(void) {
 
 - (BOOL)tryLargeScripts {
     NSString *host = [self host];
-    if (![host length] || [[NSArray arrayWithContentsOfFile:YZAskedFile()] containsObject:host] || ![host writeToFile:YZTriedFile() atomically:YES encoding:NSUTF8StringEncoding error:NULL])
+    if (![host length])
         return NO;
-    yozora_large_scripts_set_site([host UTF8String], 1);
-    YZTriedAt = CACurrentMediaTime();
+    if (!yozora_private_session()) {
+        NSMutableDictionary *state = YZScripts();
+        if ([[state objectForKey:@"ask"] containsObject:host])
+            return NO;
+        YZScriptsAdd(state, host, @"pass");
+        [state setObject:host forKey:@"tried"];
+        if (![state writeToFile:YZScriptsFile() atomically:YES])
+            return NO;
+        YZTriedAt = CACurrentMediaTime();
+    }
+    yozora_large_scripts_pass_site([host UTF8String]);
     [self reload];
     return YES;
 }
@@ -1473,7 +1510,10 @@ static void YZStartEngine(void) {
     const char *host = [[self host] UTF8String];
     if (!host || !_core)
         return;
-    yozora_large_scripts_set_site(host, !yozora_large_scripts_site(host));
+    BOOL allowed = yozora_large_scripts_site(host) != 0;
+    yozora_large_scripts_set_site(host, !allowed);
+    if (allowed && !yozora_private_session())
+        YZScriptsAsk([self host]);
     [self reload];
 }
 
