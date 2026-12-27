@@ -29,6 +29,11 @@ void reset(yozora_core&);
 void fillPictures(yozora_core&);
 // ends a script that keeps the page for longer than the time limit. once, after the vm exists
 void installTimeLimit();
+// the page has loaded: when its own framework gives up over an error, all that is left is one line of text. what the server had sent was the whole
+// page, so it comes again without scripts
+void noteGivenUp(yozora_core&);
+// with every pass while the page loads: did the server send content, before the scripts make it their own
+void noteContent(yozora_core&);
 // the page has loaded: looks a moment later whether anything is on it, for yozora_core_empty_page
 void noteEmptyPage(yozora_core&);
 

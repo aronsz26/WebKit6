@@ -56,6 +56,11 @@ struct yozora_core {
     unsigned full_height { 0 };
     bool filling_pictures { false };
     std::atomic<bool> empty_page { false };
+    // the page threw itself away over an error of its own, it is shown without its scripts: this document, and the one that comes next
+    bool bare { false };
+    bool bare_next { false };
+    // the page came with its content from the server, not only with a script that makes it
+    bool had_content { false };
     bool is_private { false };
     bool unseen { false };
     // while the page loads on a slow phone no pass draws before this. a touch or a scroll clears it

@@ -13,6 +13,7 @@
 #include "DocumentPage.h"
 #include "DocumentResourceLoader.h"
 #include "DocumentView.h"
+#include "ElementTraversal.h"
 #include "HTMLBodyElement.h"
 #include "HTMLElement.h"
 #include "HTMLNames.h"
@@ -366,6 +367,7 @@ void reset(yozora_core& core)
     core.script_bytes = 0;
     core.own_script_bytes = 0;
     core.empty_page = false;
+    core.had_content = false;
     core.skipped_scripts = 0;
 }
 
@@ -597,6 +599,53 @@ void noteEmptyPage(yozora_core& core)
                 return;
             core->empty_page = true;
             yozora_log(YOZORA_LOG_INFO, "script", "the page stays empty without its large scripts");
+        });
+    }
+}
+
+// where next.js keeps the whole page
+static RefPtr<Element> contentRoot(Document& document) { return document.getElementById(AtomString("__next"_s)); }
+
+void noteContent(yozora_core& core)
+{
+    if (core.had_content || core.bare)
+        return;
+    RefPtr frame = core.page ? core.page->localMainFrame() : nullptr;
+    RefPtr document = frame ? frame->document() : nullptr;
+    RefPtr root = document ? contentRoot(*document) : nullptr;
+    unsigned elements = 0;
+    if (root) {
+        for (RefPtr next = ElementTraversal::firstWithin(*root); next && elements < 60; next = ElementTraversal::next(*next, root.get()))
+            ++elements;
+    }
+    core.had_content = elements >= 60;
+}
+
+void noteGivenUp(yozora_core& core)
+{
+    if (core.bare)
+        return;
+    for (int seconds : { 1, 4, 9, 18, 32 }) {
+        RefPtr shown = core.page->localMainFrame() ? core.page->localMainFrame()->document() : nullptr;
+        if (!shown)
+            return;
+        RunLoop::mainSingleton().dispatchAfter(Seconds(seconds), [page = WeakPtr { *core.page }, asked = shown->identifier()] {
+            auto* core = page ? yozora_core_for_page(page.get()) : nullptr;
+            RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && !core->bare && !core->bare_next ? page->localMainFrame() : nullptr;
+            RefPtr document = frame ? frame->document() : nullptr;
+            RefPtr body = document && document->identifier() == asked ? document->body() : nullptr;
+            if (!body || !document->loader() || document->loader()->request().httpMethod() != "GET"_s)
+                return;
+            // next.js, zendesk.com wants WebGL and does not ask whether there is any. older ones leave nothing, newer ones this text in every language
+            RefPtr root = contentRoot(*document);
+            if (!core->had_content || !root || root->firstElementChild()) {
+                auto text = body->innerText();
+                if (text.length() > 400 || !text.contains("client-side exception has occurred"_s))
+                    return;
+            }
+            yozora_log(YOZORA_LOG_INFO, "script", "the page gave up over an error, it comes again without scripts");
+            core->bare_next = true;
+            yozora_core_load_again(core);
         });
     }
 }

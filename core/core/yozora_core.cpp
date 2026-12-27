@@ -451,7 +451,7 @@ void core_apply_options(yozora_core& core)
 {
     auto options = current_options();
     auto& settings = core.page->settings();
-    settings.setScriptEnabled(options.javascript != 0);
+    settings.setScriptEnabled(options.javascript != 0 && !core.bare);
 #if ENABLE(WEBGL)
     // open pages keep the contexts they have, the pages that ask next get none
     settings.setWebGLEnabled(options.webgl != 0);
@@ -1086,6 +1086,8 @@ struct LoadExtras {
 
 static void start_load(yozora_core& core, const char* address, LoadKind kind, const LoadExtras* extras = nullptr)
 {
+    if (kind != LoadKind::Again)
+        core.bare_next = false;
     // a back or forward load shows stored copies of the page and of everything it pulls in
     setYozoraHistoryLoad(*core.page, kind == LoadKind::History);
     RefPtr frame = core.page->localMainFrame();
@@ -1420,6 +1422,9 @@ static int reload_as(yozora_core* core, LoadKind kind)
     YozoraCoreThread::post([core, kind] {
         auto acknowledge = makeScopeExit([&] { load_started(*core); });
         core->page->localMainFrame()->loader().stopAllLoaders();
+        // the parser looks at this before the page is committed, and what is there now is nothing but the error
+        if (core->bare_next)
+            core->page->settings().setScriptEnabled(false);
         // scripts that were left out stay in memory as failed ones, and the page that may have them now got those
         if (core->skipped_scripts.load()) {
             MemoryCache::singleton().forEachResource([&](auto& resource) {
@@ -1574,6 +1579,7 @@ void core_nav_committed(yozora_core& core, const URL& url)
         core.page_zoom_percent = desktop_zoom_percent(core);
     }
     yozora_log(YOZORA_LOG_INFO, "nav", "committed %s", url.host().utf8().data());
+    core.bare = std::exchange(core.bare_next, false);
     // a new document starts with the default text size
     core_apply_options(core);
     auto text = url.string().utf8();
@@ -1603,6 +1609,7 @@ void core_nav_finished(yozora_core& core)
     fit_wide_page(core);
     YozoraScriptLimits::fillPictures(core);
     YozoraScriptLimits::noteEmptyPage(core);
+    YozoraScriptLimits::noteGivenUp(core);
     // late requests of a finished page, such as a script's fetch, are ordinary ones
     setYozoraHistoryLoad(*core.page, false);
     if (yozora_navigation_finish(core.navigation, core.token) != YOZORA_OK)
@@ -2017,6 +2024,8 @@ static bool tick_core(yozora_core& core)
     // the passes get a quarter of it, so the first ones come at once and those of a large page seldom
     static const double share = [] { const char* text = getenv("YZ_SPARING"); return text ? atof(text) : small_phone() ? 3 : 1; }();
     static const double most = small_phone() ? 1 : 0.2;
+    if (core.state == YOZORA_LOAD_LOADING)
+        YozoraScriptLimits::noteContent(core);
     bool sparing = share > 0 && core.state == YOZORA_LOAD_LOADING;
     if (sparing && began < core.next_loading_pass) {
         YozoraCoreThread::putOff();
