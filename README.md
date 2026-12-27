@@ -16,7 +16,7 @@ Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connec
 
 - Modern HTTPS, CSS and JavaScript in Safari
 - Tabs, back and forward, bookmarks, history, sharing, find on page, restoring tabs after a restart
-- Private Browsing: nothing of the page is written to disk
+- Private Browsing keeps cookies and site data apart from the rest and forgets them
 - YouTube: search, playing, seeking and full screen
 - Sign-in pages of GitHub, Microsoft, Facebook and others open, and the checks of Cloudflare, hCaptcha and reCAPTCHA show up
 - Pop-ups, `alert()` and `confirm()`, select lists, long press menus, PDF and MP4 files
@@ -31,7 +31,7 @@ Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connec
 - **New Engine**: turn it off to get Apple's engine back. Applies the next time Safari starts.
 - **Wi-Fi Login** and **Home Screen Websites**: on by default.
 - **All Apps**: off by default, turns the engine on in every app that shows websites. **Choose Apps** sets a single one. Close the app in the app switcher first.
-- **Large Scripts**: off by default. Very big JavaScript files are skipped because they make these phones slow and eat their memory. YouTube, sign-in pages, chats and captchas may always load them. You can allow them for one more site with the share button in Safari.
+- **Large Scripts**: off by default. Very big JavaScript files are skipped because they make these phones slow and eat their memory. YouTube, sign-in pages, chats and captchas may always load them. A page that stays blank without them is tried again with them, in Private Browsing you are asked first. You can allow them for one more site with the share button in Safari.
 
 If Safari or another app crashes three times right after starting, it goes back to Apple's engine by itself and tells you.
 
@@ -47,8 +47,9 @@ If Safari or another app crashes three times right after starting, it goes back 
 
 - Apps that reach deep into Apple's web view may not work with the new engine, leave those off. Pages an app brings along itself keep Apple's WebKit, and so does Cydia
 - A Wi-Fi login page with a broken certificate is shown by Apple's engine
-- Sites that need large scripts stay empty or show placeholders until you allow them
-- Some sites are too big for these phones even then. Discord loads 21 MB of scripts and stays white, the Apple Account page gives up before it is ready
+- Some pages still stay blank or show placeholders. When the memory runs out while a page tries its large scripts, Safari goes back and asks you
+- Some sites need more memory than the iPhone 4S has, TikTok and Roblox for example
+- Tabs in the background may load again when you return to them, mostly on the 4S
 - A YouTube video needs about 20 seconds to start on the 4S. After about a minute YouTube holds it back, it stands for up to half a minute and then goes on. YouTube players inside other sites are blocked
 - Google refuses to sign you in: "This browser or app may not be secure"
 - "Clear Cookies and Data" in Apple's Safari settings clears the new engine in Safari the next time you open it. Other apps and websites on the home screen keep their own data
