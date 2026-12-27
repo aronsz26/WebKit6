@@ -6,9 +6,12 @@
 #include "../yozora_font_unpack.h"
 #include "../yozora_log.h"
 #include "CommonVM.h"
+#include "CachedResourceLoader.h"
 #include "ContainerNodeInlines.h"
 #include "DOMWrapperWorld.h"
+#include "DocumentLoader.h"
 #include "DocumentPage.h"
+#include "DocumentResourceLoader.h"
 #include "DocumentView.h"
 #include "HTMLBodyElement.h"
 #include "HTMLElement.h"
@@ -31,10 +34,9 @@
 #include <wtf/text/StringView.h>
 #include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <pthread.h>
 #include <set>
-#include <string>
-#include <cstdlib>
 #include <string>
 
 using namespace WebCore;
@@ -571,11 +573,11 @@ void noteEmptyPage(yozora_core& core)
             RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && core->skipped_scripts.load() && !core->empty_page ? page->localMainFrame() : nullptr;
             RefPtr document = frame ? frame->document() : nullptr;
             RefPtr body = document && document->identifier() == asked ? document->body() : nullptr;
-            // somebody uses it, so there is something
-            if (!body || core->last_input_ms.load() != touched)
+            // somebody uses it, so there is something. what a form was sent to is never loaded twice
+            if (!body || core->last_input_ms.load() != touched || !document->loader() || document->loader()->request().httpMethod() != "GET"_s)
                 return;
             if (white) {
-                if (!body->innerText().containsOnly<isASCIIWhitespace>())
+                if (!body->innerText().containsOnly<isASCIIWhitespace>() || document->cachedResourceLoader().requestCount())
                     return;
                 auto picture = document->querySelector("img,svg,video,canvas,input"_s);
                 if (picture.hasException() || picture.releaseReturnValue())

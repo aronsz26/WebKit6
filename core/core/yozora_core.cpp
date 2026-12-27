@@ -3974,51 +3974,21 @@ bool mi_heap_visit_blocks(mi_heap_s*, bool, bool (*)(const mi_heap_s*, const Yoz
 }
 static void log_heap()
 {
-    static size_t used[40], committed[40], pieces[40], idle[40];
-    static uint8_t* start;
-    static size_t length, kind;
-    static bool touched[4096];
-    start = nullptr;
-    // the pages of the system without any piece in use, and still there
-    static auto finish = [] {
-        auto page = [](uint8_t* at) { return (reinterpret_cast<uintptr_t>(at) + 4095) & ~uintptr_t(4095); };
-        for (uintptr_t at = page(start); start && at + 4096 <= reinterpret_cast<uintptr_t>(start) + length; at += 4096) {
-            size_t index = (at >> 12) - (reinterpret_cast<uintptr_t>(start) >> 12);
-            char there = 1;
-#if defined(__APPLE__)
-            mincore(reinterpret_cast<caddr_t>(at), 4096, &there);
-#endif
-            if (index < 4096 && !touched[index] && (there & 1))
-                idle[kind] += 4096;
-        }
-    };
-    for (auto* list : { used, committed, pieces, idle })
+    static size_t used[40], committed[40], pieces[40];
+    for (auto* list : { used, committed, pieces })
         std::fill(list, list + 40, 0);
-    mi_heap_visit_blocks(mi_heap_main(), true, [](const mi_heap_s*, const YozoraHeapArea* area, void* piece, size_t size, void*) {
-        if (piece) {
-            size_t first = (reinterpret_cast<uintptr_t>(piece) >> 12) - (reinterpret_cast<uintptr_t>(start) >> 12);
-            size_t last = ((reinterpret_cast<uintptr_t>(piece) + size - 1) >> 12) - (reinterpret_cast<uintptr_t>(start) >> 12);
-            for (; first <= last && first < 4096; ++first)
-                touched[first] = true;
-            return true;
-        }
-        finish();
-        start = static_cast<uint8_t*>(area->blocks);
-        length = area->committed;
-        std::fill(touched, touched + 4096, false);
+    mi_heap_visit_blocks(mi_heap_main(), false, [](const mi_heap_s*, const YozoraHeapArea* area, void*, size_t, void*) {
         unsigned bucket = 0;
         while (bucket < 39 && (size_t(1) << bucket) < area->block_size)
             ++bucket;
         used[bucket] += area->used * area->full_block_size;
         committed[bucket] += area->committed;
         pieces[bucket] += area->used;
-        kind = bucket;
         return true;
     }, nullptr);
-    finish();
     for (unsigned bucket = 0; bucket < 40; ++bucket) {
         if (committed[bucket] >> 20)
-            std::fprintf(stderr, "HEAP pieces up to %zu: %zu MB used of %zu MB, %zu pieces, %zu KB idle\n", size_t(1) << bucket, used[bucket] >> 20, committed[bucket] >> 20, pieces[bucket], idle[bucket] >> 10);
+            std::fprintf(stderr, "HEAP pieces up to %zu: %zu MB used of %zu MB, %zu pieces\n", size_t(1) << bucket, used[bucket] >> 20, committed[bucket] >> 20, pieces[bucket]);
     }
 }
 
