@@ -556,7 +556,7 @@ private:
         RefPtr loader = m_loader;
         if (!loader || m_request.get() != &request)
             return;
-        YozoraCookies::receive(loader->request(), response);
+        YozoraCookies::receive(loader->request(), response, m_cookies);
         if (response.statusCode == 401 && !m_auth_declined && ask_for_credentials(request, response))
             return;
         handle_response(request, WTF::move(response));
@@ -818,6 +818,7 @@ private:
     bool m_script { false };
     YozoraJobScheduler& m_scheduler;
     RefPtr<CurlRequest> m_request;
+    NetworkStorageSession& m_cookies { YozoraCookies::current() };
     Function<void()> m_responseCompletion;
     // a stored copy waiting for the server to confirm it, and the body being kept for the next visit
     std::optional<CachedResponse> m_stale;
@@ -898,6 +899,7 @@ static void load_synchronously(LocalFrame& frame, ResourceRequest request, const
     }
     if (options.credentials == FetchOptions::Credentials::Omit)
         request.setAllowCookies(false);
+    auto& store = YozoraCookies::current();
     for (unsigned hops = 0; ; ++hops) {
         if (YozoraAdblock::blocks(frame.page(), YOZORA_FILTER_XHR, request.url(), request.firstPartyForCookies())) {
             error = load_error(request.url(), 11, "Blocked by content policy"_s);
@@ -954,7 +956,7 @@ static void load_synchronously(LocalFrame& frame, ResourceRequest request, const
         transfer.response.expectedContentLength = transfer.body.size();
         if (auto info = handle.certificateInfo())
             transfer.response.certificateInfo = WTF::move(*info);
-        YozoraCookies::receive(request, transfer.response);
+        YozoraCookies::receive(request, transfer.response, store);
         ResourceResponse parsed(transfer.response);
         if (!parsed.isRedirection() || parsed.httpHeaderField(HTTPHeaderName::Location).isNull()) {
             response = WTF::move(parsed);

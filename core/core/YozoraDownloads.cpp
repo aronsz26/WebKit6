@@ -225,7 +225,7 @@ private:
     {
         ResourceRequest request = m_request;
         // the cookies of the page that offered the file, the redirects of the download included
-        if (auto cookies = YozoraCookies::requestHeader(request); !cookies.isEmpty())
+        if (auto cookies = &m_cookies == &YozoraCookies::current() ? YozoraCookies::requestHeader(request) : String(); !cookies.isEmpty())
             request.setHTTPHeaderField(HTTPHeaderName::Cookie, cookies);
         else
             request.removeHTTPHeaderField(HTTPHeaderName::Cookie);
@@ -369,7 +369,7 @@ private:
         Ref protectedThis { *this };
         if (m_curl.get() != &request)
             return;
-        YozoraCookies::receive(m_request, response);
+        YozoraCookies::receive(m_request, response, m_cookies);
         ResourceResponse parsed(response);
         if (parsed.isRedirection() && parsed.httpStatusCode() != 304) {
             if (++m_redirects > maxRedirects)
@@ -464,6 +464,7 @@ private:
     ResourceRequest m_request;
     std::string m_suggested;
     RefPtr<CurlRequest> m_curl;
+    NetworkStorageSession& m_cookies { YozoraCookies::current() };
     FILE* m_file { nullptr };
     std::string m_path;
     std::string m_part;

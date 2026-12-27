@@ -93,15 +93,15 @@ String headerForURL(const URL& url)
     return requestHeader(request);
 }
 
-void receive(const ResourceRequest& request, const CurlResponse& response)
+void receive(const ResourceRequest& request, const CurlResponse& response, NetworkStorageSession& store)
 {
-    if (!request.allowCookies())
+    if (!request.allowCookies() || &store != &current())
         return;
     bool changed = false;
     constexpr auto prefix = "set-cookie:"_s;
     for (auto& line : response.headers) {
         if (line.length() > prefix.length() && line.startsWithIgnoringASCIICase(prefix)) {
-            current().setCookiesFromHTTPResponse(request.firstPartyForCookies(), request.url(), line.substring(prefix.length()).trim(isASCIIWhitespace<char16_t>));
+            store.setCookiesFromHTTPResponse(request.firstPartyForCookies(), request.url(), line.substring(prefix.length()).trim(isASCIIWhitespace<char16_t>));
             changed = true;
         }
     }

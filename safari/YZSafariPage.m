@@ -113,6 +113,7 @@ static NSTimer *YZPulse;
     // what waits for the core that is being made
     void (^_pending)(void);
     BOOL _creating;
+    unsigned _making;
     CFTimeInterval _parkedAt, _hiddenAt;
     CFTimeInterval _triedAt; // large scripts, and the load that got them
     unsigned _triedPage;
@@ -683,6 +684,7 @@ static void YZStartEngine(void) {
     if (_creating)
         return;
     _creating = YES;
+    unsigned making = ++_making;
     NSString *fonts = [YZSafariResources stringByAppendingPathComponent:@"fonts"], *roots = [YZCertificates rootsPath];
     // __block is not retained: the thread behind would otherwise be the last to let go of the page, and views only go on the main thread
     __block YZSafariPage *page = [self retain];
@@ -693,7 +695,11 @@ static void YZStartEngine(void) {
         if (!core)
             NSLog(@"webkit6: no core: %s", error);
         dispatch_async(dispatch_get_main_queue(), ^{
-            [page coreMade:core];
+            // made before private browsing was switched: it has the wrong cookies
+            if (making == page->_making)
+                [page coreMade:core];
+            else
+                yozora_core_destroy_async(core);
             [page release];
         });
         [pool drain];
@@ -782,6 +788,10 @@ static void YZStartEngine(void) {
 }
 
 - (void)destroyCore {
+    if (_creating) {
+        ++_making;
+        _creating = NO;
+    }
     if (_pending) {
         [_pending release];
         _pending = nil;

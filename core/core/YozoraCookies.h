@@ -22,7 +22,8 @@ String requestHeader(const WebCore::ResourceRequest&);
 // the Cookie header the store of the moment would send to url as its own first party: HttpOnly and Secure cookies included, empty when none match
 String headerForURL(const URL&);
 // keeps the Set-Cookie lines of a response, a redirect hop included
-void receive(const WebCore::ResourceRequest&, const WebCore::CurlResponse&);
+// the store is the one of the time the request began: an answer that comes after private browsing was switched is not kept
+void receive(const WebCore::ResourceRequest&, const WebCore::CurlResponse&, WebCore::NetworkStorageSession&);
 // core thread only: what an app keeps outside is put in, and what a site sets for url is told to the app
 void put(const WebCore::Cookie&);
 void tellObserver(const URL&);
