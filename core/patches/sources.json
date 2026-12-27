@@ -1217,7 +1217,7 @@
     {
       "path": "Source/WebCore/platform/graphics/GraphicsContextSwitcher.cpp",
       "before": "51bf381eb25f7b6749e39666217c46d7bd543529cb4578e744689d078e44a9db",
-      "after": "3212d554c167d0b3598d2c15331c136bfa799b75159b6f8d6a80970b00be0d36"
+      "after": "31dd22a4e71aea318a5d98a25b9dabf0cfb577aff516e8fac6070dd9e039836e"
     },
     {
       "path": "Source/WebCore/rendering/RenderLayerFilters.cpp",
@@ -1227,12 +1227,12 @@
     {
       "path": "Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceFilter.cpp",
       "before": "c0218df92959b8d7d83383021d7708fe1756c72c5f7d5e84ae146d06440ea0fb",
-      "after": "fa709594d3c80c14549bc052f0a700d3de0249a0eae627695cade506fe9a7eb5"
+      "after": "0bcde99f2df27f9f5256a10ab282cc4577720d5dfe57534f98dd01388b5d25a9"
     },
     {
       "path": "Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceMasker.cpp",
       "before": "8f19eb6755e573e1bba7b4e62af72d6d2f41e24166a6e8c2584186786f66c8ad",
-      "after": "d0e44a0b9d9e6a7a2bf9ea101096021c74e4276b5f0eb38a5d8eae06bb2508ca"
+      "after": "bb012290cacdee237512168edc23d4b443421e76fe17cd8eae5c300492720763"
     },
     {
       "path": "Source/WebCore/rendering/CSSFilterRenderer.cpp",
@@ -1299,6 +1299,16 @@
       "path": "Source/WebCore/style/StyleSheetContentsCache.cpp",
       "before": "871ce190d05e57f1fcc3efdd4c9719601930c925f61c31b9d90b9c7d7162d9a7",
       "after": "d50e6d3e041b5dee2b3e280c9274af217684bd1d9f079f10b6ef56686f5caab6"
+    },
+    {
+      "path": "Source/WebCore/svg/graphics/SVGImage.cpp",
+      "before": "d41032dc92aa848cdbd5fa58270a99717e459c915fdc8c308e1464f7e0014e51",
+      "after": "4e7b13b2f3f37ec8eae948e7bef20f04379cc4346045d46877c10d8c0b113e73"
+    },
+    {
+      "path": "Source/WebCore/platform/graphics/BitmapImageDescriptor.cpp",
+      "before": "e97ceeac6901f2e86283f89584c71a0f3e325c340351db85dfc43cb4f62ac00c",
+      "after": "8a51a1a437fa1c6c4f2d8485629f0a9391cab65b0baa622abd3ed47462380441"
     }
   ]
 }

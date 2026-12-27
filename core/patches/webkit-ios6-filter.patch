@@ -27,7 +27,7 @@
  
 --- a/Source/WebCore/platform/graphics/GraphicsContextSwitcher.cpp
 +++ b/Source/WebCore/platform/graphics/GraphicsContextSwitcher.cpp
-@@ -31,9 +31,132 @@
+@@ -31,9 +31,199 @@
  #include "ImageBufferContextSwitcher.h"
  #include "TransparencyLayerContextSwitcher.h"
  #include <wtf/TZoneMallocInlines.h>
@@ -37,10 +37,13 @@
 +#include "FEComponentTransfer.h"
 +#include "FEDropShadow.h"
 +#include "FEGaussianBlur.h"
++#include "GraphicsContextSkia.h"
 +WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_BEGIN
 +#include <skia/core/SkCanvas.h>
 +#include <skia/core/SkColorFilter.h>
++#include <skia/core/SkColorSpace.h>
 +#include <skia/core/SkImageFilter.h>
++#include <skia/core/SkSurface.h>
 +#include <skia/effects/SkImageFilters.h>
 +WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_END
 +#endif
@@ -107,6 +110,20 @@
 +    return result;
 +}
 +
++// how wide the last blur is, when only colors change after it
++static float yozoraLastBlur(const Filter& filter)
++{
++    auto* chain = dynamicDowncast<CSSFilterRenderer>(filter);
++    for (size_t i = chain ? chain->functions().size() : 0; i--;) {
++        Ref function = chain->functions()[i];
++        if (auto* effect = dynamicDowncast<FEGaussianBlur>(function.get()))
++            return std::min(effect->stdDeviationX(), effect->stdDeviationY());
++        if (!is<FEColorMatrix>(function.get()) && !is<FEComponentTransfer>(function.get()))
++            return 0;
++    }
++    return 0;
++}
++
 +class YozoraFilterLayerSwitcher final : public GraphicsContextSwitcher {
 +    WTF_MAKE_TZONE_ALLOCATED_INLINE(YozoraFilterLayerSwitcher);
 +public:
@@ -116,7 +133,37 @@
 +    {
 +    }
 +
++    GraphicsContext* drawingContext(GraphicsContext& context) const override { return m_small ? m_small.get() : &context; }
++
 +private:
++    // a wide blur leaves no detail, a small picture of it does. each tile needed all around it in the full size three times over: 12 mb for a spot
++    // of color, and the time for that
++    bool beginSmall(FloatRect place, float scale)
++    {
++        if (place.isEmpty())
++            return false;
++        float area = place.width() * place.height() * scale * scale;
++        if (area > 0.4e6f)
++            scale *= sqrtf(0.4e6f / area);
++        // two parts of a page that meet have their points at the same places
++        place.inflate(2 / scale);
++        place.scale(scale);
++        auto points = enclosingIntRect(place);
++        m_surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(points.width(), points.height(), SkColorSpace::MakeSRGB()));
++        if (!m_surface)
++            return false;
++        m_place = SkRect::MakeXYWH(points.x() / scale, points.y() / scale, points.width() / scale, points.height() / scale);
++        auto* canvas = m_surface->getCanvas();
++        canvas->clear(SK_ColorTRANSPARENT);
++        canvas->translate(-points.x(), -points.y());
++        canvas->scale(scale, scale);
++        SkPaint paint;
++        paint.setImageFilter(m_effect);
++        canvas->saveLayer(nullptr, &paint);
++        m_small = makeUnique<GraphicsContextSkia>(*canvas, RenderingMode::Unaccelerated, RenderingPurpose::LayerBacking);
++        return true;
++    }
++
 +    void begin(GraphicsContext& context, float opacity)
 +    {
 +        SkPaint paint;
@@ -135,6 +182,12 @@
 +        if (applyAdditionalDestinationClip)
 +            applyAdditionalDestinationClip(context);
 +        context.clip(intersection(m_filter->filterRegion(), clipRect));
++        auto ctm = context.getCTM(GraphicsContext::DefinitelyIncludeDeviceScale);
++        float wide = yozoraLastBlur(*m_filter);
++        if (wide * std::min(ctm.xScale(), ctm.yScale()) >= 8 && beginSmall(intersection(m_filter->filterRegion(), clipRect), 8 / wide)) {
++            m_opacity = context.alpha();
++            return;
++        }
 +        begin(context, context.alpha());
 +    }
 +
@@ -148,19 +201,33 @@
 +
 +    void endDrawSourceImage(GraphicsContext& context, const DestinationColorSpace&) override
 +    {
++        if (m_small) {
++            m_small = nullptr;
++            m_surface->getCanvas()->restore();
++            SkPaint paint;
++            paint.setAlphaf(m_opacity);
++            context.platformContext()->drawImageRect(m_surface->makeImageSnapshot(), m_place, SkSamplingOptions(SkFilterMode::kLinear), &paint);
++            m_surface = nullptr;
++            context.restore();
++            return;
++        }
 +        context.restore();
 +        context.platformContext()->restore();
 +        context.restore();
 +    }
 +
 +    sk_sp<SkImageFilter> m_effect;
++    sk_sp<SkSurface> m_surface;
++    std::unique_ptr<GraphicsContextSkia> m_small;
++    SkRect m_place;
++    float m_opacity { 1 };
 +};
 +#endif
 +
  WTF_MAKE_TZONE_ALLOCATED_IMPL(GraphicsContextSwitcher);
  
  std::unique_ptr<GraphicsContextSwitcher> GraphicsContextSwitcher::create(GraphicsContext& destinationContext, const FloatRect& sourceImageRect, const DestinationColorSpace& colorSpace, RefPtr<Filter>&& filter, FilterResults* results)
-@@ -41,6 +164,14 @@
+@@ -41,6 +231,14 @@
      if (filter && filter->filterRenderingModes().contains(FilterRenderingMode::GraphicsContext))
          return makeUnique<TransparencyLayerContextSwitcher>(destinationContext, sourceImageRect, WTF::move(filter));
  
@@ -201,7 +268,15 @@
  }
 --- a/Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceFilter.cpp
 +++ b/Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceFilter.cpp
-@@ -81,6 +81,10 @@
+@@ -26,6 +26,7 @@
+ #include "LegacyRenderSVGResourceFilter.h"
+ #include "LegacyRenderSVGModelObjectInlines.h"
+ 
++#include "FEGaussianBlur.h"
+ #include "FilterEffect.h"
+ #include "FloatPoint.h"
+ #include "GraphicsContext.h"
+@@ -81,6 +82,10 @@
  
      LOG(Filters, "LegacyRenderSVGResourceFilter %p applyResource renderer %p", this, &renderer);
  
@@ -212,7 +287,23 @@
      if (auto it = m_rendererFilterDataMap.find(renderer); it != m_rendererFilterDataMap.end()) {
          FilterData* filterData = it->value.get();
          if (filterData->state == FilterData::PaintingSource || filterData->state == FilterData::Applying) {
-@@ -220,6 +224,11 @@
+@@ -141,6 +146,15 @@
+         return { };
+     }
+ 
++#if PLATFORM(YOZORA)
++    // yozora: a wide blur at the end leaves no detail, all steps before it can do with fewer points
++    if (auto* blur = dynamicDowncast<FEGaussianBlur>(filterData->filter->effects()[filterData->filter->expression().last().index].get())) {
++        auto size = SVGFilterRenderer::calculateResolvedSize({ blur->stdDeviationX(), blur->stdDeviationY() }, targetBoundingBox, filterData->filter->primitiveUnits());
++        float wide = std::min(size.width() * filterScale.width(), size.height() * filterScale.height());
++        if (wide >= 16)
++            filterData->filter->setFilterScale(filterScale * (8 / wide));
++    }
++#endif
+     filterData->filter->clampFilterRegionIfNeeded();
+ 
+ #if USE(CAIRO)
+@@ -220,6 +234,11 @@
      if (filterData.targetSwitcher) {
          filterData.state = FilterData::Built;
          filterData.targetSwitcher->endDrawSourceImage(*context, DestinationColorSpace::LinearSRGB());
@@ -224,7 +315,7 @@
      }
  
      LOG_WITH_STREAM(Filters, stream << "LegacyRenderSVGResourceFilter " << this << " postApplyResource done\n");
-@@ -250,6 +259,10 @@
+@@ -250,6 +269,10 @@
          // Repaint the image on the screen.
          markClientForInvalidation(objectFilterDataPair.key, RepaintInvalidation);
  
@@ -237,7 +328,28 @@
  }
 --- a/Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceMasker.cpp
 +++ b/Source/WebCore/rendering/svg/legacy/LegacyRenderSVGResourceMasker.cpp
-@@ -101,6 +101,10 @@
+@@ -30,6 +30,7 @@
+ #include "LegacyRenderSVGResourceMaskerInlines.h"
+ #include "SVGRenderingContext.h"
+ #include "StyleComputedStyle+GettersInlines.h"
++#include <wtf/RAMSize.h>
+ #include <wtf/TZoneMallocInlines.h>
+ 
+ namespace WebCore {
+@@ -77,6 +78,12 @@
+ 
+     // Determine scale factor for the mask. The size of intermediate ImageBuffers shouldn't be bigger than kMaxFilterSize.
+     ImageBuffer::sizeNeedsClamping(decoratedBounds.size(), scale);
++#if PLATFORM(YOZORA)
++    // yozora: the box can be many screens large
++    static const float most = ramSize() < 700 * MB ? 0.8e6f : ramSize() < 1700 * MB ? 2e6f : 0;
++    if (float area = decoratedBounds.width() * scale.width() * decoratedBounds.height() * scale.height(); most && area > most)
++        scale = scale * sqrtf(most / area);
++#endif
+ 
+     if (!maskerData->maskImage && !decoratedBounds.isEmpty()) {
+         auto maskColorSpace = DestinationColorSpace::SRGB();
+@@ -101,6 +108,10 @@
          return { };
  
      SVGRenderingContext::clipToImageBuffer(*context, decoratedBounds, scale, maskerData->maskImage, missingMaskerData);

@@ -42,12 +42,17 @@
 #include <map>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/RAMSize.h>
+#include <wtf/SetForScope.h>
 #include <wtf/TZoneMallocInlines.h>
 #if ENABLE(WEBGL)
 #include "GraphicsContextGLYozora.h"
 #endif
 
 namespace WebCore {
+
+// in BitmapImageDescriptor.cpp
+extern float yozoraRecordingScale;
+
 
 // what one pass over the layers may take, core thread only
 struct RecordingPass {
@@ -400,6 +405,7 @@ public:
 #endif
         if (drawsContent()) {
             GraphicsContextSkia context(*canvas, RenderingMode::Unaccelerated, RenderingPurpose::LayerBacking);
+            SetForScope recording(yozoraRecordingScale, deviceScaleFactor());
             paintGraphicsLayerContents(context, region, { GraphicsLayerPaintBehavior::ForceSynchronousImageDecode });
         }
         // a stand for hosts that record much faster than a phone: YOZORA_RECORD_DELAY_MS_PER_1000 is the

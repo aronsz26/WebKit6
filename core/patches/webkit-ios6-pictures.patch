@@ -286,3 +286,57 @@
      if (m_cache.size() > maximumCacheSize) {
          auto toRemove = m_cache.random();
          toRemove->value->removedFromMemoryCache();
+--- a/Source/WebCore/svg/graphics/SVGImage.cpp
++++ b/Source/WebCore/svg/graphics/SVGImage.cpp
+@@ -548,6 +548,10 @@
+         m_page->settings().setScriptEnabled(false);
+         m_page->settings().setAcceleratedCompositingEnabled(false);
+         m_page->settings().setShouldAllowUserInstalledFonts(false);
++#if PLATFORM(YOZORA)
++        // yozora: the pages of issuu.com are photos inside of an svg, 24 mb each in their full size
++        m_page->settings().setImageSubsamplingEnabled(true);
++#endif
+ 
+         if (RefPtr observer = imageObserver()) {
+             if (RefPtr parentSettings = observer->settings()) {
+--- a/Source/WebCore/platform/graphics/BitmapImageDescriptor.cpp
++++ b/Source/WebCore/platform/graphics/BitmapImageDescriptor.cpp
+@@ -29,6 +29,7 @@
+ #include "BitmapImageSource.h"
+ #include "GraphicsContext.h"
+ #include "ImageDecoder.h"
++#include <wtf/RAMSize.h>
+ 
+ namespace WebCore {
+ 
+@@ -260,6 +261,11 @@
+     return m_maximumSubsamplingLevel;
+ }
+ 
++#if PLATFORM(YOZORA)
++// points of the screen for one of the page while a layer is recorded, set by the layer
++float yozoraRecordingScale = 1;
++#endif
++
+ SubsamplingLevel BitmapImageDescriptor::subsamplingLevelForScaleFactor(GraphicsContext& context, const FloatSize& scaleFactor, AllowImageSubsampling allowImageSubsampling) const
+ {
+ #if USE(CG)
+@@ -285,8 +291,16 @@
+     if (!(scale > 0 && scale <= 1))
+         return SubsamplingLevel::Default;
+ 
+-    // rounded down so the decoded frame is never smaller than the drawn size, rounding up would blur an image by up to a half
+-    int result = std::floor(std::log2(1 / scale) + 0.001f);
++    // rounded down so the decoded frame is never smaller than the drawn size, rounding up would blur an image by up to a half. a recording is in points
++    // of the page and the screen has two for each: all photos had half of what it shows. a little less than that is not seen, the next size takes
++    // four times the memory
++    float softer = 0.001f;
++    if (yozoraRecordingScale > 1) {
++        static const float little = ramSize() < 700 * MB ? 0.6f : 0.4f;
++        softer = little;
++        scale = std::min(1.0f, scale * yozoraRecordingScale);
++    }
++    int result = std::floor(std::log2(1 / scale) + softer);
+     return static_cast<SubsamplingLevel>(std::clamp(result, 0, static_cast<int>(maximumSubsamplingLevel())));
+ #else
+     UNUSED_PARAM(context);
