@@ -56,6 +56,7 @@ struct yozora_core {
     unsigned full_height { 0 };
     bool filling_pictures { false };
     std::atomic<bool> empty_page { false };
+    bool unseen { false };
     // while the page loads on a slow phone no pass draws before this. a touch or a scroll clears it
     MonotonicTime next_loading_pass;
     // calm_timers: when the page changed last, when it was touched last and the processor time of the thread at the last look

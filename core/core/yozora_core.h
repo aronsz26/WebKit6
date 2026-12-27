@@ -122,6 +122,8 @@ int yozora_core_set_suspended(yozora_core *core, int suspended);
 void yozora_core_park(yozora_core *core);
 int yozora_core_parked(yozora_core *core);
 void yozora_core_unpark(yozora_core *core);
+/* 0 for a tab nobody sees that still loads: no frames, slow timers. unpark ends it as well */
+void yozora_core_set_visible(yozora_core *core, int visible);
 /* a user-opened window, with its opener kept by WebCore. the caller owns it and must destroy it */
 yozora_core *yozora_core_take_popup(yozora_core *core);
 /* a link the page wants another app to open, set by a tap, a click handler or a link the person followed. copies
@@ -153,6 +155,8 @@ int yozora_core_load_request(yozora_core *core, const char *url, const char *met
 int yozora_core_back(yozora_core *core);
 int yozora_core_forward(yozora_core *core);
 int yozora_core_reload(yozora_core *core);
+/* the same page from what is stored, for one that may have its large scripts now */
+int yozora_core_load_again(yozora_core *core);
 /* the back and forward list for an interface that keeps its own, Safari does. seed fills the list of a new core with the addresses of a saved
    tab, http and https only, and loads nothing. go loads the entry that many places away, 0 loads the current one from the net. history copies
    the addresses, each ended by a zero byte, and returns how many there are; serial changes when the list or the place in it does */

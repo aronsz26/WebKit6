@@ -28,6 +28,7 @@
 #include <JavaScriptCore/VM.h>
 #include <JavaScriptCore/Watchdog.h>
 #include <wtf/NeverDestroyed.h>
+#include <wtf/RAMSize.h>
 #include <wtf/RunLoop.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/StringBuilder.h>
@@ -583,7 +584,7 @@ void noteEmptyPage(yozora_core& core)
                 auto picture = document->querySelector("img,svg,video,canvas,input"_s);
                 if (picture.hasException() || picture.releaseReturnValue())
                     return;
-            } else if ((!hasLittleText(*body) || showsSomething(*document)) && !firstScreenIsBlank(*document))
+            } else if ((!hasLittleText(*body) || showsSomething(*document)) && (ramSize() < 700 * MB || !firstScreenIsBlank(*document)))
                 return;
             core->empty_page = true;
             yozora_log(YOZORA_LOG_INFO, "script", "the page stays empty without its large scripts");

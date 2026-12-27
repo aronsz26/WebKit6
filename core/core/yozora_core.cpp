@@ -980,6 +980,7 @@ static bool suspend_now(yozora_core* core, bool suspend)
         yozoraPurgeScene(core->graphics_root.get());
     } else {
         core->suspended = false;
+        core->unseen = false;
         core->page->setIsInWindow(true);
         core->page->setIsVisible(true);
         core->page->focusController().setActive(true);
@@ -1014,6 +1015,23 @@ extern "C" int yozora_core_parked(yozora_core* core)
     return core ? core->parked.load() : -1;
 }
 
+// a tab that nobody sees and that cannot rest yet, it still loads. all tabs share one thread: github.com went on with its moving pictures behind the
+// next five pages, and each of those took twice as long
+extern "C" void yozora_core_set_visible(yozora_core* core, int visible)
+{
+    if (!core)
+        return;
+    YozoraCoreThread::post([core, unseen = !visible] {
+        if (core->unseen == unseen || core->suspended)
+            return;
+        core->unseen = unseen;
+        core->page->setIsVisible(!unseen);
+        core->timers_calm = unseen;
+        core->page->forEachDocument([unseen](Document& document) { document.setTimerThrottlingEnabled(unseen); });
+        core->dirty = core->rendering = true;
+    });
+}
+
 extern "C" void yozora_core_unpark(yozora_core* core)
 {
     if (core)
@@ -1035,7 +1053,7 @@ static void refresh_history_flags(yozora_core& core)
     ++core.history_serial;
 }
 
-enum class LoadKind { Navigate, Reload, History };
+enum class LoadKind { Navigate, Reload, History, Again };
 
 // the caller already holds a navigation token for this address
 // what an app wants to go along with an address
@@ -1372,13 +1390,13 @@ extern "C" int yozora_core_take_handoff(yozora_core* core, char* url, size_t cap
     return found ? 1 : 0;
 }
 
-extern "C" int yozora_core_reload(yozora_core* core)
+static int reload_as(yozora_core* core, LoadKind kind)
 {
     if (!core)
         return 0;
     free_stuck_script();
     mark_loading(*core);
-    YozoraCoreThread::post([core] {
+    YozoraCoreThread::post([core, kind] {
         auto acknowledge = makeScopeExit([&] { load_started(*core); });
         core->page->localMainFrame()->loader().stopAllLoaders();
         // scripts that were left out stay in memory as failed ones, and the page that may have them now got those
@@ -1389,10 +1407,15 @@ extern "C" int yozora_core_reload(yozora_core* core)
         yozora_navigation_snapshot snapshot;
         if (yozora_navigation_read(core->navigation, &snapshot) != YOZORA_OK)
             return;
-        start_load(*core, snapshot.pending_url, LoadKind::Reload);
+        start_load(*core, snapshot.pending_url, kind);
     });
     return 1;
 }
+
+extern "C" int yozora_core_reload(yozora_core* core) { return reload_as(core, LoadKind::Reload); }
+
+// the pictures and styles that just came are good for this one
+extern "C" int yozora_core_load_again(yozora_core* core) { return reload_as(core, LoadKind::Again); }
 
 extern "C" void yozora_core_stop(yozora_core* core)
 {
@@ -2189,7 +2212,8 @@ static bool core_thread_tick()
             core->stats.longest_tick_gap_ms = std::max(core->stats.longest_tick_gap_ms, gap_ms);
         }
         apply_scroll_request(*core);
-        calm_timers(*core, tick_core(*core));
+        if (!core->unseen)
+            calm_timers(*core, tick_core(*core));
         publish_selection(*core);
         publish_state(*core);
     }
@@ -3708,7 +3732,7 @@ static unsigned available_mb()
 #endif
 }
 
-// 0 there is room, 1 the tabs nobody sees should go, 2 the page on screen should give back what it can
+// 0 there is room, 1 the tabs nobody sees should go, 2 the page on screen should give back what it can, 3 ios ends the app soon
 extern "C" int yozora_memory_tight(void)
 {
     static yozora_device device;
@@ -3717,7 +3741,7 @@ extern "C" int yozora_memory_tight(void)
     unsigned left = available_mb(), small = device.memory_mb < 900;
     if (!left || device.memory_mb >= 1700)
         return 0;
-    return left < (small ? 60 : 170) ? 2 : left < (small ? 110 : 260) ? 1 : 0;
+    return left < (small ? 55 : 100) ? 3 : left < (small ? 60 : 170) ? 2 : left < (small ? 110 : 260) ? 1 : 0;
 }
 
 // the page goes on meanwhile, only the end of the collection stops it for a moment
@@ -3769,7 +3793,7 @@ extern "C" int yozora_watch_memory(void)
     bool swept = false;
     // the tiles on screen stay, a warning of the system soon after may take them too. more often than every ten seconds a page that needs all of
     // it would do nothing else
-    if (now - last > 10000 && now_mb > memory / 8 && yozora_memory_tight() == 2) {
+    if (now - last > 10000 && now_mb > memory / 8 && yozora_memory_tight() >= 2) {
         last = now;
         measure = now + 3000;
         replaced_ms = 0;

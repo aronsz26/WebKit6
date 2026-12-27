@@ -113,7 +113,8 @@ static NSTimer *YZPulse;
     // what waits for the core that is being made
     void (^_pending)(void);
     BOOL _creating;
-    CFTimeInterval _parkedAt;
+    CFTimeInterval _parkedAt, _hiddenAt;
+    BOOL _unseen, _wasShown;
     CFTimeInterval _lastScene;
     CFTimeInterval _lastPicture;
     // how the page looked when its memory was given up, for the overview of the tabs
@@ -303,6 +304,8 @@ static void YZScriptsForget(void) {
     static CFTimeInterval watched;
     if (time - watched > 1) {
         watched = time;
+        if (YZTriedAt && yozora_memory_tight() == 3)
+            [YZSafariPage giveUpScripts];
         if (YZTriedAt && time - YZTriedAt > 90)
             YZScriptsWentWell();
         if (yozora_watch_memory())
@@ -453,6 +456,20 @@ static void YZStartEngine(void) {
     objc_setAssociatedObject(document, &YZPageKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [page release];
     [YZBrowser() updateScrollViewContentSize];
+}
+
+// the scripts do not fit after all. the page starts over without them and asks, before ios ends the app
++ (void)giveUpScripts {
+    NSString *host = [YZScripts() objectForKey:@"tried"];
+    YZTriedAt = 0;
+    if (!host)
+        return;
+    YZScriptsAsk(host);
+    yozora_large_scripts_set_site([host UTF8String], 0);
+    for (YZSafariPage *page in [self pages]) {
+        if (page->_core && [[page host] isEqualToString:host])
+            [page drop];
+    }
 }
 
 + (void)releaseMemory {
@@ -666,7 +683,8 @@ static void YZStartEngine(void) {
     _core = core;
     _parked = _parking = _dropped = NO;
     // a new tab slides in before it is shown, it does not rest yet
-    _parkedAt = CACurrentMediaTime();
+    _parkedAt = _hiddenAt = CACurrentMediaTime();
+    _unseen = _wasShown = NO;
     _hasScene = NO;
     _state = YOZORA_LOAD_IDLE;
     _historySerial = yozora_core_history_serial(core);
@@ -1079,8 +1097,12 @@ static void YZStartEngine(void) {
     UIScrollView *scroll = YZScroll();
     UIView *old = [_document browserView];
     if (!_shown || _view.superview != scroll) {
-        _shown = YES;
+        _shown = _wasShown = YES;
         [self wake];
+        if (_unseen) {
+            _unseen = NO;
+            yozora_core_set_visible(_core, 1);
+        }
         [scroll addSubview:_view];
         [YZBrowser() updateScrollViewContentSize];
         if (_loading)
@@ -1099,7 +1121,7 @@ static void YZStartEngine(void) {
     if (!_shown)
         return;
     _shown = NO;
-    _parkedAt = CACurrentMediaTime();
+    _parkedAt = _hiddenAt = CACurrentMediaTime();
     [_view stopFling];
     if ([_view isFirstResponder])
         [_view resignFirstResponder];
@@ -1123,7 +1145,16 @@ static void YZStartEngine(void) {
     if (time - _parkedAt < 1)
         return;
     _parkedAt = time;
+    if (!_unseen && !_popup) {
+        _unseen = YES;
+        yozora_core_set_visible(_core, 0);
+    }
     yozora_load_state state = yozora_core_state(_core);
+    // one that was left while it loads gets a moment, one that was opened behind the page time to finish
+    if (state == YOZORA_LOAD_LOADING && !_popup && time - _hiddenAt > (_wasShown ? 12 : 60)) {
+        [self drop];
+        return;
+    }
     if (state == YOZORA_LOAD_LOADING || (_popup && state == YOZORA_LOAD_IDLE))
         return;
     _parking = YES;
@@ -1502,7 +1533,8 @@ static void YZStartEngine(void) {
         YZTriedAt = CACurrentMediaTime();
     }
     yozora_large_scripts_pass_site([host UTF8String]);
-    [self reload];
+    if (yozora_core_load_again(_core))
+        [self tellLoading:nil];
     return YES;
 }
 
