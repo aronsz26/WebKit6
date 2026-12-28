@@ -92,11 +92,13 @@ The Safari part is in `safari/`, the one for other apps in `apps/`, the engine i
 
 ## Building
 
-You need a Mac, an iOS 6.1 SDK, clang from LLVM, `ldid`, python 3.12, cmake, ninja, and a Linux machine with [Theos](https://theos.dev) that you can reach over ssh. Theos' older linker does the last step, because Apple's current one cannot link this much armv7 code.
+You need a Mac, an iOS 6.1 SDK, clang from LLVM, `ldid`, python 3.12, cmake, ninja, make, pkg-config, git, Perl with JSON::PP, Ruby, and a Linux machine with [Theos](https://theos.dev), rsync and dpkg-deb that you can reach over ssh. Theos' older linker does the last step, because Apple's current one cannot link this much armv7 code.
 
 ```bash
 cp scripts/ios6/env.example.sh env.sh      # fill in the paths
 . ./env.sh
+python3 -B scripts/fetch_core.py
+python3 -B scripts/build_core_tools.py
 for s in core text web; do python3 -B scripts/fetch_${s}_deps.py; done
 python3 -B scripts/fetch_darwin_sources.py
 python3 -B scripts/fetch_network_sources.py

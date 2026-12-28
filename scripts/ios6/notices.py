@@ -42,8 +42,8 @@ for name in ("WebCore/LICENSE-APPLE", "WebCore/LICENSE-LGPL-2", "WebCore/LICENSE
     if not (wk / name).read_bytes().strip():
         raise ValueError(name)
 
-# thousands of files carry the same few texts: every copyright line once, every text once
-lines, texts = set(), {}
+# thousands of files carry the same few texts: every text once, with everybody who signed it
+texts = {}
 for tree in (root / "core/webcore", wk / "WebCore", wk / "JavaScriptCore",
              wk / "WTF", wk / "bmalloc", wk / "ThirdParty/skia", src / "harfbuzz-14.6.0/src"):
     if not tree.is_dir():
@@ -53,19 +53,20 @@ for tree in (root / "core/webcore", wk / "WebCore", wk / "JavaScriptCore",
             continue
         if path.name.startswith(("LICENSE", "COPYING", "NOTICE")):
             add(tree.name + "/" + path.relative_to(tree).as_posix(), path.read_bytes())
-        elif path.suffix in (".h", ".hpp", ".c", ".cpp", ".mm", ".m", ".cc", ".inl", ".js", ".S"):
+        elif path.suffix in (".h", ".hpp", ".c", ".cpp", ".mm", ".m", ".cc", ".inl", ".js", ".S", ".css"):
             with path.open("rb") as f:
-                data = f.read(8192)
+                # this one has a notice of its own far down
+                data = f.read() if path.name == "simdutf_impl.h" else f.read(8192)
             for block in re.findall(rb"/\*.*?\*/|(?:^[ \t]*//[^\n]*\n)+", data, re.S | re.M):
                 if b"copyright" not in block.lower():
                     continue
-                rest = []
+                names, rest = [], []
                 for line in block.splitlines():
                     line = re.sub(rb"^[\s/*#;!-]+|[\s*/-]+$", b"", line)
                     if re.match(rb"(portions )?(\(c\)|copyright|\xc2\xa9)", line, re.I) and re.search(rb"\d{4}|\(c\)", line, re.I):
-                        lines.add(line)
+                        names.append(line)
                     elif line:
                         rest.append(line)
-                texts.setdefault(re.sub(rb"\W+", b" ", b" ".join(rest)).lower().strip(), b"\n".join(rest))
-add("copyright lines in the source files", b"\n".join(sorted(lines)))
-add("texts in the source files", b"\n\n---\n\n".join(texts[k] for k in sorted(texts) if len(k) > 40))
+                key = re.sub(rb"\W+", b" ", b" ".join(rest)).lower().strip()
+                texts.setdefault(key, (set(), b"\n".join(rest)))[0].update(names)
+add("notices in the source files", b"\n\n---\n\n".join(b"\n".join(sorted(n)) + b"\n\n" + t for n, t in (texts[k] for k in sorted(texts))))
