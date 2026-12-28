@@ -32,7 +32,7 @@ a question carries an id, the interface shows its own control and answers with t
 
 ## scripts that hold the thread
 
-a script that keeps the thread for 8 seconds is offered to be stopped (`yozora_stop_scripts`, callable from any thread), after a memory warning the wait is 4 seconds. nothing ends a script on a timer by itself and no question is asked about a slow script. a person who leaves the page (new address, back, reload, stop, closing the tab) ends its script first, because the request would otherwise wait behind it.
+WebKit6 can stop a long-running script automatically. The watchdog checks after 6 seconds on the 4S and iPhone 5. See `YozoraScriptLimits.cpp` for exceptions.
 
 ## memory warnings
 

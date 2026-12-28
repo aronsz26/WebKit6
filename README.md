@@ -16,7 +16,7 @@ Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connec
 
 - Modern HTTPS, CSS and JavaScript in Safari
 - Tabs, back and forward, bookmarks, history, sharing, find on page, restoring tabs after a restart
-- Private Browsing keeps cookies and site data apart from the rest and forgets them
+- Private Browsing keeps cookies and site data apart from the rest and forgets them when you leave it
 - YouTube: search, playing, seeking and full screen
 - Sign-in pages of GitHub, Microsoft, Facebook and others open, and the checks of Cloudflare, hCaptcha and reCAPTCHA show up
 - Pop-ups, `alert()` and `confirm()`, select lists, long press menus, PDF and MP4 files
@@ -42,8 +42,8 @@ If Safari or another app crashes three times right after starting, it goes back 
 Diagnostics are on by default. The switch in Settings > WebKit6 turns them off.
 
 - **Share Diagnostics** sends once a day: a random number, the iPhone model, the iOS and WebKit6 version, free space, whether the engine runs, how often Safari crashed and how often iOS ended it
-- **Send Report to Developer** only sends when you tap it. It adds what you wrote, the last three crash reports of Safari, your WebKit6 switches and the list of installed packages. Web addresses, mail addresses and the device key Apple puts into crash reports are taken out first
-- Websites you visit, history, cookies and what you type are never sent
+- **Send Report to Developer** only sends when you tap it. It adds what you wrote, the last three crash reports of Safari, your WebKit6 switches and the list of installed packages. Web addresses, mail addresses and the device key Apple puts into crash reports are taken out first. Your own text goes as you wrote it
+- Websites you visit, history, cookies and what you type into websites are never sent
 - The number is made up on your iPhone and is not the UDID or serial number. Removing WebKit6 deletes it
 - Everything is deleted after 90 days. IP addresses are not stored
 

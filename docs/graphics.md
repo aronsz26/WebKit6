@@ -29,7 +29,7 @@ a layer records half a screen beyond the one screen the raster reaches, so the c
 the raster cache and the layer pixels of each scene have separate limits:
 
 - 16 MB below 400 MB of memory
-- 24 MB from 400 up to 512 MB
+- 24 MB from 400 to 1699 MB
 - otherwise 6 percent of the memory, from 48 up to 512 MB: 122 MB at 2 GB, 245 MB at 4 GB
 
 the constrained tier (400 to 512 MB) also takes smaller caches elsewhere, see [performance](performance.md). the cache and four scenes can each reach it, so the worst case stays near a third of the memory, and a memory warning drops all of it. the arithmetic is `core/yozora_budget.c`.

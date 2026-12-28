@@ -1,4 +1,6 @@
-# data
+# data in the original Yozora app
+
+WebKit6 stores Safari data in `/private/var/lib/webkit6/data`. Other apps use separate folders. Safari clears temporary downloads on startup.
 
 ## profile
 

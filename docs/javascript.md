@@ -39,7 +39,7 @@ a script of 16 KB or more keeps its bytecode in `Library/Caches/YozoraBytecode`,
 
 ## scripts that do not return
 
-see [core](core.md): a stuck script is offered to be stopped after 8 seconds, and every long loop checks for it, webassembly included.
+WebKit6 can stop a long-running script automatically. See [limits](limits.md).
 
 ## stack
 

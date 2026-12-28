@@ -11,8 +11,7 @@ the curl clients use the manual ios http proxy for pages, downloads, websockets,
 ## trust
 
 - the roots are `app/ca-bundle.crt`: the mozilla bundle (curl.se `cacert.pem`) plus 7 older roots that mozilla no longer lists, because the trust store of an old system is stale
-- the chain, the host name and the dates are always verified, there is no switch that turns it off and no second trust store
-- a site signed by a root the bundle lacks fails with curl error 60 and shows an error page with the cause
+- WebKit6 checks certificates by default. Safari can ask whether to accept a rejected certificate for a specific host and port.
 
 ## requests
 

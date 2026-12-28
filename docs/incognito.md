@@ -1,4 +1,6 @@
-# incognito
+# incognito in the original Yozora app
+
+WebKit6 uses Safari's Private Browsing setting. Leaving Private Browsing clears the private session.
 
 a switch in the tab tray turns the session on. the menu of the private session has a "new tab" and a "leave incognito" entry, the menu of a normal session has none for a private tab, the switch of the tray is the way in.
 

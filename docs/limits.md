@@ -32,11 +32,11 @@ every number here is in the code, the file is named so it can be changed. a limi
 - scroll: 32 blocks that scroll on their own are published, a find counts up to 500 matches, a select lists up to 256 items
 - images: a png or webp frame is refused above 2^25 pixels (about 33 megapixels, 128 MB of pixels), a jpeg is decoded at the size it is drawn
 - a surface side up to 2048 pixels, a scale up to 4
-- raster budget 16 MB below 400 MB of memory, 24 MB up to 512 MB, then 6 percent from 48 up to 512 MB
+- raster budget 16 MB below 400 MB, 24 MB from 400 to 1699 MB, then 6 percent from 48 up to 512 MB
 - a layer records half a screen beyond the visible one
 - an animation holds at most 2048 keyframes (a transform that turns is sampled into up to 32 per segment)
-- 8 videos with a player at once (`YOZORA_MAX_VIDEOS`), 8 open requests and 32 queued messages of the media engine
-- a script that holds the core thread is offered to be stopped after 8 seconds, 4 after a memory warning
+- up to 8 media players per page. ordinary videos get 2 slots on the 4S and 3 on the iPhone 5. audio and MediaSource do not count toward this smaller limit
+- the script watchdog checks after 6 seconds on both phones. exceptions apply. see `core/core/YozoraScriptLimits.cpp`
 - the parser keeps the thread at most 100 ms before it lets a pass, a tap or a timer through
 - a webgl call that is in the driver when the app goes to the background is waited for a second at most, the calls after it wait for the return (`core/webgl/yozora_gl_gate.c`)
 
