@@ -116,7 +116,8 @@ static NSTimer *YZPulse;
     unsigned _making;
     CFTimeInterval _parkedAt, _hiddenAt;
     CFTimeInterval _triedAt; // large scripts, and the load that got them
-    unsigned _triedPage;
+    unsigned _triedPage, _passedPage;
+    NSString *_passedHost;
     BOOL _unseen, _wasShown;
     CFTimeInterval _lastScene;
     CFTimeInterval _lastPicture;
@@ -490,7 +491,7 @@ static void YZStartEngine(void) {
         return;
     }
     unsigned left = yozora_memory_left_mb(), least = [[NSProcessInfo processInfo] physicalMemory] < 700ULL * 1024 * 1024 ? 80 : 110;
-    if (!left || left > least || time - made < 3)
+    if (!yozora_memory_at_end() && (!left || left > least || time - made < 3))
         return;
     made = time;
     if ([self dropHiddenPages])
@@ -615,6 +616,7 @@ static void YZStartEngine(void) {
     [_rows release];
     [_findText release];
     [_refused release];
+    [_passedHost release];
     [_sheetLink release];
     [_sheetImage release];
     [_giveUpInput release];
@@ -1423,6 +1425,7 @@ static void YZStartEngine(void) {
     if (before == YOZORA_LOAD_LOADING && state == YOZORA_LOAD_COMPLETE)
         [self lookForArticle];
     [self recordVisits];
+    [self watchPassedSite];
     BOOL secure = yozora_core_is_secure(_core);
     if (secure != _secure) {
         _secure = secure;
@@ -1552,6 +1555,7 @@ static void YZStartEngine(void) {
     if (_alert || !_shown || !host)
         return;
     [_refused release];
+    [_passedHost release];
     _refused = [address copy];
     [self askKind:YZAlertCertificate title:YZSafariText(@"Cannot Verify Server Identity")
           message:[NSString stringWithFormat:YZSafariText(@"Safari can’t verify the identity of “%@”. Would you like to continue anyway?"), host] confirm:YZSafariText(@"Continue")];
@@ -1619,6 +1623,28 @@ static void YZStartEngine(void) {
     if (yozora_core_load_again(_core))
         [self tellLoading:nil];
     return YES;
+}
+
+// a site that got them before gets them right away, and can end safari all the same: next time it asks then
+- (void)watchPassedSite {
+    unsigned page = yozora_core_navigations(_core);
+    NSString *host = [self host];
+    // the address comes a little after the load has begun
+    if (page == _passedPage && (host == _passedHost || [host isEqualToString:_passedHost]))
+        return;
+    _passedPage = page;
+    [_passedHost release];
+    _passedHost = [host copy];
+    if (YZTriedAt || !_shown || ![host length] || yozora_private_session())
+        return;
+    NSMutableDictionary *state = YZScripts();
+    if (![[state objectForKey:@"pass"] containsObject:host])
+        return;
+    [state setObject:host forKey:@"tried"];
+    if (![state writeToFile:YZScriptsFile() atomically:YES])
+        return;
+    _triedAt = YZTriedAt = CACurrentMediaTime();
+    _triedPage = page;
 }
 
 - (void)toggleLargeScripts {

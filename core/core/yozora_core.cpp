@@ -3841,6 +3841,13 @@ extern "C" unsigned yozora_memory_mb(void) { return held_mb(); }
 // ios 6 ends an app at a fixed size, however much the phone has left: 645 mb with 1 gb, about 286 mb with 512 mb. justice.gov grew into it
 static bool near_app_limit(unsigned memory, unsigned resident) { return memory < 1700 && resident > (memory < 900 ? 235 : 470); }
 
+extern "C" int yozora_memory_at_end(void)
+{
+    yozora_device device;
+    yozora_device_info(&device);
+    return device.memory_mb < 1700 && footprint_mb() > (device.memory_mb < 900 ? 265 : 600);
+}
+
 // 0 there is room, 1 the tabs nobody sees should go, 2 the page on screen should give back what it can. short of memory a 4S ends the apps that wait
 // for calls and starts them again at once, that takes what was won: a tab that rests goes well before that
 extern "C" int yozora_memory_tight(void)

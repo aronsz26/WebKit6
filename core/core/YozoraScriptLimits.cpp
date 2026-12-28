@@ -771,6 +771,16 @@ static bool firstScreenIsBlank(Document& document, unsigned most)
     return true;
 }
 
+// a load of its own would take it away
+static bool somethingIsWritten(Document& document)
+{
+    for (auto& node : composedTreeDescendants(document)) {
+        if (RefPtr field = dynamicDowncast<HTMLTextFormControlElement>(node); field && field->wasEverChangedByUserEdit())
+            return true;
+    }
+    return false;
+}
+
 enum class Look { White, Early, Late };
 
 static void lookForEmptyPage(WeakPtr<Page> page, ScriptExecutionContextIdentifier asked, long long touched, Look look, bool again)
@@ -788,12 +798,8 @@ static void lookForEmptyPage(WeakPtr<Page> page, ScriptExecutionContextIdentifie
     if (used) {
         if (RefPtr view = document->view(); view && view->scrollPosition().y() > view->layoutHeight())
             return;
-        if (is<HTMLTextFormControlElement>(document->focusedElement()))
+        if (is<HTMLTextFormControlElement>(document->focusedElement()) || somethingIsWritten(*document))
             return;
-        for (auto& node : composedTreeDescendants(*document)) {
-            if (RefPtr field = dynamicDowncast<HTMLTextFormControlElement>(node); field && field->wasEverChangedByUserEdit())
-                return;
-        }
     }
     if (look == Look::White) {
         if (!hasLittleText(*body, 0) || document->cachedResourceLoader().requestCount())
@@ -878,7 +884,7 @@ void noteGivenUp(yozora_core& core)
             pthread_mutex_lock(&core->lock);
             bool pending = core->shared.loads_requested != core->shared.loads_started;
             pthread_mutex_unlock(&core->lock);
-            if (core->closing || pending)
+            if (core->closing || pending || somethingIsWritten(*document))
                 return;
             yozora_log(YOZORA_LOG_INFO, "script", "the page gave up over an error, it comes again without scripts");
             core->bare_next = true;

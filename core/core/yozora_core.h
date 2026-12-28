@@ -262,6 +262,8 @@ unsigned yozora_memory_mb(void);
 int yozora_memory_tight(void);
 /* what the whole phone still has, in MB. 0 when that is not known */
 unsigned yozora_memory_left_mb(void);
+/* the app is about as large as ios lets it get on this phone, a little more and it is ended */
+int yozora_memory_at_end(void);
 /* after pages were destroyed: their scripts and pictures go now and not with the next collection. the page on screen keeps what it shows */
 void yozora_sweep_memory_async(void);
 /* writes the requests that are on their way or wait to stderr, for a page that does not get on */
