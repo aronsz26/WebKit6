@@ -105,13 +105,15 @@ python3 -B scripts/fetch_network_sources.py
 bash scripts/build_core_deps.sh
 python3 -B scripts/build_web_deps.py ios
 bash scripts/build_text_deps.sh ios
-bash scripts/build_webcore_ios.sh webcore  # its last step, yozora-js, fails to link, that is fine
-ninja -C "$YOZORA_WEBCORE_IOS_BUILD/armv7" YozoraCore
+bash scripts/build_webcore_ios.sh graphics
+ninja -C "$YOZORA_WEBCORE_IOS_BUILD/armv7" YozoraCore WebCore JavaScriptCore WTF bmalloc PAL Skia mimalloc-obj
 python3 scripts/ios6/build_safari.py
 scripts/ios6/build_deb.sh
 ```
 
-The package ends up in `out/`. Emoji are Google's Noto Color Emoji, because Apple's pictures may not be passed on.
+The package ends up in `$WEBKIT6_ROOT/out/`. Emoji are Google's Noto Color Emoji, because Apple's pictures may not be passed on.
+
+To use a changed WebKit or another changed library, build that library again and repeat the last two lines, they link and pack everything.
 
 ## AI disclosure
 
