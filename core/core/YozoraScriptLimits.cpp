@@ -22,14 +22,18 @@
 #include "HTMLLinkElement.h"
 #include "LinkRelAttribute.h"
 #include "HTMLNames.h"
+#include "HTMLScriptElement.h"
+#include "HTMLStyleElement.h"
 #include "LocalFrameInlines.h"
 #include "LocalFrameView.h"
 #include "NodeList.h"
+#include "NodeTraversal.h"
 #include "Page.h"
 #include "RegistrableDomain.h"
 #include "RenderElementInlines.h"
 #include "RenderElementStyleInlines.h"
 #include "ScriptController.h"
+#include "Text.h"
 #include <JavaScriptCore/JSLock.h>
 #include <JavaScriptCore/VM.h>
 #include <JavaScriptCore/Watchdog.h>
@@ -244,7 +248,25 @@ static bool asksAboutCookies(const URL& script)
     return false;
 }
 
-// the domain a page takes its style sheets from is its own too, whatever it is called: sinaimg.cn for sina.cn. the ones that serve everybody are not
+// enough to read came with the page itself, whether it is on the screen already does not matter
+static bool bringsText(Document& document)
+{
+    unsigned letters = 0;
+    RefPtr body = document.bodyOrFrameset();
+    for (RefPtr<Node> node = body ? body->firstChild() : nullptr; node && letters < 600;) {
+        if (is<HTMLScriptElement>(*node) || is<HTMLStyleElement>(*node) || node->hasTagName(HTMLNames::noscriptTag)) {
+            node = NodeTraversal::nextSkippingChildren(*node, body.get());
+            continue;
+        }
+        if (RefPtr text = dynamicDowncast<Text>(*node); text && !text->containsOnlyASCIIWhitespace())
+            letters += text->length();
+        node = NodeTraversal::next(*node, body.get());
+    }
+    return letters >= 600;
+}
+
+// the domain a page takes its style sheets from is its own too, whatever it is called: sinaimg.cn for sina.cn. the ones that serve everybody are not.
+// only where there is nothing to read without its scripts: nytimes.com took twice as long with them
 static bool isStyleHost(Document& document, const URL& script)
 {
     RegistrableDomain domain { script };
@@ -284,7 +306,7 @@ static bool isOwnScript(Page* page, const URL& firstParty, const URL& script)
     }
     RefPtr frame = page ? page->localMainFrame() : nullptr;
     RefPtr document = frame ? frame->document() : nullptr;
-    return document && isStyleHost(*document, script);
+    return document && isStyleHost(*document, script) && !bringsText(*document);
 }
 
 // a page that is nothing but the question about cookies, derstandard.at/consent, has no other way on than its dialog. on pages that show their text
