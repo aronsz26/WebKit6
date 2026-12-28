@@ -540,6 +540,11 @@ int main(int argc, char** argv)
                     std::fputs("yozora-render: second tab could not suspend before teardown\n", stderr);
                     return 1;
                 }
+            } else if (action == "private:0" || action == "private:1") {
+                // tabs that open from now on belong to the private session, or to the profile again
+                yozora_set_private_session(action.back() == '1');
+            } else if (action == "private:forget") {
+                yozora_clear_private_session();
             } else if (action == "economy:0" || action == "economy:1") {
                 yozora_set_economy_raster(action.back() == '1');
             } else if (action == "resize") {

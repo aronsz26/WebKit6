@@ -36,14 +36,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Set-Cookie", "srv=1; Max-Age=3600; Path=/")
         self.send_header("Set-Cookie", "sid=3; Max-Age=3600; Path=/; HttpOnly")
+        self.send_header("Set-Cookie", f"visit={len(Handler.seen)}; Max-Age=3600; Path=/")
         self.send_header("Content-Length", str(len(PAGE)))
         self.end_headers()
         self.wfile.write(PAGE)
 
 
-def load(binary, url, data):
+def load(binary, url, data, actions=None):
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(data) / "page.png")],
-                            capture_output=True, text=True, timeout=60, env=dict(os.environ, YOZORA_RENDER_SITE_DATA=str(data)))
+                            capture_output=True, text=True, timeout=60, env=dict(os.environ, YOZORA_RENDER_SITE_DATA=str(data), **({"YOZORA_RENDER_ACTIONS": actions} if actions else {})))
     assert result.returncode == 0, result
     return re.search(r"found server=\S+ script=\S+ local=\S+ session=\S+ hidden=\S+ enabled=\S+", result.stderr).group(0)
 
@@ -59,6 +60,10 @@ def main():
         Handler.seen.clear()
         load(binary, url, data)
         sent = Handler.seen[0]
+        # a private session starts empty, keeps its cookies while it lasts, and neither the next one nor the profile gets them
+        Handler.seen.clear()
+        load(binary, url, data, f"private:1;tab:{url};tab:{url};private:forget;tab:{url};private:forget;private:0;tab:{url}")
+        private = [re.findall(r"visit=\d+", cookies) for cookies in Handler.seen]
     server.shutdown()
     # the first run sees the cookie its own response set and nothing else, the next process finds cookies and
     # local storage on disk, and a page's session storage is its own
@@ -66,7 +71,8 @@ def main():
     assert second == "found server=true script=true local=true session=true hidden=true enabled=true", second
     # the server sees the cookies of the earlier runs, the HttpOnly one that the page cannot read and the script's own
     assert "srv=1" in sent and "sid=3" in sent and "own=2" in sent, sent
-    print("core site data: cookies and local storage kept between runs, session storage per page, cookies sent to the server")
+    assert private == [["visit=1"], [], ["visit=2"], [], ["visit=1"]], private
+    print("core site data: cookies and local storage kept between runs, session storage per page, cookies sent to the server, private sessions apart")
 
 
 if __name__ == "__main__":
