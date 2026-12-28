@@ -368,6 +368,8 @@ void gaveBack(Page* page, size_t bytes, const URL& script)
         core->script_bytes -= std::min<size_t>(core->script_bytes, bytes);
         if (isOwnScript(page, { }, script))
             core->own_script_bytes -= std::min<size_t>(core->own_script_bytes, bytes);
+        // the text came in between, and what was the site's own at first is not any more
+        core->own_script_bytes = std::min(core->own_script_bytes, core->script_bytes);
     }
 }
 

@@ -148,4 +148,5 @@ if [[ "${yozora_mode}" == core ]]; then
     python3 -B "${yozora_root}/tests/test_core_wasm_stop.py" "${yozora_build}/bin/yozora-render"
     python3 -B "${yozora_root}/tests/test_core_layout_cost.py" "${yozora_build}/bin/yozora-render"
     python3 -B "${yozora_root}/tests/test_core_white_pages.py" "${yozora_build}/bin/yozora-render"
+    python3 -B "${yozora_root}/tests/test_core_style_host.py" "${yozora_build}/bin/yozora-render"
 fi
