@@ -5,6 +5,7 @@
 #import <Foundation/Foundation.h>
 #import <CFNetwork/CFNetwork.h>
 #include <curl/curl.h>
+#include <errno.h>
 #include <sys/param.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
@@ -222,7 +223,13 @@ static long Send(NSDictionary *what, NSDictionary **answer) {
 }
 
 static int Diagnostics(void) {
-    id share = [Plist([PREFS stringByAppendingString:@".plist"]) objectForKey:@"ShareDiagnostics"];
+    NSString *prefs = [PREFS stringByAppendingString:@".plist"];
+    NSDictionary *settings = [NSDictionary dictionaryWithContentsOfFile:prefs];
+    struct stat info;
+    // there and not readable: it may say no
+    if (!settings && (!stat([prefs fileSystemRepresentation], &info) || errno != ENOENT))
+        return 1;
+    id share = [settings objectForKey:@"ShareDiagnostics"];
     if (share && ![share boolValue])
         return 0;
     NSString *path = [PREFS stringByAppendingString:@".sent.plist"];

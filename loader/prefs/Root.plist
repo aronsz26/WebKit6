@@ -98,7 +98,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Sends the crash reports of Safari and diagnostics about this iPhone to the developer. Never websites, history or what you type. Share Diagnostics sends versions, free space and crash counts once a day with a random number.</string>
+			<string>Share Diagnostics sends the iPhone model, versions, free space and crash counts once a day with a random number. A report also sends what you write, crash reports of Safari, your WebKit6 switches and the list of installed packages. Your history is never sent.</string>
 			<key>label</key>
 			<string>Help</string>
 		</dict>
