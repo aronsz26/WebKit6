@@ -1,4 +1,6 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -34,9 +36,17 @@ SCRIPTS = {
 OLD = script(b"old", b"\xe4\xc3\xa9", b"\xfc")
 
 # the probe has variables of its own, the page leaves the answer in the document
+# the same scripts once more, now with a check of the bytes: right for the first try, wrong for the second
+AGAIN = """<script>window.checks={};%s.forEach(function(e){[e[1],e[2]].forEach(function(sum,i){var s=document.createElement('script');
+s.src='/'+e[0]+'.js';s.integrity='sha256-'+sum;s.onload=function(){checks[e[0]+i]='ran'};s.onerror=function(){checks[e[0]+i]='refused'};
+document.body.appendChild(s)})})</script>"""
 COLLECT = ("<script>addEventListener('load',function(){setTimeout(function(){document.documentElement.dataset.answer=JSON.stringify("
-           "{now:r,late:Object.fromEntries(Object.entries(late).map(function(e){return[e[0],e[1]()]}))})},300)})</script>")
+           "{checks:checks,now:r,late:Object.fromEntries(Object.entries(late).map(function(e){return[e[0],e[1]()]}))})},900)})</script>")
 PROBE = "document.documentElement.dataset.answer"
+
+
+def digest(body):
+    return base64.b64encode(hashlib.sha256(body).digest()).decode()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -50,7 +60,8 @@ class Handler(BaseHTTPRequestHandler):
             kind = "text/html; charset=utf-8"
             extra = " type=module" if name == "module" else ""
             body = ("<!doctype html><title>text</title><body>" + "".join(
-                f"<script src=/{n}.js{extra}></script>" for n in [*SCRIPTS, "old"]) + COLLECT + "</body>").encode()
+                f"<script src=/{n}.js{extra}></script>" for n in [*SCRIPTS, "old"]) + AGAIN % json.dumps([(n, digest(SCRIPTS[n][0]), digest(b"x")) for n in ("ascii", "one", "latin", "bom", "wide")])
+                + COLLECT + "</body>").encode()
         elif name == "old":
             kind, body = "text/javascript; charset=windows-1252", OLD
         elif name in SCRIPTS:
@@ -60,6 +71,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "max-age=600")
         self.end_headers()
         self.wfile.write(body)
 
@@ -81,11 +93,14 @@ def main():
             data = json.loads(found.group(1))
             wanted = {n: (now, late) for n, (_, now, late) in SCRIPTS.items()}
             wanted["old"] = ("äÃ©", "ü") if page == "classic" else ("\ufffdé", "\ufffd")
+            assert len(data["checks"]) == 10, data["checks"]
+            for name, answer in data["checks"].items():
+                assert answer == ("ran" if name.endswith("0") else "refused"), (page, data["checks"])
             for name, (now, late) in wanted.items():
                 assert data["now"].get(name) == now, (page, name, data["now"].get(name), now)
                 assert data["late"].get(name) == late, (page, name, data["late"].get(name), late)
         server.shutdown()
-    print(f"core script text: {len(wanted)} scripts read right as classic scripts and as modules")
+    print(f"core script text: {len(wanted)} scripts read right as classic scripts and as modules, integrity too")
 
 
 if __name__ == "__main__":

@@ -911,7 +911,7 @@
              existsDatabaseFile = false;
 --- a/Source/WebCore/loader/cache/CachedScript.cpp
 +++ b/Source/WebCore/loader/cache/CachedScript.cpp
-@@ -57,6 +57,33 @@
+@@ -57,6 +57,56 @@
      return m_decoder->encoding().name();
  }
  
@@ -940,12 +940,35 @@
 +    }
 +    return SharedBuffer::create(WTF::move(out));
 +}
++
++RefPtr<SharedBuffer> CachedScript::bytesAsTheyCame() const
++{
++    RefPtr data = m_data;
++    if (!m_dataIsLatin1 || !data)
++        return nullptr;
++    Ref contiguous = data->makeContiguous();
++    auto characters = contiguous->span();
++    size_t size = characters.size() + (m_hadByteOrderMark ? 3 : 0);
++    for (auto character : characters)
++        size += character >= 0x80;
++    Vector<uint8_t> out;
++    out.reserveInitialCapacity(size);
++    if (m_hadByteOrderMark)
++        out.appendList({ 0xEF, 0xBB, 0xBF });
++    for (auto character : characters) {
++        if (character < 0x80)
++            out.append(character);
++        else
++            out.appendList({ static_cast<uint8_t>(0xC0 | character >> 6), static_cast<uint8_t>(0x80 | (character & 0x3F)) });
++    }
++    return SharedBuffer::create(WTF::move(out));
++}
 +#endif
 +
  StringView CachedScript::script(ShouldDecodeAsUTF8Only shouldDecodeAsUTF8Only)
  {
      if (!m_data)
-@@ -83,6 +110,24 @@
+@@ -83,6 +133,26 @@
          m_scriptHash = StringHasher::computeHashAndMaskTop8Bits(contiguousData->span());
      }
  
@@ -954,6 +977,8 @@
 +    // the decoded text takes the place of the data and there is only one from then on
 +    if (m_decodingState == NeverDecoded && contiguousData->size() > 32 * 1024 && PAL::TextEncoding(encoding()) == PAL::UTF8Encoding()) {
 +        if (RefPtr decoded = latin1FromUTF8(contiguousData->span())) {
++            m_dataIsLatin1 = true;
++            m_hadByteOrderMark = contiguousData->span()[0] == 0xEF;
 +            contiguousData = decoded.releaseNonNull();
 +            {
 +                Locker locker { m_lock };
@@ -970,3 +995,75 @@
      if (m_decodingState == DataAndDecodedStringHaveSameBytes)
          return { byteCast<Latin1Character>(contiguousData->span()) };
  
+@@ -170,6 +240,12 @@
+ 
+ void CachedScript::finishLoading(const FragmentedSharedBuffer* data, const NetworkLoadMetrics& metrics)
+ {
++#if PLATFORM(YOZORA)
++    if (std::exchange(m_dataIsLatin1, false)) {
++        Locker locker { m_lock };
++        m_decodingState = NeverDecoded;
++    }
++#endif
+     if (data) {
+         m_data = data->makeContiguous();
+         setEncodedSize(data->size());
+@@ -203,6 +279,10 @@
+         m_wasForceDecodedAsUTF8 = script.m_wasForceDecodedAsUTF8;
+         m_decodingState = script.m_decodingState;
+         m_decoder = script.m_decoder;
++#if PLATFORM(YOZORA)
++        m_dataIsLatin1 = script.m_dataIsLatin1;
++        m_hadByteOrderMark = script.m_hadByteOrderMark;
++#endif
+     }
+ }
+ 
+--- a/Source/WebCore/loader/cache/CachedScript.h
++++ b/Source/WebCore/loader/cache/CachedScript.h
+@@ -46,6 +46,11 @@
+ 
+     bool requiresPrivacyProtections() const { return m_requiresPrivacyProtections; }
+ 
++#if PLATFORM(YOZORA)
++    // the bytes as they came where the decoded text took their place, null where it did not. integrity is checked on these
++    RefPtr<SharedBuffer> bytesAsTheyCame() const;
++#endif
++
+ private:
+     bool mayTryReplaceEncodedData() const final { return true; }
+ 
+@@ -62,6 +67,10 @@
+     unsigned m_scriptHash { 0 };
+     bool m_wasForceDecodedAsUTF8 { false };
+     bool m_requiresPrivacyProtections { false };
++#if PLATFORM(YOZORA)
++    bool m_dataIsLatin1 { false };
++    bool m_hadByteOrderMark { false };
++#endif
+ 
+     enum DecodingState : uint8_t { NeverDecoded, DataAndDecodedStringHaveSameBytes, DataAndDecodedStringHaveDifferentBytes };
+     DecodingState m_decodingState { NeverDecoded };
+--- a/Source/WebCore/loader/cache/CachedResource.cpp
++++ b/Source/WebCore/loader/cache/CachedResource.cpp
+@@ -29,6 +29,7 @@
+ #include "CachedResourceClientWalker.h"
+ #include "CachedResourceHandle.h"
+ #include "CachedResourceLoader.h"
++#include "CachedScript.h"
+ #include "CookieJar.h"
+ #include "CrossOriginAccessControl.h"
+ #include "DefaultResourceLoadPriority.h"
+@@ -1013,6 +1014,12 @@
+     RELEASE_ASSERT(digestIndex < m_cryptographicDigests.size());
+     ASSERT(std::to_underlying(algorithm) == (1 << digestIndex));
+     auto& existingDigest = m_cryptographicDigests[digestIndex];
++#if PLATFORM(YOZORA)
++    if (auto* script = existingDigest ? nullptr : dynamicDowncast<CachedScript>(*this)) {
++        if (RefPtr bytes = script->bytesAsTheyCame())
++            existingDigest = cryptographicDigestForSharedBuffer(algorithm, bytes.get());
++    }
++#endif
+     if (!existingDigest)
+         existingDigest = cryptographicDigestForSharedBuffer(algorithm, protect(m_data).get());
+     return *existingDigest;

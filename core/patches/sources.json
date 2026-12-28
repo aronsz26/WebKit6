@@ -1426,7 +1426,17 @@
     {
       "path": "Source/WebCore/loader/cache/CachedScript.cpp",
       "before": "f81a8eca7ee7e6badc582f0fbe751ee83f3e86cdc13e4018e761380dcc5e89f0",
-      "after": "1603b9b57aa32918964d93186d870f515e0bc4c4f44cba151c1128b258b8486f"
+      "after": "a81b2cf3e815dabbbbab910968c4a5077235b7b8cdf068eae51f5ee769542dc3"
+    },
+    {
+      "path": "Source/WebCore/loader/cache/CachedScript.h",
+      "before": "3cd3e5a26020630a6232837d58dfe73f1e02578b9e3ac357a3793e2b47dbd27e",
+      "after": "995c234ce838ff226f6846d023c68170fab7fa857d293626dcf06c2273146825"
+    },
+    {
+      "path": "Source/WebCore/loader/cache/CachedResource.cpp",
+      "before": "123d5e0d4de8a2014c726af5c3c437bdf3b3d2004c78ca8eab6555e73fa8fb32",
+      "after": "603cc4a1fcb12d0adb84baa1504d869d7e118749ba786d3378f6acfadc1f7c2b"
     }
   ],
   "webkit-ios6-pictures": [
