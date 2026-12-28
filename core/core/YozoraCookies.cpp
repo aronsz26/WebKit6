@@ -74,11 +74,14 @@ NetworkStorageSession& current()
     return YozoraPrivateSession::active() ? privateSession() : session();
 }
 
-String requestHeader(const ResourceRequest& request)
+String requestHeader(const ResourceRequest& request, NetworkStorageSession* expected)
 {
     if (!request.allowCookies())
         return { };
-    auto [value, secure] = current().cookieRequestHeaderFieldValue(request.firstPartyForCookies(), SameSiteInfo::create(request), request.url(), std::nullopt, std::nullopt,
+    auto& store = current();
+    if (expected && expected != &store)
+        return { };
+    auto [value, secure] = store.cookieRequestHeaderFieldValue(request.firstPartyForCookies(), SameSiteInfo::create(request), request.url(), std::nullopt, std::nullopt,
         CookieJar::shouldIncludeSecureCookies(request.url()), ApplyTrackingPrevention::No, ShouldRelaxThirdPartyCookieBlocking::No, IsKnownCrossSiteTracker::No);
     return value;
 }

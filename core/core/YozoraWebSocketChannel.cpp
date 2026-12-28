@@ -283,6 +283,7 @@ public:
         m_deflateParameters = std::make_shared<DeflateParameters>();
         m_handshake->addExtensionProcessor(std::make_unique<PermessageDeflateProcessor>(m_deflateParameters));
         m_cookiesAllowed = validated->areCookiesAllowed;
+        m_cookieStore = &YozoraCookies::current();
         if (validated->areCookiesAllowed) {
             RefPtr page = document->page();
             m_cookie = page ? page->cookieJar().cookieRequestHeaderFieldValue(*document, m_handshake->httpURLForAuthenticationAndCookies()) : String { };
@@ -758,7 +759,7 @@ private:
     void applyServerCookies(std::span<const uint8_t> header)
     {
         RefPtr document = m_document.get();
-        if (!document || !m_cookiesAllowed)
+        if (!document || !m_cookiesAllowed || m_cookieStore != &YozoraCookies::current())
             return;
         StringView text { header };
         for (auto line : text.splitAllowingEmptyEntries('\n')) {
@@ -767,7 +768,7 @@ private:
             if (trimmed.length() <= name.length() || !trimmed.startsWithIgnoringASCIICase(name))
                 continue;
             auto value = trimmed.substring(name.length()).trim(isASCIIWhitespace<UChar>).toString();
-            YozoraCookies::current().setCookiesFromHTTPResponse(document->firstPartyForCookies(), m_handshake->httpURLForAuthenticationAndCookies(), value);
+            m_cookieStore->setCookiesFromHTTPResponse(document->firstPartyForCookies(), m_handshake->httpURLForAuthenticationAndCookies(), value);
         }
     }
 
@@ -860,6 +861,8 @@ private:
     URL m_url;
     std::unique_ptr<WebSocketHandshake> m_handshake;
     String m_cookie;
+    // the session it was opened in, a private one may be over when the answer comes
+    NetworkStorageSession* m_cookieStore { nullptr };
     CurlStreamID m_streamID { invalidCurlStreamID };
     Vector<uint8_t> m_receive;
     Vector<uint8_t> m_message;

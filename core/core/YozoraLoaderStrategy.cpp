@@ -436,7 +436,7 @@ private:
         if (m_stale && !YozoraHttpCache::addValidators(request, *m_stale))
             m_stale.reset();
         // the loader hands requests over without a Cookie header: the store owns the cookies of every hop, redirects included
-        if (auto cookies = YozoraCookies::requestHeader(request); !cookies.isEmpty())
+        if (auto cookies = YozoraCookies::requestHeader(request, &m_cookies); !cookies.isEmpty())
             request.setHTTPHeaderField(HTTPHeaderName::Cookie, cookies);
         else
             request.removeHTTPHeaderField(HTTPHeaderName::Cookie);
@@ -909,7 +909,7 @@ static void load_synchronously(LocalFrame& frame, ResourceRequest request, const
         CurlHandle handle;
         handle.setURL(request.url(), CurlHandle::LocalhostAlias::Disable);
         auto fields = request.httpHeaderFields();
-        if (auto cookies = YozoraCookies::requestHeader(request); !cookies.isEmpty())
+        if (auto cookies = YozoraCookies::requestHeader(request, &store); !cookies.isEmpty())
             fields.set(HTTPHeaderName::Cookie, cookies);
         else
             fields.remove(HTTPHeaderName::Cookie);
