@@ -2,7 +2,7 @@
 
 A current WebKit inside the real Safari of iOS 6, for the iPhone 4S and iPhone 5.
 
-Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connect, the others fall apart. WebKit6 swaps the engine under Safari for WebKit 2.54.3 (the 2026 WebKitGTK release). Everything around the page is still Apple's Safari: the bars, tabs, bookmarks, history and search. There is no extra browser app and no proxy server, pages load and run on the phone itself.
+Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connect, the others fall apart. WebKit6 swaps the engine under Safari for WebKit 2.54.3 (the 2026 WebKitGTK release). Everything around the page is still Apple's Safari: the bars, tabs, bookmarks, history and search. There is no extra browser app and no server in between, pages load and run on the phone itself.
 
 **Before**, stock Safari on an iPhone 4S (Wikipedia, GitHub, MDN):
 
@@ -30,19 +30,19 @@ Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connec
 
 - **New Engine**: turn it off to get Apple's engine back. Applies the next time Safari starts.
 - **Wi-Fi Login** and **Home Screen Websites**: on by default.
-- **All Apps**: off by default, turns the engine on in every app that shows websites. **Choose Apps** sets a single one. Close the app in the app switcher first.
+- **All Apps**: off by default, turns the engine on in the apps you installed that show websites, Apple's own apps and Cydia stay as they are. **Choose Apps** sets a single one and goes before All Apps. Close the app in the app switcher first.
 - **Large Scripts**: off by default. Very big JavaScript files are skipped because they make these phones slow and eat their memory. YouTube, sign-in pages, chats and captchas may always load them. A page that stays blank without them is tried again with them, in Private Browsing you are asked first. You can allow them for one more site with the share button in Safari.
 - **Send Report to Developer**: write what went wrong, send it and get a number for your report
 - **Share Diagnostics**: on by default, see below
 
-If Safari or another app crashes three times right after starting, it goes back to Apple's engine by itself and tells you.
+If Safari or another app does not get through its start three times in a row, it goes back to Apple's engine by itself and tells you.
 
 ## Diagnostics
 
 Diagnostics are on by default. The switch in Settings > WebKit6 turns them off.
 
-- **Share Diagnostics** sends once a day: a random number, the iPhone model, the iOS and WebKit6 version, free space, whether the engine runs, how often Safari crashed and how often iOS ended it
-- **Send Report to Developer** only sends when you tap it. It adds what you wrote, the last three crash reports of Safari, your WebKit6 switches and the list of installed packages. Web addresses, mail addresses and the device key Apple puts into crash reports are taken out first. Your own text goes as you wrote it
+- **Share Diagnostics** sends about once a day: a random number, the iPhone model, the iOS and WebKit6 version, free space, whether the engine runs, how often Safari crashed and how often iOS ended it
+- **Send Report to Developer** only sends when you tap it. It adds what you wrote, up to three crash reports of Safari from the last 30 days, when iOS ended Safari, an error of the engine at the start, your WebKit6 switches and the list of installed packages. Web addresses, mail addresses and the device key Apple puts into crash reports are looked for and taken out first. Your own text goes as you wrote it
 - Websites you visit, history, cookies and what you type into websites are never sent
 - The number is made up on your iPhone and is not the UDID or serial number. Removing WebKit6 deletes it
 - Everything is deleted after 90 days. IP addresses are not stored

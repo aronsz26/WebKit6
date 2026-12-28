@@ -2,13 +2,13 @@
 
 ## memory tiers
 
-the phones this runs on go from 128 MB and one core to 2 GB and more. caches and the reach of tiles follow the memory (`memory_tier()` in `core/core/yozora_core.cpp`):
+the phones this runs on go from 128 MB and one core to 2 GB and more. caches and the reach of tiles follow the memory (`memory_limits()` in `core/core/yozora_core.cpp`):
 
 | tier | memory | resource cache | font cache | pending bytecode | script heap growth |
 |---|---|---|---|---|---|
 | small | under 400 MB | 8 MB | 1 MB | 6 MB | 1.3 |
 | constrained | 400 to 512 MB | 8 MB | 1 MB | 6 MB | 1.5 |
-| medium | up to 900 MB | 16 MB | 2 MB | 12 MB | 1.5 |
+| medium | below 900 MB | 16 MB | 2 MB | 12 MB | 1.5 |
 | large | 900 to 1699 MB | 48 MB | 4 MB | 24 MB | 1.8 |
 | roomy | 1700 to 3399 MB | 96 MB | 8 MB | 48 MB | 2.0 |
 | spacious | 3400 MB and more | 192 MB | 16 MB | 96 MB | 2.2 |

@@ -15,7 +15,7 @@ armv7, earlier arm64 systems and the host paint into cpu surfaces. the app close
 
 - one to four painting threads according to the number of cores, `YOZORA_RASTER_THREADS` (1 to 4) overrides
 - the tiles of a layer go to both threads, the pass waits only after a layer that can cover what lies under it, so occlusion and the order of the tiles are what one thread gives
-- tiles are up to 256 by 128 points, edge tiles use their real size
+- tiles are up to 320 by 256 points on armv7, 384 by 128 on arm64, edge tiles use their real size
 - a queue holds one pending scene, a mutation replaces it while the frame in flight finishes, so nothing starves
 - navigation, resize and zoom cancel work that no longer fits
 - jpeg is decoded at the drawn size, a png or webp frame above 2^25 pixels is refused
