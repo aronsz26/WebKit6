@@ -115,7 +115,8 @@ static NSUInteger YZSessionHolders;
     _item = [_player.currentItem retain];
     if (!_item) {
         [self send:YOZORA_MEDIA_ERROR value:4 extra:0];
-        _shut = YES;
+        // the proxy has a stream for it already
+        [self shutDown];
         _failed = YES;
         return self;
     }

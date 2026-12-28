@@ -1213,7 +1213,7 @@ typedef struct {
     [self typed];
     if ([_marked length]) {
         // the keyboard shortens its composition itself with setMarkedText; if it asks for a backspace the last composed character goes
-        NSString *shorter = [_marked substringToIndex:[_marked length] - 1];
+        NSString *shorter = [_marked substringToIndex:[_marked rangeOfComposedCharacterSequenceAtIndex:[_marked length] - 1].location];
         [self setMarkedText:shorter selectedRange:NSMakeRange([shorter length], 0)];
         return;
     }

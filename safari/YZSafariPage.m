@@ -820,6 +820,7 @@ static void YZStartEngine(void) {
     _core = NULL;
     _hasScene = NO;
     _finding = 0;
+    _view.selectionHidden = NO;
     _placeWaits = NO;
     if (_loading)
         [self finishLoadingFailed:NO];
@@ -1989,7 +1990,7 @@ static void YZStartEngine(void) {
         yozora_core_find(_core, [text UTF8String], 0);
         // Safari wants the number at once, the core has it a moment later
         yozora_find_state state = { 0, 0, 0 };
-        for (int wait = 0; wait < 25 && !state.count; ++wait) {
+        for (int wait = 0; wait < 6 && !state.count; ++wait) {
             usleep(10000);
             yozora_core_find_state(_core, &state);
         }
