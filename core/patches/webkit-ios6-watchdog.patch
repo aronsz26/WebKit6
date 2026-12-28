@@ -12,3 +12,151 @@
      // Note: we should not be holding the lock while calling the callbacks. The callbacks may
      // call setTimeLimit() which will try to lock as well.
  
+--- a/Source/JavaScriptCore/interpreter/Interpreter.cpp
++++ b/Source/JavaScriptCore/interpreter/Interpreter.cpp
+@@ -1295,6 +1295,9 @@
+     size_t argsCount = 1 + args.size(); // implicit "this" parameter
+ 
+     VMEntryScope entryScope(vm, globalObject);
++    // the watchdog ended things while the caller still made the arguments. they are empty then, reading one was a crash
++    if (scope.exception()) [[unlikely]]
++        return { };
+     if (!vm.isSafeToRecurseSoft() || args.size() > maxArguments) [[unlikely]]
+         return throwStackOverflowError(globalObject, scope);
+ 
+@@ -1387,6 +1390,8 @@
+     }
+ 
+     VMEntryScope entryScope(vm, globalObject);
++    if (throwScope.exception()) [[unlikely]]
++        return nullptr;
+     if (!vm.isSafeToRecurseSoft() || args.size() > maxArguments) [[unlikely]] {
+         throwStackOverflowError(globalObject, throwScope);
+         return nullptr;
+--- a/Source/JavaScriptCore/runtime/ExceptionHelpers.cpp
++++ b/Source/JavaScriptCore/runtime/ExceptionHelpers.cpp
+@@ -64,6 +64,8 @@
+ 
+ String errorDescriptionForValue(JSGlobalObject* globalObject, JSValue v)
+ {
++    if (!v) [[unlikely]]
++        return "undefined"_s;
+     if (v.isString()) {
+         auto string = asString(v)->value(globalObject);
+         if (!string)
+--- a/Source/WebCore/page/LocalDOMWindow.cpp
++++ b/Source/WebCore/page/LocalDOMWindow.cpp
+@@ -1023,8 +1023,9 @@
+         auto ports = MessagePort::entanglePorts(*document, WTF::move(message.transferredPorts));
+         auto event = MessageEvent::create(*globalObject, message.message.releaseNonNull(), WTF::move(sourceOrigin), { }, incumbentWindowProxy ? std::optional { MessageEventSource(incumbentWindowProxy.releaseNonNull()) } : std::nullopt, WTF::move(ports));
+         if (scope.exception()) [[unlikely]] {
+-            // Currently, we assume that the only way we can get here is if we have a termination.
+-            RELEASE_ASSERT(vm.hasPendingTerminationException());
++            // a message that can not be read, or the watchdog came in between. wikisource.org ended the app here
++            if (isMainThread() || !vm.hasPendingTerminationException())
++                scope.clearException();
+             return;
+         }
+ 
+--- a/Source/WebCore/dom/MessagePort.cpp
++++ b/Source/WebCore/dom/MessagePort.cpp
+@@ -366,8 +366,9 @@
+             auto ports = MessagePort::entanglePorts(*context, WTF::move(message.transferredPorts));
+             auto event = MessageEvent::create(*globalObject, message.message.releaseNonNull(), { }, { }, { }, WTF::move(ports));
+             if (scope.exception()) [[unlikely]] {
+-                // Currently, we assume that the only way we can get here is if we have a termination.
+-                RELEASE_ASSERT(vm->hasPendingTerminationException());
++                // a message that can not be read, or the watchdog came in between. wikisource.org ended the app here
++                if (isMainThread() || !vm->hasPendingTerminationException())
++                    scope.clearException();
+                 return;
+             }
+ 
+@@ -408,8 +409,9 @@
+     auto ports = MessagePort::entanglePorts(*context, WTF::move(message.transferredPorts));
+     auto event = MessageEvent::create(*globalObject, message.message.releaseNonNull(), { }, { }, { }, WTF::move(ports));
+     if (scope.exception()) [[unlikely]] {
+-        // Currently, we assume that the only way we can get here is if we have a termination.
+-        RELEASE_ASSERT(vm->hasPendingTerminationException());
++        // a message that can not be read, or the watchdog came in between. wikisource.org ended the app here
++        if (isMainThread() || !vm->hasPendingTerminationException())
++            scope.clearException();
+         return;
+     }
+     dispatchEvent(event.event);
+--- a/Source/WebCore/dom/BroadcastChannel.cpp
++++ b/Source/WebCore/dom/BroadcastChannel.cpp
+@@ -257,8 +257,9 @@
+         auto scope = DECLARE_TOP_EXCEPTION_SCOPE(vm);
+         auto event = MessageEvent::create(*globalObject, WTF::move(message), channel.scriptExecutionContext()->securityOrigin());
+         if (scope.exception()) [[unlikely]] {
+-            // Currently, we assume that the only way we can get here is if we have a termination.
+-            RELEASE_ASSERT(vm.hasPendingTerminationException());
++            // a message that can not be read, or the watchdog came in between. wikisource.org ended the app here
++            if (isMainThread() || !vm.hasPendingTerminationException())
++                scope.clearException();
+             return;
+         }
+ 
+--- a/Source/WebCore/workers/WorkerMessagingProxy.cpp
++++ b/Source/WebCore/workers/WorkerMessagingProxy.cpp
+@@ -219,8 +219,9 @@
+             UserGestureIndicator userGestureIndicator(userGestureForwarder ? userGestureForwarder->userGestureToForward() : nullptr);
+             auto event = MessageEvent::create(*globalObject, message.message.releaseNonNull(), { }, { }, { }, WTF::move(ports));
+             if (scope.exception()) [[unlikely]] {
+-                // Currently, we assume that the only way we can get here is if we have a termination.
+-                RELEASE_ASSERT(vm.hasPendingTerminationException());
++                // a message that can not be read, or the watchdog came in between. wikisource.org ended the app here
++                if (isMainThread() || !vm.hasPendingTerminationException())
++                    scope.clearException();
+                 return;
+             }
+             worker->dispatchEvent(Ref { event.event });
+@@ -264,8 +265,9 @@
+         auto ports = MessagePort::entanglePorts(scriptContext, WTF::move(message.transferredPorts));
+         auto event = MessageEvent::create(*globalObject, message.message.releaseNonNull(), { }, { }, std::nullopt, WTF::move(ports));
+         if (scope.exception()) [[unlikely]] {
+-            // Currently, we assume that the only way we can get here is if we have a termination.
+-            RELEASE_ASSERT(vm.hasPendingTerminationException());
++            // a message that can not be read, or the watchdog came in between. wikisource.org ended the app here
++            if (isMainThread() || !vm.hasPendingTerminationException())
++                scope.clearException();
+             return;
+         }
+         context.dispatchEvent(event.event);
+--- a/Source/WebCore/workers/service/ServiceWorkerContainer.cpp
++++ b/Source/WebCore/workers/service/ServiceWorkerContainer.cpp
+@@ -501,8 +501,9 @@
+ 
+     auto messageEvent = MessageEvent::create(*globalObject, message.message.releaseNonNull(), WTF::move(sourceOrigin), { }, WTF::move(source), MessagePort::entanglePorts(context.get(), WTF::move(message.transferredPorts)));
+     if (scope.exception()) [[unlikely]] {
+-        // Currently, we assume that the only way we can get here is if we have a termination.
+-        RELEASE_ASSERT(vm.hasPendingTerminationException());
++        // a message that can not be read, or the watchdog came in between. wikisource.org ended the app here
++        if (isMainThread() || !vm.hasPendingTerminationException())
++            scope.clearException();
+         return;
+     }
+ 
+--- a/Source/JavaScriptCore/runtime/VMTraps.cpp
++++ b/Source/JavaScriptCore/runtime/VMTraps.cpp
+@@ -42,6 +42,7 @@
+ #include "VMTrapsInlines.h"
+ #include "WaiterListManager.h"
+ #include "Watchdog.h"
++#include <wtf/MainThread.h>
+ #include <wtf/Condition.h>
+ #include <wtf/ProcessID.h>
+ #include <wtf/Scope.h>
+@@ -501,6 +502,11 @@
+             [[fallthrough]];
+ 
+         case NeedTermination:
++#if PLATFORM(YOZORA)
++            // the script it was meant for is over already. it would end whatever makes an object next, with empty values in the callbacks after that
++            if (!vm.isEntered() && isMainThread())
++                continue;
++#endif
+             vm.setHasTerminationRequest();
+             scope.release();
+             if (!isDeferringTermination())

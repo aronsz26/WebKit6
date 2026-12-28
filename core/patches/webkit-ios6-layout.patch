@@ -1,0 +1,106 @@
+--- a/Source/WebCore/rendering/GridTrackSizingAlgorithm.h
++++ b/Source/WebCore/rendering/GridTrackSizingAlgorithm.h
+@@ -360,7 +360,7 @@
+     WTF_MAKE_TZONE_ALLOCATED(GridTrackSizingAlgorithmStrategy);
+ public:
+     virtual LayoutUnit minContentContributionForGridItem(RenderBox&, RenderGridLayoutState&) const;
+-    LayoutUnit maxContentContributionForGridItem(RenderBox&, RenderGridLayoutState&) const;
++    LayoutUnit maxContentContributionForGridItem(RenderBox&, RenderGridLayoutState&, bool measuredForBaseSize = false) const;
+     LayoutUnit minContributionForGridItem(RenderBox&, RenderGridLayoutState&) const;
+ 
+     virtual ~GridTrackSizingAlgorithmStrategy() = default;
+--- a/Source/WebCore/rendering/GridTrackSizingAlgorithm.cpp
++++ b/Source/WebCore/rendering/GridTrackSizingAlgorithm.cpp
+@@ -322,7 +322,18 @@
+     if (trackSize.hasMinContentMaxTrackBreadth()) {
+         track.setGrowthLimit(std::max(track.growthLimit(), m_strategy->minContentContributionForGridItem(gridItem, gridLayoutState)));
+     } else if (trackSize.hasMaxContentOrAutoMaxTrackBreadth()) {
+-        LayoutUnit growthLimit = m_strategy->maxContentContributionForGridItem(gridItem, gridLayoutState);
++        // reuse the width pair only within this single track
++        bool measuredForBaseSize = m_sizingOperation == SizingOperation::IntrinsicSizeComputation
++            && m_direction == Style::GridTrackSizingDirection::Columns
++            && m_sizingState == SizingState::ColumnSizingFirstIteration
++            && !gridItem.style().aspectRatio().hasRatio()
++            && gridItem.parent() == m_renderGrid && !m_renderGrid->isSubgrid() && !m_renderGrid->isMasonry()
++            && (gridItem.isRenderFlexibleBox() || (gridItem.isRenderGrid() && !downcast<RenderGrid>(gridItem).isSubgrid()
++                && !downcast<RenderGrid>(gridItem).isMasonry()))
++            && (trackSize.hasMinContentMinTrackBreadth() || trackSize.hasMaxContentMinTrackBreadth()
++                || (trackSize.hasAutoMinTrackBreadth() && gridItem.style().logicalMinWidth().isAuto()
++                    && gridItem.effectiveOverflowInlineDirection() == Overflow::Visible));
++        LayoutUnit growthLimit = m_strategy->maxContentContributionForGridItem(gridItem, gridLayoutState, measuredForBaseSize);
+         if (trackSize.isFitContent())
+             growthLimit = std::min(growthLimit, Style::evaluate<LayoutUnit>(trackSize.fitContentTrackLength(), availableSpace().value_or(0), Style::ZoomNeeded { }));
+         track.setGrowthLimit(std::max(track.growthLimit(), growthLimit));
+@@ -1146,7 +1157,7 @@
+     return logicalHeightForGridItem(gridItem, gridLayoutState);
+ }
+ 
+-LayoutUnit GridTrackSizingAlgorithmStrategy::maxContentContributionForGridItem(RenderBox& gridItem, RenderGridLayoutState& gridLayoutState) const
++LayoutUnit GridTrackSizingAlgorithmStrategy::maxContentContributionForGridItem(RenderBox& gridItem, RenderGridLayoutState& gridLayoutState, bool measuredForBaseSize) const
+ {
+     auto gridItemInlineDirection = GridLayoutFunctions::flowAwareDirectionForGridItem(*renderGrid(), gridItem, Style::GridTrackSizingDirection::Columns);
+     if (direction() == gridItemInlineDirection) {
+@@ -1157,7 +1168,7 @@
+ 
+         // FIXME: It's unclear if we should return the intrinsic width or the preferred width.
+         // See http://lists.w3.org/Archives/Public/www-style/2013Jan/0245.html
+-        if (gridItem.shouldInvalidateContentWidths() || isComputingColumnIntrinsicWidthForNonOrthogonalItem)
++        if (gridItem.shouldInvalidateContentWidths() || (isComputingColumnIntrinsicWidthForNonOrthogonalItem && !measuredForBaseSize))
+             gridItem.invalidateContentLogicalWidths();
+ 
+         // Row-axis override for preferred-width computation: gridAreaContentLogicalHeight =
+--- a/Source/WebCore/page/LocalFrameViewLayoutContext.cpp
++++ b/Source/WebCore/page/LocalFrameViewLayoutContext.cpp
+@@ -277,8 +277,16 @@
+         RenderView::RepaintRegionAccumulator repaintRegionAccumulator(renderView());
+ #ifndef NDEBUG
+         RenderTreeNeedsLayoutChecker checker(*renderView());
++#endif
++#if PLATFORM(YOZORA)
++        auto layoutStart = WTF::MonotonicTime::now();
+ #endif
+         layoutRoot->layout();
++#if PLATFORM(YOZORA)
++        auto layoutMs = (WTF::MonotonicTime::now() - layoutStart).milliseconds();
++        if (layoutMs > 1000)
++            std::fprintf(stderr, "yozora: layout took %.0f ms\n", layoutMs);
++#endif
+ #if ENABLE(TEXT_AUTOSIZING)
+         {
+             CheckedPtr renderView = this->renderView();
+--- a/Source/WebCore/rendering/RenderReplaced.cpp
++++ b/Source/WebCore/rendering/RenderReplaced.cpp
+@@ -1424,6 +1424,16 @@
+             // table cells using percentage heights.
+             // FIXME: This needs to be made block-flow-aware. If the cell and image are perpendicular block-flows, this isn't right.
+             // https://bugs.webkit.org/show_bug.cgi?id=46997
++#if PLATFORM(YOZORA)
++            bool independent = false;
++            auto isInsideCell = [](const RenderElement& box) {
++                for (auto* parent = box.containingBlock(); parent && (parent->style().logicalHeight().isAuto() || parent->style().logicalHeight().isPercentOrCalculated()); parent = parent->containingBlock()) {
++                    if (parent->isRenderTableCell())
++                        return true;
++                }
++                return false;
++            };
++#endif
+             while (container && !is<RenderView>(*container)
+                 && (container->style().logicalHeight().isAuto() || container->style().logicalHeight().isPercentOrCalculated())) {
+                 if (container->isRenderTableCell()) {
+@@ -1435,6 +1445,16 @@
+                     else
+                         return Style::evaluate<LayoutUnit>(logicalHeight, availableHeight - borderAndPaddingLogicalHeight(), style().usedZoomForLength());
+                 }
++#if PLATFORM(YOZORA)
++                // yozora: the height of an auto box says nothing about the boxes around it, so they need not be told. told anyway each of them made
++                // the picture and all between new in every layout, in nested flex boxes twice per box: cnn.com stood for half a minute.
++                // the walk goes on only to see whether there is a cell
++                if (independent) {
++                    container = container->containingBlock();
++                    continue;
++                }
++                independent = !document().inQuirksMode() && container->style().logicalHeight().isAuto() && !isInsideCell(*container);
++#endif
+                 downcast<RenderBlock>(*container).addPercentHeightDescendant(const_cast<RenderReplaced&>(*this));
+                 container = container->containingBlock();
+             }

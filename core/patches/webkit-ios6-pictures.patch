@@ -1,6 +1,52 @@
 --- a/Source/WebCore/platform/image-decoders/png/PNGImageDecoder.cpp
 +++ b/Source/WebCore/platform/image-decoders/png/PNGImageDecoder.cpp
-@@ -337,6 +337,9 @@
+@@ -143,12 +143,14 @@
+ public:
+     PNGImageReader(PNGImageDecoder* decoder)
+         : m_png(png_create_read_struct(PNG_LIBPNG_VER_STRING, 0, decodingFailed, decodingWarning))
+-        , m_info(png_create_info_struct(m_png))
++        , m_info(m_png ? png_create_info_struct(m_png) : nullptr)
+         , m_readOffset(0)
+         , m_currentBufferSize(0)
+         , m_decodingSizeOnly(false)
+         , m_hasAlpha(false)
+     {
++        if (!m_info)
++            return;
+         png_set_progressive_read_fn(m_png, decoder, headerAvailable, rowAvailable, pngComplete);
+         png_byte apngChunks[]= {"acTL\0fcTL\0fdAT\0"};
+         png_set_keep_unknown_chunks(m_png, 1, apngChunks, 3);
+@@ -163,7 +165,7 @@
+ 
+     void close()
+     {
+-        if (m_png && m_info)
++        if (m_png)
+             // This will zero the pointers.
+             png_destroy_read_struct(&m_png, &m_info, 0);
+         m_interlaceBuffer.reset();
+@@ -172,6 +174,8 @@
+ 
+     bool decode(const SharedBuffer& data, bool sizeOnly, unsigned haltAtFrame)
+     {
++        if (!m_info)
++            return false;
+         m_decodingSizeOnly = sizeOnly;
+         PNGImageDecoder* decoder = static_cast<PNGImageDecoder*>(png_get_progressive_ptr(m_png));
+ 
+@@ -203,7 +207,10 @@
+     bool hasAlpha() const { return m_hasAlpha; }
+ 
+     png_bytep interlaceBuffer() const { return m_interlaceBuffer.get(); }
+-    void createInterlaceBuffer(int size) { m_interlaceBuffer = makeUniqueArray<png_byte>(size); }
++    void createInterlaceBuffer(size_t size)
++    {
++        m_interlaceBuffer.reset(static_cast<png_bytep>(WTF::UniqueArrayMalloc::tryZeroedMalloc(size)));
++    }
+ 
+ private:
+     png_structp m_png;
+@@ -337,6 +344,9 @@
      // The options we set here match what Mozilla does.
  
      m_hasInfo = true;
@@ -10,7 +56,7 @@
      if (m_isAnimated) {
          png_save_uint_32(m_dataIHDR.data(), 13);
          memcpySpan(std::span { m_dataIHDR }.subspan(4), "IHDR"_span);
-@@ -585,7 +588,194 @@
+@@ -585,8 +595,198 @@
  
      unsigned colorChannels = m_reader->hasAlpha() ? 4 : 3;
      png_progressive_combine_row(m_png, interlaceBuffer + (rowIndex * colorChannels * size().width()), rowBuffer);
@@ -56,8 +102,8 @@
 +    scaled.channels = png_get_channels(png, info);
 +    if (scaled.channels != 3 && scaled.channels != 4)
 +        png_error(png, "not this way");
-+}
-+
+ }
+ 
 +static void PNGAPI scaledRow(png_structp png, png_bytep row, png_uint_32 index, int)
 +{
 +    auto& scaled = *static_cast<ScaledPNG*>(png_get_progressive_ptr(png));
@@ -162,7 +208,10 @@
 +    if (!store)
 +        return nullptr;
 +    scaled.store = store.get();
-+    Vector<uint32_t> sums(FillWith { }, static_cast<size_t>(scaled.scaled.width()) * 4, 0u);
++    Vector<uint32_t> sums;
++    if (!sums.tryGrow(static_cast<size_t>(scaled.scaled.width()) * 4))
++        return nullptr;
++    zeroSpan(sums.mutableSpan());
 +    scaled.sums = sums.mutableSpan().data();
 +    auto png = png_create_read_struct(PNG_LIBPNG_VER_STRING, nullptr, decodingFailed, decodingWarning);
 +    if (!png)
@@ -200,11 +249,49 @@
 +            return m_scaledFrameHasAlpha;
 +    }
 +    return ScalableImageDecoder::frameHasAlphaAtIndex(index);
- }
++}
 +#endif
- 
++
  void PNGImageDecoder::pngComplete()
  {
+     assertIsHeld(m_lock);
+@@ -636,6 +836,13 @@
+             fallbackNotAnimated();
+             return;
+         }
++
++        // libpng can deliver the whole animation in one call
++        auto* png = m_reader->pngPtr();
++        auto* info = m_reader->infoPtr();
++        if (exceedsAnimationBudget(png_get_image_width(png, info), png_get_image_height(png, info), frameCount, frameCount)
++            || !m_frameBufferCache.tryReserveCapacity(frameCount))
++            return;
+ 
+         m_frameCount = frameCount;
+         m_playCount = playCount;
+@@ -649,7 +856,7 @@
+ 
+         m_frameBufferCache.resize(m_frameCount);
+     } else if (chunk->size == 26 && spanHasPrefix(byteCast<char>(std::span { chunk->name }), "fcTL"_span)) {
+-        if (m_hasInfo && !m_isAnimated)
++        if (!m_isAnimated)
+             return;
+ 
+         m_frameInfo = false;
+@@ -990,7 +1197,13 @@
+     m_totalFrames++;
+ 
+     m_png = png_create_read_struct(PNG_LIBPNG_VER_STRING, 0, decodingFailed, 0);
++    if (!m_png)
++        return 1;
+     m_info = png_create_info_struct(m_png);
++    if (!m_info) {
++        png_destroy_read_struct(&m_png, nullptr, nullptr);
++        return 1;
++    }
+     if (setjmp(JMPBUF(m_png)))
+         return 1;
+ 
 --- a/Source/WebCore/platform/image-decoders/png/PNGImageDecoder.h
 +++ b/Source/WebCore/platform/image-decoders/png/PNGImageDecoder.h
 @@ -93,7 +93,20 @@
@@ -342,3 +429,365 @@
      return static_cast<SubsamplingLevel>(std::clamp(result, 0, static_cast<int>(maximumSubsamplingLevel())));
  #else
      UNUSED_PARAM(context);
+--- a/Source/WebCore/platform/image-decoders/ScalableImageDecoderFrame.h
++++ b/Source/WebCore/platform/image-decoders/ScalableImageDecoderFrame.h
+@@ -40,6 +40,8 @@
+ public:
+     ScalableImageDecoderFrame();
+     ScalableImageDecoderFrame(const ScalableImageDecoderFrame& other) { operator=(other); }
++    ScalableImageDecoderFrame(ScalableImageDecoderFrame&&) noexcept = default;
++    ScalableImageDecoderFrame& operator=(ScalableImageDecoderFrame&&) noexcept = default;
+ 
+     ~ScalableImageDecoderFrame();
+ 
+--- a/Source/WebCore/platform/image-decoders/ScalableImageDecoderFrame.cpp
++++ b/Source/WebCore/platform/image-decoders/ScalableImageDecoderFrame.cpp
+@@ -41,9 +41,10 @@
+ 
+     m_decodingStatus = other.m_decodingStatus;
+ 
+-    if (other.backingStore())
+-        initialize(*other.backingStore());
+-    else
++    if (other.backingStore()) {
++        if (!initialize(*other.backingStore()))
++            m_decodingStatus = DecodingStatus::Invalid;
++    } else
+         m_backingStore = nullptr;
+     m_disposalMethod = other.m_disposalMethod;
+ 
+--- a/Source/WebCore/platform/image-decoders/ScalableImageDecoder.h
++++ b/Source/WebCore/platform/image-decoders/ScalableImageDecoder.h
+@@ -34,6 +34,7 @@
+ #include "SharedBuffer.h"
+ #include <wtf/Assertions.h>
+ #include <wtf/Lock.h>
++#include <wtf/RAMSize.h>
+ #include <wtf/RefPtr.h>
+ #include <wtf/TZoneMalloc.h>
+ #include <wtf/Vector.h>
+@@ -66,6 +67,13 @@
+ 
+     bool premultiplyAlpha() const { return m_premultiplyAlpha; }
+ 
++    // no more than three whole pictures of an animation are there at a time. where that is too much it stays at its first one
++    static bool exceedsAnimationBudget(unsigned width, unsigned height, size_t count, size_t held = 3)
++    {
++        static const uint64_t budget = (ramSize() < 700 * MB ? 6 : 12) * MB;
++        return count > 1 && uint64_t { width } * height > budget / 4 / std::min(count, held);
++    }
++
+     bool isAllDataReceived() const override
+     {
+         ASSERT(!m_decodingSizeFromSetData);
+@@ -79,6 +87,10 @@
+             return;
+ 
+         m_data = data.makeContiguous();
++        if (m_data->size() != data.size()) {
++            setFailed();
++            return;
++        }
+ 
+         if (m_encodedDataStatus == EncodedDataStatus::TypeAvailable) {
+             m_decodingSizeFromSetData = true;
+--- a/Source/WebCore/platform/image-decoders/gif/GIFImageReader.cpp
++++ b/Source/WebCore/platform/image-decoders/gif/GIFImageReader.cpp
+@@ -422,7 +422,8 @@
+         case GIFLZW:
+             ASSERT(!m_frames.isEmpty());
+             // m_bytesToConsume is the current component size because it hasn't been updated.
+-            m_frames.last()->addLzwBlock(currentComponentPosition, m_bytesToConsume);
++            if (!m_frames.last()->addLzwBlock(currentComponentPosition, m_bytesToConsume))
++                return false;
+             GETN(1, GIFSubBlock);
+             break;
+ 
+@@ -568,7 +569,8 @@
+         }
+ 
+         case GIFControlExtension: {
+-            addFrameIfNecessary();
++            if (!addFrameIfNecessary())
++                return false;
+             GIFFrameContext* currentFrame = m_frames.last().get();
+             currentFrame->isTransparent = currentComponent.front() & 0x1;
+             if (currentFrame->isTransparent)
+@@ -699,7 +701,14 @@
+                 return true;
+             }
+ 
+-            addFrameIfNecessary();
++            if (!addFrameIfNecessary())
++                return false;
++            if (m_client && m_client->exceedsAnimationBudget(m_client->size().width(), m_client->size().height(), m_frames.size())) {
++                m_frames.shrink(1);
++                GETN(1, GIFDone);
++                m_parseCompleted = true;
++                return true;
++            }
+             GIFFrameContext* currentFrame = m_frames.last().get();
+ 
+             currentFrame->setHeaderDefined();
+@@ -793,10 +802,11 @@
+     m_bytesRead = m_data->size() - remainingBytes;
+ }
+ 
+-void GIFImageReader::addFrameIfNecessary()
++bool GIFImageReader::addFrameIfNecessary()
+ {
+     if (m_frames.isEmpty() || m_frames.last()->isComplete())
+-        m_frames.append(makeUnique<GIFFrameContext>(m_frames.size()));
++        return m_frames.tryAppend(makeUnique<GIFFrameContext>(m_frames.size()));
++    return true;
+ }
+ 
+ // FIXME: Move this method to close to doLZW().
+@@ -822,12 +832,9 @@
+     irow = 0;
+ 
+     // Initialize the tables lazily, this allows frame count query to use less memory.
+-    suffix.resize(MAX_BYTES);
+-    stack.resize(MAX_BYTES);
+-    prefix.resize(MAX_BYTES);
+-
+-    // Initialize output row buffer.
+-    rowBuffer.resize(m_frameContext->width);
++    if (!suffix.tryGrow(MAX_BYTES) || !stack.tryGrow(MAX_BYTES)
++        || !prefix.tryGrow(MAX_BYTES) || !rowBuffer.tryGrow(m_frameContext->width))
++        return false;
+     rowPosition = 0;
+     rowsRemaining = m_frameContext->height;
+ 
+--- a/Source/WebCore/platform/image-decoders/gif/GIFImageReader.h
++++ b/Source/WebCore/platform/image-decoders/gif/GIFImageReader.h
+@@ -190,9 +190,9 @@
+     {
+     }
+ 
+-    void addLzwBlock(size_t position, size_t size)
++    bool addLzwBlock(size_t position, size_t size)
+     {
+-        m_lzwBlocks.append(GIFLZWBlock(position, size));
++        return m_lzwBlocks.tryAppend(GIFLZWBlock(position, size));
+     }
+ 
+     bool decode(std::span<const uint8_t> data, WebCore::GIFImageDecoder* client, bool& frameDecoded);
+@@ -283,7 +283,7 @@
+         return m_data->span().subspan(offset, length);
+     }
+ 
+-    void addFrameIfNecessary();
++    bool addFrameIfNecessary();
+     bool currentFrameIsFirstFrame() const
+     {
+         return m_frames.isEmpty() || (m_frames.size() == 1u && !m_frames[0]->isComplete());
+--- a/Source/WebCore/platform/image-decoders/gif/GIFImageDecoder.cpp
++++ b/Source/WebCore/platform/image-decoders/gif/GIFImageDecoder.cpp
+@@ -107,15 +107,12 @@
+     for (size_t i = frameIndex; i > 0; --i) {
+         auto& frame = m_frameBufferCache[i - 1];
+ 
+-        // Frames with disposal method RestoreToPrevious are useless, skip them.
++        // a complete restore frame still has its base
++        if (frame.isComplete())
++            return i;
+         if (frame.disposalMethod() == ScalableImageDecoderFrame::DisposalMethod::RestoreToPrevious)
+             continue;
+ 
+-        // At this point the disposal method can be Unspecified, DoNotDispose or RestoreToBackground.
+-        // In every case, if the frame is complete we can start decoding the next one.
+-        if (frame.isComplete())
+-            return i;
+-
+         // If the disposal method of this frame is RestoreToBackground and it fills the whole area,
+         // the next frame's backing store is initialized to transparent, so we start decoding with it.
+         if (frame.disposalMethod() == ScalableImageDecoderFrame::DisposalMethod::RestoreToBackground) {
+@@ -141,8 +138,11 @@
+ 
+     auto& frame = m_frameBufferCache[index];
+     if (!frame.isComplete()) {
+-        for (auto i = findFirstRequiredFrameToDecode(index); i <= index; i++)
++        for (auto i = findFirstRequiredFrameToDecode(index); i <= index; i++) {
+             decode(i + 1, GIFFullQuery, isAllDataReceived());
++            if (failed())
++                return nullptr;
++        }
+     }
+ 
+     return &frame;
+@@ -197,8 +197,10 @@
+     Vector<ScalableImageDecoderFrame>::iterator i(end);
+     for (; (i != m_frameBufferCache.begin()) && (i->isInvalid() || (i->disposalMethod() == ScalableImageDecoderFrame::DisposalMethod::RestoreToPrevious)); --i) {
+ WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
+-        if (i->isComplete() && (i != end))
++        if (i->isComplete() && i != end) {
+             i->clear();
++            i->setDisposalMethod(ScalableImageDecoderFrame::DisposalMethod::RestoreToPrevious);
++        }
+     }
+ 
+ WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN // non-Apple ports
+@@ -278,8 +280,9 @@
+     // in which case we never reach haveDecodedRow() before getting here.
+     auto& buffer = m_frameBufferCache[frameIndex];
+     if (buffer.isInvalid() && !initFrameBuffer(frameIndex))
+-        return false; // initFrameBuffer() has already called setFailed().
++        return false;
+ 
++    auto completed = frameIndex;
+     buffer.setDecodingStatus(DecodingStatus::Complete);
+     buffer.setDuration(Seconds::fromMilliseconds(frameDuration));
+     buffer.setDisposalMethod(disposalMethod);
+@@ -323,6 +326,12 @@
+         }
+     }
+ 
++    // trim during replay too
++    clearDecodedPixelDataIfNeeded(completed);
++    for (size_t i = completed + 1; i < m_frameBufferCache.size(); ++i) {
++        if (m_frameBufferCache[i].isComplete())
++            m_frameBufferCache[i].clear();
++    }
+     return true;
+ }
+ 
+@@ -332,6 +341,9 @@
+     // going to be.
+     repetitionCount();
+ 
++    // the next loop starts with a new reader
++    for (size_t i = 1; i < m_frameBufferCache.size(); ++i)
++        m_frameBufferCache[i - 1].clear();
+     m_reader = nullptr;
+ }
+ 
+@@ -357,6 +369,10 @@
+         return;
+     }
+ 
++    if (!m_frameBufferCache.tryReserveCapacity(m_reader->imagesCount())) {
++        setFailed();
++        return;
++    }
+     m_frameBufferCache.resize(m_reader->imagesCount());
+ 
+     if (query == GIFFrameCountQuery)
+@@ -384,7 +400,7 @@
+     if (!frameIndex) {
+         // This is the first frame, so we're not relying on any previous data.
+         if (!buffer->initialize(size(), m_premultiplyAlpha))
+-            return setFailed();
++            return false;
+     } else {
+         // The starting state for this frame depends on the previous frame's
+         // disposal method.
+@@ -402,12 +418,12 @@
+         }
+ 
+         if (!prevBuffer->backingStore())
+-            return setFailed();
++            return false;
+ 
+         if ((prevMethod == ScalableImageDecoderFrame::DisposalMethod::Unspecified) || (prevMethod == ScalableImageDecoderFrame::DisposalMethod::DoNotDispose)) {
+             // Preserve the last frame as the starting state for this frame.
+             if (!buffer->initialize(*prevBuffer->backingStore()))
+-                return setFailed();
++                return false;
+         } else {
+             // We want to clear the previous frame to transparent, without
+             // affecting pixels in the image outside of the frame.
+@@ -417,11 +433,11 @@
+                 // Clearing the first frame, or a frame the size of the whole
+                 // image, results in a completely empty image.
+                 if (!buffer->initialize(bufferSize, m_premultiplyAlpha))
+-                    return setFailed();
++                    return false;
+             } else {
+                 // Copy the whole previous buffer, then clear just its frame.
+                 if (!buffer->initialize(*prevBuffer->backingStore()))
+-                    return setFailed();
++                    return false;
+                 buffer->backingStore()->clearRect(prevRect);
+                 buffer->setHasAlpha(true);
+             }
+--- a/Source/WebCore/platform/image-decoders/gif/GIFImageDecoder.h
++++ b/Source/WebCore/platform/image-decoders/gif/GIFImageDecoder.h
+@@ -73,9 +73,7 @@
+     // is no more data coming, sets the "decode failure" flag.
+     void decode(unsigned haltAtFrame, GIFQuery, bool allDataReceived);
+ 
+-    // Called to initialize the frame buffer with the given index, based on
+-    // the previous frame's disposal method. Returns true on success. On
+-    // failure, this will mark the image as failed.
++    // report failure after the reader unwinds
+     bool initFrameBuffer(unsigned frameIndex);
+ 
+     bool m_currentBufferSawAlpha;
+--- a/Source/WebCore/platform/graphics/BitmapImageSource.cpp
++++ b/Source/WebCore/platform/graphics/BitmapImageSource.cpp
+@@ -102,8 +102,15 @@
+ {
+     ASSERT(m_decoder);
+ 
+-    if (status >= EncodedDataStatus::SizeAvailable)
+-        m_frames.resizeToFit(protect(m_decoder)->frameCount());
++    if (status >= EncodedDataStatus::SizeAvailable) {
++        auto count = protect(m_decoder)->frameCount();
++        if (!m_frames.tryReserveCapacity(count)) {
++            m_decoder = nullptr;
++            m_descriptor.clear();
++            status = EncodedDataStatus::Error;
++        } else
++            m_frames.resize(count);
++    }
+ 
+     if (auto imageObserver = this->imageObserver())
+         imageObserver->encodedDataStatusChanged(protect(*m_bitmapImage), status);
+@@ -118,7 +125,7 @@
+         return status;
+ 
+     encodedDataStatusChanged(status);
+-    return status;
++    return m_decoder ? status : EncodedDataStatus::Error;
+ }
+ 
+ void BitmapImageSource::destroyDecodedFrames(bool destroyAll)
+@@ -259,6 +266,7 @@
+ 
+ void BitmapImageSource::resetData()
+ {
++    stopDecodingWorkQueue();
+     m_decoder = nullptr;
+ 
+     if (m_bitmapImage)
+@@ -269,6 +277,7 @@
+ {
+     destroyDecodedFrames(true);
+ 
++    stopDecodingWorkQueue();
+     m_decoder = nullptr;
+     m_descriptor.clear();
+ 
+@@ -293,10 +302,8 @@
+ 
+ void BitmapImageSource::stopAnimation()
+ {
+-    if (!m_frameAnimator || !m_frameAnimator->isAnimating())
+-        return;
+-
+-    m_frameAnimator->stopAnimation();
++    if (m_frameAnimator)
++        m_frameAnimator->stopAnimation();
+     stopDecodingWorkQueue();
+ }
+ 
+@@ -468,7 +475,7 @@
+     }
+ 
+     // Do not leave any decoding work queue idle for static images.
+-    if (animatingState == ImageAnimatingState::No)
++    if (animatingState == ImageAnimatingState::No || !isAnimationAllowed())
+         stopDecodingWorkQueue();
+ }
+ 

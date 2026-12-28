@@ -1184,19 +1184,19 @@
   ],
   "webkit-ios6-webp": [
     {
+      "path": "Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.h",
+      "before": "d602e03eec73542bc85e855528ba62aa26d95d6a3baa0e72c8855957e237547b",
+      "after": "c4453804367e6640392073578ddd29279377ec90f2f9a800ef299108a597040d"
+    },
+    {
       "path": "Source/WebCore/platform/graphics/ImageBackingStore.h",
       "before": "7142ec65cc1a423d2c458a3ae63196bcba9c04573de615b1e64faa558c1bcb1f",
-      "after": "539ccc7cf78e3c92730de3217a02a1dacf029d1d6ce4874ea2a3bdf656c62027"
+      "after": "7b1995f9d314d73063cf9ef9516aea8164820cecd53e209483dc5979e98d0d53"
     },
     {
       "path": "Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.cpp",
       "before": "7908f306db64e0273ef2b570d4bd3d83afdcba3a0b1c000522866e038f9fc6ee",
-      "after": "8ca8add19a9f0c7bf41ba3fa472dfe2ee7731417700b1d0265409b5e8176efd8"
-    },
-    {
-      "path": "Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.h",
-      "before": "d602e03eec73542bc85e855528ba62aa26d95d6a3baa0e72c8855957e237547b",
-      "after": "c4453804367e6640392073578ddd29279377ec90f2f9a800ef299108a597040d"
+      "after": "e23834f9fae5307f4f222cbb9bfced88b0e092c05860822cb7c8c85f5ab3f8b5"
     }
   ],
   "webkit-ios6-visible": [
@@ -1248,6 +1248,11 @@
       "path": "Source/WebCore/rendering/CSSFilterRenderer.cpp",
       "before": "d350357acf768468578c5539052186c266d956f33bc1f07fc2e79893f5005f8e",
       "after": "f284988cde3ae4eb08f5e407bc4bb5f6fd6394e5105ec0f0f227f6e85a6cbc21"
+    },
+    {
+      "path": "Source/WebCore/platform/graphics/ImageBufferBackend.cpp",
+      "before": "7e826496baed2bfb8a5b8a06b725d86f939ea3f4b8a07edddf68afb810390ec1",
+      "after": "c34b8cf34e849a586e954f4c7feaf39d319bbb216c07c4480454509658fec5c4"
     }
   ],
   "webkit-ios6-watchdog": [
@@ -1255,6 +1260,46 @@
       "path": "Source/JavaScriptCore/runtime/Watchdog.cpp",
       "before": "00b30a0491e839c28129f96e42ca9421e386477fc245d40efb8c16ef1f92ae5e",
       "after": "ff1b053da1236dc3a4f092b7af642f21a6af293209cd844ebc1549f857d7af7f"
+    },
+    {
+      "path": "Source/JavaScriptCore/interpreter/Interpreter.cpp",
+      "before": "dd38d25d1c80bd0cff2d713f9666ce65eab8125463e02abaea976019f9dab726",
+      "after": "9b813d9d883708ddc8ca08c91de85ab105ec3ecc9048f0c351ded108c7cbc616"
+    },
+    {
+      "path": "Source/JavaScriptCore/runtime/ExceptionHelpers.cpp",
+      "before": "f6afeb1e40b3ce6f55d39b5c816928733d02b15d118b875d0cb5cb98468f4259",
+      "after": "7da48add2c428cdaac2fd7a855016b17bf7bece147fafa296dfff15ff6ad4663"
+    },
+    {
+      "path": "Source/WebCore/page/LocalDOMWindow.cpp",
+      "before": "d1ceeeebf00bae8311c659486a7898fb469e52865d25a2ab98cddfbe8e7ea3d4",
+      "after": "783228c79901548111aeece45586bdded46d24139eedd24321906c9c5b4681d1"
+    },
+    {
+      "path": "Source/WebCore/dom/MessagePort.cpp",
+      "before": "5cedc26741eb4470130b4dee11e8dce7e0168dc35f70b2b9880776d65cc026ce",
+      "after": "347e21b83db7f5521d1918898f10907462e54d470fe0fa4e1735fe864adcc6eb"
+    },
+    {
+      "path": "Source/WebCore/dom/BroadcastChannel.cpp",
+      "before": "fbb8569dc65852809c6fabab73f948111ebcac49330fe7edc55ddc3ee31638be",
+      "after": "1460b1cda16263f5c870feed826c748ab2ee748359769d5012f830e04697607d"
+    },
+    {
+      "path": "Source/WebCore/workers/WorkerMessagingProxy.cpp",
+      "before": "c74e7ec01a897ca0b5ffa75b27ba71dc7b22eeacf18cfdb69d163212af503ca9",
+      "after": "73f3e6c9a3faeea61e5893fcb89a575df8fa996a673b76cfd82b1ed6b99a2d55"
+    },
+    {
+      "path": "Source/WebCore/workers/service/ServiceWorkerContainer.cpp",
+      "before": "d2952f54d9383accaa420127060c2cae1e52649d767aa3562c915ab08dc5f770",
+      "after": "fe0c8fe644b9773b0deb1f2195374766122dcddaaf8d31dd6af87c0d77e04e2c"
+    },
+    {
+      "path": "Source/JavaScriptCore/runtime/VMTraps.cpp",
+      "before": "95a885da08447e6daad05ecd3fa31e1025e95453c13f6e2cb2ae3967017c31a4",
+      "after": "1b3a512962480ce204781b9b0dc37723447b26e758b2bbb55d5f25111ea8c7b6"
     }
   ],
   "webkit-ios6-heap": [
@@ -1302,13 +1347,83 @@
       "path": "Source/bmalloc/mimalloc/mimalloc/src/arena.c",
       "before": "6d8f16d215f9eedb79fe0574bca4a53937a0fe02c70957f6a5c35102a048e061",
       "after": "7601c6b1a96ab7647aa4af8e440341d7e623817e98d6bd751dbd4e9cbdb72b58"
+    },
+    {
+      "path": "Source/WebCore/css/parser/CSSTokenizer.cpp",
+      "before": "7178c467d1cffa011191d7def3ebc5754745e3fede6e5c5d4a4fa7731d6b37f2",
+      "after": "0c502539dd739b8405bd9bec819b451830cca0be1bc5f99334ac50103e911ea9"
+    },
+    {
+      "path": "Source/WebCore/css/parser/CSSParser.cpp",
+      "before": "eed3d3ebcdf5e6452e383f8cb2f30f4379ed30cc712232401d886a029dbade22",
+      "after": "116ed1698ebf938fce6c0a65622c7da5ffc3c398495aaa9c8a8e3190768a1eeb"
+    },
+    {
+      "path": "Source/WebCore/loader/cache/CachedCSSStyleSheet.cpp",
+      "before": "13a9059ba4c59d7859a3f90ea2cdd973d8f6755d86bb07d454f26d563895b32e",
+      "after": "a5298691f736da7f4db072ea419ded52020023c55b436f106b9d761ad050d212"
+    },
+    {
+      "path": "Source/WebCore/loader/TextResourceDecoder.h",
+      "before": "a8f799ace7353b3e4bd1b4a5f0aba90dcd03839dc8f63ff5d7ddc1281adc5d31",
+      "after": "c76ff4de816bb4147c937c8a315b5e425920f14f624da60305ded4451ab88a33"
+    },
+    {
+      "path": "Source/WebCore/loader/TextResourceDecoder.cpp",
+      "before": "dac5cdb728a2fa92f7f7b3de6e41dba428aa0f2274397da03784052f2ec137ca",
+      "after": "a981d778442084d140c448189613bc3b3beaea5b2c81a7570afaf44168f3eca0"
+    },
+    {
+      "path": "Source/WebCore/platform/SharedBuffer.cpp",
+      "before": "8d9f4faa40143466ffef8687c8cab939a6e413d7a49c0e468df60e7b964256a6",
+      "after": "65276e54a712526018ef5d4d532a6d93f31db74011ce9154627da7cf8c2ae60c"
+    },
+    {
+      "path": "Source/JavaScriptCore/runtime/CachedTypes.cpp",
+      "before": "fced8bae6a05d86a36baaab5973d57da2f01b502b3f82e78995acb21f1e6e634",
+      "after": "4744e96f610d3266992ec1727e3d455530f761c389a9b4ec5527e7985c7be50a"
+    },
+    {
+      "path": "Source/WebCore/xml/XMLHttpRequest.h",
+      "before": "aff9100b547e91e12c8b816d9361fdce4afd899304953cc05b49bf6956089c1f",
+      "after": "795f80ef60eeec1c9f029d2ca8f0bc0da53540a43c4695c5e8208f47136eaa25"
+    },
+    {
+      "path": "Source/WebCore/xml/XMLHttpRequest.cpp",
+      "before": "63047ee8c4c27562ff73d958e42951e6215aa74b39dab08d0e41861a2e253f67",
+      "after": "70cdc64cfe9716f7254661da39cdd2cebf753cf8e53892c9f5881b6e2cf2d5f7"
+    },
+    {
+      "path": "Source/WTF/wtf/text/Base64.cpp",
+      "before": "df0cbaa0c10bd3fb79e0f7167b9e4353e5d9fc6cee61ec0a8ac3b4badaeb6c96",
+      "after": "0d7ad816db752ce1567f84600c9fa5d94809a0ad63cb0254a6a9b5b59019ab92"
+    },
+    {
+      "path": "Source/WebCore/platform/network/DataURLDecoder.cpp",
+      "before": "5977366313a135c40f951dec85da1befafe78b49a673838043373fc7f22f7841",
+      "after": "4992e14d120c12ba2b70291a45e979fa5df1bdd4f6d241960408c4550d849671"
+    },
+    {
+      "path": "Source/WebCore/Modules/fetch/FetchBodyConsumer.cpp",
+      "before": "33854d70e2ea3f8008256c4d0b4eb2d6b1c22a321a4a331b9d0c77b76e427934",
+      "after": "20272d06a8e305815db545fcf825ab5fb80bffa8afa6c13868996ad4f1c3c3a7"
+    },
+    {
+      "path": "Source/WebCore/platform/graphics/skia/ImageUtilitiesSkia.cpp",
+      "before": "c2b60d39077eb5c75a223b6bb9438c6f910d8259eaf17b8a3547b722e1444b93",
+      "after": "59270d6e501f8d5c2e035dc8ed17d30e99384fe77eb697e27f4d75d4c9e947c8"
+    },
+    {
+      "path": "Source/WebCore/platform/graphics/ImageUtilities.cpp",
+      "before": "356d717808cc11e88ffb9e3354af74be68c3d7eb652a289ad9dd9561d262a55e",
+      "after": "e65699f01d08d2872754d6a1b7de46ca75c4218f4dfa5475856bd55d17d75f0e"
     }
   ],
   "webkit-ios6-pictures": [
     {
       "path": "Source/WebCore/platform/image-decoders/png/PNGImageDecoder.cpp",
       "before": "b080c26a189cf0aea3f1d82abb4057f80179656bdfa83ad9041e95401d96e59e",
-      "after": "3df289701e3dfcad7d49527d954361523fd4a348ab1db8a21e12a5e7ed0edd98"
+      "after": "18e36e5b4daa1b9dda0d30856456271f361e531f4bd94bb25e08a58ca3852255"
     },
     {
       "path": "Source/WebCore/platform/image-decoders/png/PNGImageDecoder.h",
@@ -1339,6 +1454,46 @@
       "path": "Source/WebCore/platform/graphics/BitmapImageDescriptor.cpp",
       "before": "e97ceeac6901f2e86283f89584c71a0f3e325c340351db85dfc43cb4f62ac00c",
       "after": "8a51a1a437fa1c6c4f2d8485629f0a9391cab65b0baa622abd3ed47462380441"
+    },
+    {
+      "path": "Source/WebCore/platform/image-decoders/ScalableImageDecoderFrame.h",
+      "before": "de921c120a42885bff3ff2bb69dc61a600f5b07ec270761e39f48ea0d437c161",
+      "after": "8f5734865aaed8af764a29dc31e702767a5669ab96d755b494edf88bb1844b0d"
+    },
+    {
+      "path": "Source/WebCore/platform/image-decoders/ScalableImageDecoderFrame.cpp",
+      "before": "a582c0f752fb01070845cd6c0a10b9472a21d654c031592eea8d5411faac9bf5",
+      "after": "1bf2a8311a06ab4c7aefffab9712a1d7e592357b792e05103c7f7130ee0ca458"
+    },
+    {
+      "path": "Source/WebCore/platform/image-decoders/ScalableImageDecoder.h",
+      "before": "9d6249ab04b3c1e2b9f26c7d64ef0f36ae549990c4f899bb799ac31e2e90b6d7",
+      "after": "945c681b10fcbd9615c6699800d9a43f15f6ae14f18c7e0af2b2f667c1431537"
+    },
+    {
+      "path": "Source/WebCore/platform/image-decoders/gif/GIFImageReader.cpp",
+      "before": "35730a88501e0ff7ef89f8935810199bf2fa5614e8e0b0d8d93c847337b7b61e",
+      "after": "9ffcaf5c7a1c68e8bc10a0597a0f9393518cb66c74f28bdf54b61e7a57717a23"
+    },
+    {
+      "path": "Source/WebCore/platform/image-decoders/gif/GIFImageReader.h",
+      "before": "c898cc9cde8911a48df2e8d140a3328f6152251db3fb74ae0eeb3c321c7edd19",
+      "after": "1272369db04b6195bde0250309ba58eddc9fdb31250d87aae54779cf79a9d5b7"
+    },
+    {
+      "path": "Source/WebCore/platform/image-decoders/gif/GIFImageDecoder.cpp",
+      "before": "729847abc130ce29ee171d0bde69b584619851c05fd7e21a4b3b8eddf09e2613",
+      "after": "c9c8f9bb8a4a41d6b3f9a3106b285bf1cd0b7df0d67684e113bff8df67a1468e"
+    },
+    {
+      "path": "Source/WebCore/platform/image-decoders/gif/GIFImageDecoder.h",
+      "before": "f87ef2cffbb527144f2a4607640338305af5dd690d79c5c04ba063d24d6b6dd0",
+      "after": "e2c6ce19f92dc5b861a2d25dc0d66a8506bbfb6903cac25ef87f8aeeba7a0696"
+    },
+    {
+      "path": "Source/WebCore/platform/graphics/BitmapImageSource.cpp",
+      "before": "a0341ae9a74a4429b3312cc1731b193d12070cbbebff65d76cf7c0edeaf89ff3",
+      "after": "9f147d882c2c616a33637a9406d33bd6af987ad273fc56dd1d42ac12fe633fca"
     }
   ],
   "webkit-ios6-video": [
@@ -1346,6 +1501,42 @@
       "path": "Source/WebCore/html/HTMLMediaElement.cpp",
       "before": "8b644ce95e48ea8fb7d728cce1bc93fb6ad62c4a291539f41a463897c20f9e8e",
       "after": "55141c784f8d7773692af6f36d95d804ab66edd617e87cf8f3ede2d5a092a5ef"
+    }
+  ],
+  "webkit-ios6-layout": [
+    {
+      "path": "Source/WebCore/rendering/GridTrackSizingAlgorithm.h",
+      "before": "feabfe2524b27e8fdc273dcd039ae032bbcede9a29dd056884632652c008a58a",
+      "after": "7491f60f3df8f49e2b20cb31b9f7ba7e9fbb21b1805174d0a58326622f08f059"
+    },
+    {
+      "path": "Source/WebCore/rendering/GridTrackSizingAlgorithm.cpp",
+      "before": "46725d98557c3fcd647273ec166ffdbcab7c0cbd124c13cea3f261806ea66e82",
+      "after": "ae88cef8b8f7cabe21e7a3eb4cf481c9b2c5e08fe8530213eb6a9d627efb6c6f"
+    },
+    {
+      "path": "Source/WebCore/page/LocalFrameViewLayoutContext.cpp",
+      "before": "5c9faa25308da87c4837210a2a39e49affc5a62a081c619457f74eb87580aba3",
+      "after": "63d64d4960a879845f965648170179990758bbb8037b23460a7a9dd9c6c37f61"
+    },
+    {
+      "path": "Source/WebCore/rendering/RenderReplaced.cpp",
+      "before": "e53eaa7b56df432a599914e85de6e1b2ee533d92d22c470bee702015bff1f565",
+      "after": "87fbc9198445c34986642ad325cc6c731a20ede6d85a65786c0906c433a0c13c"
+    }
+  ],
+  "webkit-ios6-jit32": [
+    {
+      "path": "Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp",
+      "before": "4d7ee8a4149f0240a9bed97644ce8031866a093711fbad7945bc7fb5cf55f4c3",
+      "after": "f5d9a36bf0d0f5343028e57a74148a8b1aa7c65b263de20912e14419bdb5fa63"
+    }
+  ],
+  "webkit-ios6-certificates": [
+    {
+      "path": "Source/WebCore/platform/network/curl/CurlSSLVerifier.cpp",
+      "before": "c06d1041ecc37044dde7ccaeb658fff178ce85275b167fc2c27317c8005b55c0",
+      "after": "f4629e6e6bee16c5cfec3e5a9485c141e11e0d52af9992d410ca2e4c871d6a6e"
     }
   ]
 }

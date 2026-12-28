@@ -1,0 +1,41 @@
+--- a/Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp
++++ b/Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp
+@@ -5420,10 +5420,12 @@
+ 
+ void SpeculativeJIT::compileCheckPrivateBrand(Node* node)
+ {
+-    JSValueOperand base(this, node->child1());
++    // the edge is CellUse, so it has to be checked here like on 64 bit
++    ASSERT(node->child1().useKind() == CellUse);
++    SpeculateCellOperand base(this, node->child1());
+     SpeculateCellOperand brandValue(this, node->child2());
+ 
+-    JSValueRegs baseRegs = base.jsValueRegs();
++    GPRReg baseGPR = base.gpr();
+     GPRReg brandGPR = brandValue.gpr();
+ 
+     speculateSymbol(node->child2(), brandGPR);
+@@ -5433,13 +5435,10 @@
+     RegisterSet usedRegisters = this->usedRegisters();
+ 
+     JumpList slowCases;
+-    if (needsTypeCheck(node->child1(), SpecCell))
+-        slowCases.append(branchIfNotCell(baseRegs));
+-
+     auto [ propertyCache, propertyCacheConstant ] = addPropertyInlineCache();
+     JITPrivateBrandAccessGenerator gen(
+         codeBlock(), propertyCache, JITType::DFGJIT, codeOrigin, callSite, AccessType::CheckPrivateBrand, usedRegisters,
+-        baseRegs, JSValueRegs::payloadOnly(brandGPR), InvalidGPRReg);
++        JSValueRegs::payloadOnly(baseGPR), JSValueRegs::payloadOnly(brandGPR), InvalidGPRReg);
+ 
+     WTF::visit([&](auto* propertyCache) {
+         propertyCache->propertyIsSymbol = true;
+@@ -5449,7 +5448,7 @@
+     slowCases.append(gen.slowPathJump());
+     auto slowPath = slowPathCall(
+         slowCases, this, operationCheckPrivateBrandOptimize, NoResult,
+-        baseRegs, CellValue(brandGPR), TrustedImmPtr(gen.propertyCache()));
++        CellValue(baseGPR), CellValue(brandGPR), TrustedImmPtr(gen.propertyCache()));
+ 
+     addPrivateBrandAccess(gen, slowPath.get());
+     addSlowPathGenerator(WTF::move(slowPath));

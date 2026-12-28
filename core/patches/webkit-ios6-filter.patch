@@ -374,3 +374,34 @@
      if (!filterRenderer->buildFilterFunctions(renderer, filter, preferredRenderingModes, renderingOptions, destinationContext)) {
          LOG_WITH_STREAM(Filters, stream << "CSSFilterRenderer::create: failed to build filters " << filter);
          return nullptr;
+--- a/Source/WebCore/platform/graphics/ImageBufferBackend.cpp
++++ b/Source/WebCore/platform/graphics/ImageBufferBackend.cpp
+@@ -83,6 +83,20 @@
+ void ImageBufferBackend::convertToLuminanceMaskUint8()
+ {
+     IntRect sourceRect { { }, size() };
++#if PLATFORM(YOZORA)
++    // yozora: premultiplied colors give the same luma without the way through floats. only alpha is used later
++    PixelBufferFormat premultiplied { AlphaPremultiplication::Premultiplied, PixelFormat::RGBA8, colorSpace() };
++    RefPtr mask = ImageBufferAllocator().createPixelBuffer(premultiplied, sourceRect.size());
++    if (!mask)
++        return;
++    getPixelBuffer(sourceRect, *mask);
++    auto bytes = mask->bytes();
++    for (auto* p = bytes.data(), *end = p + (bytes.size() & ~size_t { 3 }); p != end; p += 4) {
++        uint8_t luma = (p[0] * 54u + p[1] * 183u + p[2] * 19u) >> 8;
++        p[0] = p[1] = p[2] = p[3] = luma;
++    }
++    putPixelBuffer(*mask, sourceRect, IntPoint::zero(), AlphaPremultiplication::Premultiplied);
++#else
+     PixelBufferFormat format { AlphaPremultiplication::Unpremultiplied, PixelFormat::RGBA8, colorSpace() };
+     auto pixelBuffer = ImageBufferAllocator().createPixelBuffer(format, sourceRect.size());
+     if (!pixelBuffer)
+@@ -103,6 +117,7 @@
+     }
+ 
+     putPixelBuffer(*pixelBuffer, sourceRect, IntPoint::zero(), AlphaPremultiplication::Premultiplied);
++#endif
+ }
+ 
+ void ImageBufferBackend::convertToLuminanceMask()

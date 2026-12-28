@@ -451,3 +451,407 @@
  
    // try to accommodate the requested size for huge allocations
    req_size = _mi_align_up(req_size + MI_ARENA_MAX_CHUNK_OBJ_SIZE, MI_ARENA_MAX_CHUNK_OBJ_SIZE); // over-reserve for meta-info
+--- a/Source/WebCore/css/parser/CSSTokenizer.cpp
++++ b/Source/WebCore/css/parser/CSSTokenizer.cpp
+@@ -34,6 +34,7 @@
+ #include "CSSParserObserverWrapper.h"
+ #include "CSSParserTokenRange.h"
+ #include "CSSTokenizerInputStream.h"
++#include <stdio.h>
+ #include <wtf/NeverDestroyed.h>
+ #include <wtf/text/StringBuilder.h>
+ #include <wtf/unicode/CharacterNames.h>
+@@ -93,14 +94,8 @@
+     if (string.isEmpty())
+         return;
+ 
+-    // To avoid resizing we err on the side of reserving too much space.
+-    // Most strings we tokenize have about 3.5 to 5 characters per token.
+-    if (!m_tokens.tryReserveInitialCapacity(string.length() / 3)) [[unlikely]] {
+-        // When constructionSuccessPtr is null, our policy is to crash on failure.
+-        RELEASE_ASSERT(constructionSuccessPtr);
+-        *constructionSuccessPtr = false;
+-        return;
+-    }
++    // a failed estimate can still fit in the inline buffer
++    (void)m_tokens.tryReserveInitialCapacity(std::min<size_t>(string.length() / 3, 65536));
+ 
+     unsigned offset = 0;
+     while (true) {
+@@ -111,7 +106,14 @@
+             if (wrapper)
+                 wrapper->addComment(offset, m_input.offset(), m_tokens.size());
+         } else {
+-            if (!m_tokens.tryAppend(token)) [[unlikely]] {
++            bool appended = m_tokens.tryAppend(token);
++            if (!appended && m_tokens.capacity() >= 65536) {
++                auto smaller = m_tokens.capacity() + m_tokens.capacity() / 8;
++                appended = m_tokens.tryReserveCapacity(smaller) && m_tokens.tryAppend(token);
++            }
++            if (!appended) [[unlikely]] {
++                fprintf(stderr, "yozora: css failed, length=%u capacity=%zu token=%zu\n",
++                    string.length(), static_cast<size_t>(m_tokens.capacity()), sizeof(CSSParserToken));
+                 // When constructionSuccessPtr is null, our policy is to crash on failure.
+                 RELEASE_ASSERT(constructionSuccessPtr);
+                 *constructionSuccessPtr = false;
+--- a/Source/WebCore/css/parser/CSSParser.cpp
++++ b/Source/WebCore/css/parser/CSSParser.cpp
+@@ -107,6 +107,11 @@
+     , m_tokenizer(wrapper ? CSSTokenizer::tryCreate(string, *wrapper) : CSSTokenizer::tryCreate(string))
+     , m_observerWrapper(wrapper)
+ {
++    if (!m_tokenizer) [[unlikely]] {
++        // discard partial inspector offsets too
++        m_observerWrapper = nullptr;
++        m_tokenizer = makeUnique<CSSTokenizer>(emptyString());
++    }
+     // With CSSOM, we might want the parser to start in an already nested state.
+     if (nestedContext)
+         m_ancestorRuleTypeStack.append(*nestedContext);
+@@ -322,6 +327,8 @@
+ {
+     Ref wrapper = CSSParserObserverWrapper::create(observer);
+     CSSParser parser(context, declaration, nullptr, wrapper.ptr());
++    if (!parser.m_observerWrapper)
++        return;
+     observer.startRuleHeader(StyleRuleType::Style, 0);
+     observer.endRuleHeader(1);
+     parser.consumeDeclarationList(parser.tokenizer()->tokenRange(), StyleRuleType::Style);
+--- a/Source/WebCore/loader/cache/CachedCSSStyleSheet.cpp
++++ b/Source/WebCore/loader/cache/CachedCSSStyleSheet.cpp
+@@ -36,8 +36,10 @@
+ #include "SharedBuffer.h"
+ #include "StyleSheetContents.h"
+ #include "TextResourceDecoder.h"
++#include <wtf/RAMSize.h>
+ 
+ #if PLATFORM(COCOA)
++#include <wtf/RAMSize.h>
+ #include <wtf/cocoa/RuntimeApplicationChecksCocoa.h>
+ #endif
+ 
+@@ -110,11 +112,26 @@
+ 
+ void CachedCSSStyleSheet::finishLoading(const FragmentedSharedBuffer* data, const NetworkLoadMetrics& metrics)
+ {
++    // lg.com has one of 9.6 mb: 19 mb as text and 40 mb of tokens in one piece
++    if (data && data->size() > (ramSize() < 700 * MB ? 4 : 16) * MB) [[unlikely]] {
++        fprintf(stderr, "yozora: a style sheet of %zu KB is too large for this phone\n", data->size() / 1024);
++        data = nullptr;
++    }
+     if (data) {
+-        Ref contiguousData = data->makeContiguous();
+-        setEncodedSize(data->size());
+-        // Decode the data to find out the encoding and keep the sheet text around during checkNotify()
++        RefPtr<SharedBuffer> contiguousData;
++        if (data->segmentsCount() <= 1)
++            contiguousData = data->makeContiguous();
++        else {
++            Vector<uint8_t> bytes;
++            if (!bytes.tryGrow(data->size()))
++                return error(DecodeError);
++            data->copyTo(bytes.mutableSpan());
++            contiguousData = SharedBuffer::create(WTF::move(bytes));
++        }
+         m_decodedSheetText = protect(m_decoder)->decodeAndFlush(contiguousData->span());
++        if (m_decodedSheetText.isNull() && data->size())
++            return error(DecodeError);
++        setEncodedSize(data->size());
+         m_data = WTF::move(contiguousData);
+     } else {
+         m_data = nullptr;
+--- a/Source/WebCore/loader/TextResourceDecoder.h
++++ b/Source/WebCore/loader/TextResourceDecoder.h
+@@ -80,7 +80,8 @@
+     static const PAL::TextEncoding& defaultEncoding(ContentType, const PAL::TextEncoding& defaultEncoding);
+ 
+     size_t checkForBOM(std::span<const uint8_t>);
+-    bool checkForCSSCharset(std::span<const uint8_t>, bool& movedDataToBuffer);
++    String decodeInternal(std::span<const uint8_t>, bool wholeSheet);
++    bool checkForCSSCharset(std::span<const uint8_t>, bool& movedDataToBuffer, bool wholeSheet);
+     bool checkForHeadCharset(std::span<const uint8_t>, bool& movedDataToBuffer);
+     bool checkForMetaCharset(std::span<const uint8_t>);
+     void detectJapaneseEncoding(std::span<const uint8_t>);
+--- a/Source/WebCore/loader/TextResourceDecoder.cpp
++++ b/Source/WebCore/loader/TextResourceDecoder.cpp
+@@ -35,6 +35,7 @@
+ #include <wtf/StdLibExtras.h>
+ #include <wtf/text/MakeString.h>
+ #include <wtf/text/ParsingUtilities.h>
++#include <wtf/unicode/UTF8Conversion.h>
+ 
+ namespace WebCore {
+ 
+@@ -400,23 +401,20 @@
+     return lengthOfBOM;
+ }
+ 
+-bool TextResourceDecoder::checkForCSSCharset(std::span<const uint8_t> data, bool& movedDataToBuffer)
++bool TextResourceDecoder::checkForCSSCharset(std::span<const uint8_t> data, bool& movedDataToBuffer, bool wholeSheet)
+ {
+     if (m_source != DefaultEncoding && m_source != EncodingFromParentFrame) {
+         m_checkedForCSSCharset = true;
+         return true;
+     }
+-
+-    size_t oldSize = m_buffer.size();
+-    m_buffer.grow(oldSize + data.size());
+-    memcpySpan(m_buffer.mutableSpan().subspan(oldSize), data);
+ 
+-    movedDataToBuffer = true;
+-
+-    if (m_buffer.size() <= 13) // strlen('@charset "x";') == 13
+-        return false;
+-
+-    data = m_buffer.span();
++    if (!wholeSheet) {
++        m_buffer.append(data);
++        movedDataToBuffer = true;
++        if (m_buffer.size() <= 13)
++            return false;
++        data = m_buffer.span();
++    }
+ 
+     if (skipCharactersExactly(data, byteCast<uint8_t>("@charset \""_span))) {
+         size_t index = 0;
+@@ -545,6 +543,11 @@
+ 
+ String TextResourceDecoder::decode(std::span<const uint8_t> data)
+ {
++    return decodeInternal(data, false);
++}
++
++String TextResourceDecoder::decodeInternal(std::span<const uint8_t> data, bool wholeSheet)
++{
+     size_t lengthOfBOM = 0;
+     if (!m_checkedForBOM)
+         lengthOfBOM = checkForBOM(data);
+@@ -552,7 +555,7 @@
+     bool movedDataToBuffer = false;
+ 
+     if (m_contentType == CSS && !m_checkedForCSSCharset)
+-        if (!checkForCSSCharset(data, movedDataToBuffer))
++        if (!checkForCSSCharset(data, movedDataToBuffer, wholeSheet) && !wholeSheet)
+             return emptyString();
+ 
+     if ((m_contentType == HTML || m_contentType == XML) && !m_checkedForHeadCharset) // HTML and XML
+@@ -571,6 +574,32 @@
+     }
+ 
+     ASSERT(m_encoding.isValid());
++
++    if (wholeSheet && m_encoding == PAL::UTF8Encoding()) {
++        auto bytes = byteCast<char8_t>(data.subspan(lengthOfBOM));
++        auto checked = WTF::Unicode::checkUTF8(bytes);
++        if (checked.isAllASCII && checked.characters.size() == bytes.size()) {
++            std::span<Latin1Character> out;
++            auto text = StringImpl::tryCreateUninitialized(bytes.size(), out);
++            if (text)
++                memcpySpan(out, byteCast<Latin1Character>(bytes));
++            return String(WTF::move(text));
++        }
++        bool valid = checked.characters.size() == bytes.size();
++        if (!valid)
++            m_sawError = true;
++        Vector<char16_t, 0, WTF::CrashOnOverflow, 16, WTF::StringImplMalloc> out;
++        auto units = valid ? checked.lengthUTF16 : bytes.size();
++        if (!out.tryGrow(units)) {
++            RELEASE_LOG_ERROR(TextDecoding, "css utf16 allocation failed, %zu units", units);
++            return { };
++        }
++        auto result = WTF::Unicode::convertReplacingInvalidSequences(bytes, out.mutableSpan());
++        if (result.code != WTF::Unicode::ConversionResultCode::Success)
++            return { };
++        out.shrink(result.buffer.size());
++        return String::adopt(WTF::move(out));
++    }
+ 
+     if (!m_codec)
+         m_codec = newTextCodec(m_encoding);
+@@ -613,8 +642,17 @@
+ 
+ String TextResourceDecoder::decodeAndFlush(std::span<const uint8_t> data)
+ {
+-    auto decoded = decode(data);
+-    auto result = tryMakeString(decoded, flush());
++    bool wholeSheet = m_contentType == CSS && data.size() >= 65536 && !m_codec
++        && !m_checkedForBOM && m_buffer.isEmpty() && !shouldAutoDetect();
++    auto decoded = decodeInternal(data, wholeSheet);
++    if (wholeSheet && !m_codec) {
++        m_checkedForBOM = false;
++        return decoded;
++    }
++    auto tail = flush();
++    if (tail.isEmpty() && !decoded.isNull())
++        return decoded;
++    auto result = tryMakeString(decoded, tail);
+     if (result.isNull())
+         RELEASE_LOG_ERROR(TextDecoding, "TextResourceDecoder::decodeAndFlush() failed, size too large (%zu)", data.size());
+     return result;
+--- a/Source/WebCore/platform/SharedBuffer.cpp
++++ b/Source/WebCore/platform/SharedBuffer.cpp
+@@ -124,6 +124,17 @@
+         return SharedBuffer::create();
+     if (m_segments.size() == 1)
+         return SharedBuffer::create(m_segments[0].segment.copyRef());
++#if PLATFORM(YOZORA)
++    // yozora: a picture of many MB may find no room in one piece any more. it stays out then, the page goes on
++    Vector<uint8_t> room;
++    if (m_size > 256 * 1024 && !room.tryReserveCapacity(m_size))
++        return SharedBuffer::create();
++    if (room.capacity()) {
++        for (auto& segment : m_segments)
++            room.append(segment.segment->span());
++        return SharedBuffer::create(WTF::move(room));
++    }
++#endif
+     auto combinedData = combineSegmentsData(m_segments, m_size);
+     return SharedBuffer::create(WTF::move(combinedData));
+ }
+--- a/Source/JavaScriptCore/runtime/CachedTypes.cpp
++++ b/Source/JavaScriptCore/runtime/CachedTypes.cpp
+@@ -166,7 +166,14 @@
+         }
+ 
+         size_t size = m_baseOffset + m_currentPage->size();
++#if PLATFORM(YOZORA)
++        // yozora: the script runs without it, on a phone that is full bsky.app ended here
++        auto buffer = MallocSpan<uint8_t, VMMalloc>::tryMalloc(size);
++        if (!buffer)
++            return nullptr;
++#else
+         auto buffer = MallocSpan<uint8_t, VMMalloc>::malloc(size);
++#endif
+         auto bufferSpan = buffer.mutableSpan();
+         for (const auto& page : m_pages)
+             memcpySpan(consumeSpan(bufferSpan, page.size()), page.span());
+--- a/Source/WebCore/xml/XMLHttpRequest.h
++++ b/Source/WebCore/xml/XMLHttpRequest.h
+@@ -246,7 +246,7 @@
+ 
+     SharedBufferBuilder m_binaryResponseBuilder;
+ 
+-    StringBuilder m_responseBuilder;
++    StringBuilder m_responseBuilder { OverflowPolicy::RecordOverflow };
+ 
+     // Used for progress event tracking.
+     long long m_receivedLength { 0 };
+--- a/Source/WebCore/xml/XMLHttpRequest.cpp
++++ b/Source/WebCore/xml/XMLHttpRequest.cpp
+@@ -964,6 +964,11 @@
+         m_responseBuilder.append(decoder->flush());
+ 
+     m_responseBuilder.shrinkToFit();
++    if (m_responseBuilder.hasOverflowed()) {
++        m_exceptionCode = ExceptionCode::NetworkError;
++        networkError();
++        return;
++    }
+ 
+     m_loadingActivity = std::nullopt;
+     m_url.clear();
+@@ -1096,6 +1101,11 @@
+         // Buffer binary data.
+         m_binaryResponseBuilder.append(buffer);
+     }
++    if (m_responseBuilder.hasOverflowed()) {
++        m_exceptionCode = ExceptionCode::NetworkError;
++        networkError();
++        return;
++    }
+ 
+     if (!m_error) {
+         m_receivedLength += buffer.size();
+--- a/Source/WTF/wtf/text/Base64.cpp
++++ b/Source/WTF/wtf/text/Base64.cpp
+@@ -215,7 +215,9 @@
+     auto validatePadding = options.contains(Base64DecodeOption::ValidatePadding);
+     auto ignoreWhitespace = options.contains(Base64DecodeOption::IgnoreWhitespace);
+ 
+-    Vector<uint8_t, 0, CrashOnOverflow, 16, Malloc> destination(inputDataBuffer.size());
++    Vector<uint8_t, 0, CrashOnOverflow, 16, Malloc> destination;
++    if (!destination.tryGrow(inputDataBuffer.size()))
++        return std::nullopt;
+ 
+     unsigned equalsSignCount = 0;
+     unsigned destinationLength = 0;
+--- a/Source/WebCore/platform/network/DataURLDecoder.cpp
++++ b/Source/WebCore/platform/network/DataURLDecoder.cpp
+@@ -169,7 +169,8 @@
+     } else
+         task.result.data = PAL::decodeURLEscapeSequencesAsData(task.encodedData);
+ 
+-    task.result.data.shrinkToFit();
++    if (task.result.data.size() < 256 * 1024)
++        task.result.data.shrinkToFit();
+     return WTF::move(task.result);
+ }
+ 
+--- a/Source/WebCore/Modules/fetch/FetchBodyConsumer.cpp
++++ b/Source/WebCore/Modules/fetch/FetchBodyConsumer.cpp
+@@ -249,11 +249,17 @@
+     case FetchBodyConsumer::Type::ArrayBuffer:
+         fulfillPromiseWithArrayBufferFromSpan(WTF::move(promise), data);
+         return;
+-    case FetchBodyConsumer::Type::Blob:
+-        promise->resolveCallbackValueWithNewlyCreated<IDLInterface<Blob>>([data, &contentType](auto& context) {
+-            return blobFromData(&context, { data }, contentType);
++    case FetchBodyConsumer::Type::Blob: {
++        Vector<uint8_t> bytes;
++        if (!bytes.tryAppend(data)) {
++            promise->reject(ExceptionCode::OutOfMemoryError);
++            return;
++        }
++        promise->resolveCallbackValueWithNewlyCreated<IDLInterface<Blob>>([&bytes, &contentType](auto& context) {
++            return blobFromData(&context, WTF::move(bytes), contentType);
+         });
+         return;
++    }
+     case FetchBodyConsumer::Type::Bytes:
+         fulfillPromiseWithUint8ArrayFromSpan(WTF::move(promise), data);
+         return;
+@@ -466,6 +472,10 @@
+     if (!m_buffer)
+         return Blob::create(context, Vector<uint8_t>(), normalizedContentType);
+ 
++#if PLATFORM(YOZORA)
++    // keep the original segments
++    return Blob::create(context, m_buffer.takeBuffer(), normalizedContentType);
++#else
+     // Minimise the number of DataSegments to reduce overall memory allocation.
+     // We pack it in 8MiB minimum segment.
+     static constexpr size_t MinimumBlobSize = 8 * 1024 * 1024;
+@@ -511,6 +521,7 @@
+         bufferBuilder.append(WTF::move(packedBuffer));
+ 
+     return Blob::create(context, bufferBuilder.takeBuffer(), normalizedContentType);
++#endif
+ }
+ 
+ String FetchBodyConsumer::takeAsText()
+--- a/Source/WebCore/platform/graphics/skia/ImageUtilitiesSkia.cpp
++++ b/Source/WebCore/platform/graphics/skia/ImageUtilitiesSkia.cpp
+@@ -58,8 +58,7 @@
+ 
+     bool write(const void* data, size_t length) override
+     {
+-        m_vector.append(unsafeMakeSpan(static_cast<const uint8_t*>(data), length));
+-        return true;
++        return m_vector.tryAppend(unsafeMakeSpan(static_cast<const uint8_t*>(data), length));
+     }
+ 
+     void flush() override { }
+--- a/Source/WebCore/platform/graphics/ImageUtilities.cpp
++++ b/Source/WebCore/platform/graphics/ImageUtilities.cpp
+@@ -79,7 +79,10 @@
+     auto encodedData = encodeData(image, mimeType, quality);
+     if (encodedData.isEmpty())
+         return "data:,"_s;
+-    return makeString("data:"_s, mimeType, ";base64,"_s, base64Encoded(encodedData));
++    auto result = tryMakeString("data:"_s, mimeType, ";base64,"_s, base64Encoded(encodedData));
++    if (!result)
++        return "data:,"_s;
++    return result;
+ }
+ 
+ String encodeDataURL(const RefPtr<NativeImage>& image, const String& mimeType, std::optional<double> quality)

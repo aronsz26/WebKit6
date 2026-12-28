@@ -1,0 +1,174 @@
+--- a/Source/WebCore/platform/network/curl/CurlSSLVerifier.cpp
++++ b/Source/WebCore/platform/network/curl/CurlSSLVerifier.cpp
+@@ -32,7 +32,12 @@
+ #include "CurlContext.h"
+ #include "CurlSSLHandle.h"
+ #include <array>
++#include <ctime>
+ #include <map>
++#include <openssl/err.h>
++#include <openssl/pem.h>
++#include <openssl/x509v3.h>
++#include <vector>
+ #include <wtf/Lock.h>
+ #include <wtf/NeverDestroyed.h>
+ 
+@@ -67,6 +72,150 @@
+     return acceptedCertificates().count(placeName(place));
+ }
+ 
++// some servers forget the certificate between theirs and the root. it says itself where the missing one is,
++// other browsers get it there too. it is only a helper: the chain still has to end at a root of the store
++static size_t takeCertificateBytes(char* data, size_t size, size_t count, void* userData)
++{
++    auto& bytes = *static_cast<std::vector<unsigned char>*>(userData);
++    if (bytes.size() + size * count > 64 * 1024)
++        return 0;
++    bytes.insert(bytes.end(), data, data + size * count);
++    return size * count;
++}
++
++static X509* loadCertificate(const std::string& address)
++{
++    std::vector<unsigned char> bytes;
++    auto* curl = curl_easy_init();
++    if (!curl)
++        return nullptr;
++    curl_easy_setopt(curl, CURLOPT_URL, address.c_str());
++    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http");
++    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
++    curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
++    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 2000L);
++    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 2500L);
++    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, takeCertificateBytes);
++    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &bytes);
++    auto& proxy = CurlContext::singleton().proxySettings();
++    if (proxy.mode() == CurlProxySettings::Mode::NoProxy)
++        curl_easy_setopt(curl, CURLOPT_PROXY, "");
++    else if (proxy.mode() == CurlProxySettings::Mode::Custom) {
++        curl_easy_setopt(curl, CURLOPT_PROXY, proxy.url().utf8().data());
++        curl_easy_setopt(curl, CURLOPT_NOPROXY, proxy.ignoreHosts().utf8().data());
++        curl_easy_setopt(curl, CURLOPT_PROXYAUTH, proxy.authMethod());
++    }
++    auto result = curl_easy_perform(curl);
++    curl_easy_cleanup(curl);
++    if (result != CURLE_OK || bytes.empty())
++        return nullptr;
++    const unsigned char* start = bytes.data();
++    if (auto* certificate = d2i_X509(nullptr, &start, bytes.size()))
++        return certificate;
++    auto* memory = BIO_new_mem_buf(bytes.data(), bytes.size());
++    auto* certificate = memory ? PEM_read_bio_X509(memory, nullptr, nullptr, nullptr) : nullptr;
++    BIO_free(memory);
++    ERR_clear_error();
++    return certificate;
++}
++
++static X509* issuerFromItsAddress(X509* certificate)
++{
++    struct Loaded { X509* certificate; time_t when; };
++    static Lock lock;
++    static NeverDestroyed<std::map<std::string, Loaded>> loaded;
++
++    std::string address;
++    auto* access = static_cast<AUTHORITY_INFO_ACCESS*>(X509_get_ext_d2i(certificate, NID_info_access, nullptr, nullptr));
++    for (int i = 0; access && address.empty() && i < sk_ACCESS_DESCRIPTION_num(access); ++i) {
++        auto* entry = sk_ACCESS_DESCRIPTION_value(access, i);
++        if (OBJ_obj2nid(entry->method) != NID_ad_ca_issuers || entry->location->type != GEN_URI)
++            continue;
++        auto* uri = entry->location->d.uniformResourceIdentifier;
++        std::string text(reinterpret_cast<const char*>(ASN1_STRING_get0_data(uri)), ASN1_STRING_length(uri));
++        if (text.starts_with("http://") && text.find('\0') == std::string::npos)
++            address = text;
++    }
++    AUTHORITY_INFO_ACCESS_free(access);
++    if (address.empty())
++        return nullptr;
++
++    X509* issuer = nullptr;
++    auto now = time(nullptr);
++    {
++        Locker locker { lock };
++        if (auto found = loaded->find(address); found != loaded->end() && (found->second.certificate || now - found->second.when < 60))
++            issuer = found->second.certificate;
++        else
++            now = 0;
++        if (issuer)
++            X509_up_ref(issuer);
++    }
++    if (!now) {
++        issuer = loadCertificate(address);
++        Locker locker { lock };
++        if (loaded->size() >= 64) {
++            auto first = loaded->begin();
++            X509_free(first->second.certificate);
++            loaded->erase(first);
++        }
++        auto& place = loaded.get()[address];
++        X509_free(place.certificate);
++        place = { issuer, time(nullptr) };
++        if (issuer)
++            X509_up_ref(issuer);
++    }
++    if (issuer && X509_check_issued(issuer, certificate) != X509_V_OK) {
++        X509_free(issuer);
++        issuer = nullptr;
++    }
++    return issuer;
++}
++
++static int verifyChain(X509_STORE_CTX* ctx, void*)
++{
++    auto* sent = X509_STORE_CTX_get0_untrusted(ctx);
++    STACK_OF(X509)* longer = nullptr;
++    auto* last = X509_STORE_CTX_get0_cert(ctx);
++    for (int depth = 0, missing = 0; last && depth < 8; ++depth) {
++        if (X509_check_issued(last, last) == X509_V_OK)
++            break;
++        X509* next = nullptr;
++        auto* known = longer ? longer : sent;
++        for (int i = 0; known && i < sk_X509_num(known); ++i) {
++            if (auto* one = sk_X509_value(known, i); one != last && X509_check_issued(one, last) == X509_V_OK) {
++                next = one;
++                break;
++            }
++        }
++        if (!next) {
++            X509* root = nullptr;
++            if (X509_STORE_CTX_get1_issuer(&root, ctx, last) == 1) {
++                X509_free(root);
++                break;
++            }
++            ERR_clear_error();
++            if (++missing > 2 || !(next = issuerFromItsAddress(last)))
++                break;
++            if (!longer)
++                longer = sent ? X509_chain_up_ref(sent) : sk_X509_new_null();
++            if (!longer || !sk_X509_push(longer, next)) {
++                X509_free(next);
++                break;
++            }
++        }
++        last = next;
++    }
++    if (longer)
++        X509_STORE_CTX_set0_untrusted(ctx, longer);
++    int result = X509_verify_cert(ctx);
++    if (longer) {
++        X509_STORE_CTX_set0_untrusted(ctx, sent);
++        sk_X509_pop_free(longer, X509_free);
++    }
++    return result;
++}
++
+ CurlSSLVerifier::CurlSSLVerifier(void* sslCtx, const String& place)
+     : m_place(placeName(place))
+ {
+@@ -74,6 +223,7 @@
+ 
+     SSL_CTX_set_app_data(ctx, this);
+     SSL_CTX_set_verify(ctx, SSL_CTX_get_verify_mode(ctx), verifyCallback);
++    SSL_CTX_set_cert_verify_callback(ctx, verifyChain, nullptr);
+ 
+ #if !defined(LIBRESSL_VERSION_NUMBER)
+     const auto& sslHandle = CurlContext::singleton().sslHandle();

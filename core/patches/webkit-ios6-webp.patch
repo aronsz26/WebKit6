@@ -1,6 +1,46 @@
+--- a/Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.h
++++ b/Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.h
+@@ -50,6 +50,12 @@
+     RepetitionCount repetitionCount() const override;
+     size_t decodeIfNeededAndGetFrameCount() const override { return m_frameCount; }
+     void clearDecodedPixelDataIfNeeded(size_t) override;
++#if PLATFORM(YOZORA)
++    IntSize frameSizeAtIndex(size_t, SubsamplingLevel) const override;
++    PlatformImagePtr createFrameImageAtIndex(size_t, SubsamplingLevel, const DecodingOptions&) override;
++    bool frameIsCompleteAtIndex(size_t) const override;
++    bool frameHasAlphaAtIndex(size_t) const override;
++#endif
+ 
+ private:
+     WEBPImageDecoder(AlphaOption, GammaAndColorProfileOption);
+@@ -61,6 +67,12 @@
+     void applyPostProcessing(size_t, WebPIDecoder*, WebPDecBuffer&, bool);
+     size_t findFirstRequiredFrameToDecode(size_t, WebPDemuxer*);
+ 
++#if PLATFORM(YOZORA)
++    PlatformImagePtr createScaledFrameImage(SubsamplingLevel) WTF_REQUIRES_LOCK(m_lock);
++    bool m_scaledFrameDecoded WTF_GUARDED_BY_LOCK(m_lock) { false };
++    bool m_scaledFrameHasAlpha WTF_GUARDED_BY_LOCK(m_lock) { true };
++#endif
++
+     int m_repetitionCount { 0 };
+     size_t m_frameCount { 0 };
+     int m_formatFlags { 0 };
 --- a/Source/WebCore/platform/graphics/ImageBackingStore.h
 +++ b/Source/WebCore/platform/graphics/ImageBackingStore.h
-@@ -217,7 +217,8 @@
+@@ -57,7 +57,10 @@
+     {
+         if (!other.m_pixels)
+             return nullptr;
+-        return std::unique_ptr<ImageBackingStore>(new ImageBackingStore(other));
++        auto copy = std::unique_ptr<ImageBackingStore>(new ImageBackingStore(other));
++        if (!copy->m_pixels)
++            return nullptr;
++        return copy;
+     }
+ 
+     PlatformImagePtr image() const;
+@@ -217,7 +220,8 @@
          : m_premultiplyAlpha(premultiplyAlpha)
      {
          ASSERT(!size.isEmpty() && !isOverSize(size));
@@ -10,6 +50,19 @@
      }
  
      ImageBackingStore(const ImageBackingStore& other)
+@@ -226,7 +230,11 @@
+         , m_premultiplyAlpha(other.m_premultiplyAlpha)
+     {
+         ASSERT(!m_size.isEmpty() && !isOverSize(m_size));
+-        Vector<uint8_t> buffer(other.m_pixels->span());
++        Vector<uint8_t> buffer;
++        auto pixels = other.m_pixels->span();
++        if (!buffer.tryReserveCapacity(pixels.size()))
++            return;
++        buffer.append(pixels);
+         m_pixels = FragmentedSharedBuffer::DataSegment::create(WTF::move(buffer));
+         m_pixelsSpan = spanReinterpretCast<uint32_t>(spanConstCast<uint8_t>(m_pixels->span()));
+     }
 --- a/Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.cpp
 +++ b/Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.cpp
 @@ -28,6 +28,7 @@
@@ -20,7 +73,19 @@
  #include <wtf/UniqueArray.h>
  
  namespace WebCore {
-@@ -194,8 +195,17 @@
+@@ -148,6 +149,11 @@
+         return;
+     }
+ 
++    if (!m_frameBufferCache.tryReserveCapacity(m_frameCount)) {
++        WebPDemuxDelete(demuxer);
++        setFailed();
++        return;
++    }
+     m_frameBufferCache.resize(m_frameCount);
+ 
+     // It is a fatal error if all data is received and we have decoded all frames available but the file is truncated.
+@@ -194,8 +200,17 @@
      decoderBuffer.u.RGBA.stride = webpFrame.width * sizeof(uint32_t);
      decoderBuffer.u.RGBA.size = decoderBuffer.u.RGBA.stride * webpFrame.height;
      decoderBuffer.is_external_memory = 1;
@@ -40,7 +105,7 @@
      if (!decoderBuffer.u.RGBA.rgba) {
          setFailed();
          return;
-@@ -209,12 +219,14 @@
+@@ -209,12 +224,18 @@
  
      switch (WebPIUpdate(decoder, dataBytes, dataSize)) {
      case VP8_STATUS_OK:
@@ -48,6 +113,10 @@
 +        if (!direct)
 +            applyPostProcessing(frameIndex, decoder, decoderBuffer, blend);
          buffer.setDecodingStatus(DecodingStatus::Complete);
++        for (auto& frame : m_frameBufferCache) {
++            if (&frame != &buffer && frame.isComplete())
++                frame.clear();
++        }
          break;
      case VP8_STATUS_SUSPENDED:
          if (!isAllDataReceived()) {
@@ -57,12 +126,19 @@
              buffer.setDecodingStatus(DecodingStatus::Partial);
              break;
          }
-@@ -347,8 +359,88 @@
+@@ -333,6 +354,8 @@
+         return;
      }
  
++    if (exceedsAnimationBudget(width, height, m_frameCount))
++        m_frameCount = 1;
+     m_formatFlags = WebPDemuxGetI(demuxer, WEBP_FF_FORMAT_FLAGS);
+     if (!(m_formatFlags & ANIMATION_FLAG))
+         m_repetitionCount = WebCore::RepetitionCountNone;
+@@ -349,6 +372,86 @@
      WebPDemuxDelete(demuxer);
-+}
-+
+ }
+ 
 +#if PLATFORM(YOZORA)
 +// a still picture is unpacked at the size it is shown, as jpegs are. wetter.at shows one of 8192 by 4096 in a box of 152 points: that was 128 MB,
 +// and an iphone 4s ended the app
@@ -122,8 +198,8 @@
 +    m_scaledFrameDecoded = status == VP8_STATUS_OK;
 +    m_scaledFrameHasAlpha = config.input.has_alpha;
 +    return store->image();
- }
- 
++}
++
 +bool WEBPImageDecoder::frameIsCompleteAtIndex(size_t index) const
 +{
 +    if (ScalableImageDecoder::frameIsCompleteAtIndex(index))
@@ -146,31 +222,3 @@
  void WEBPImageDecoder::clearDecodedPixelDataIfNeeded(size_t clearBeforeFrame)
  {
      assertIsHeld(m_lock);
---- a/Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.h
-+++ b/Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.h
-@@ -50,6 +50,12 @@
-     RepetitionCount repetitionCount() const override;
-     size_t decodeIfNeededAndGetFrameCount() const override { return m_frameCount; }
-     void clearDecodedPixelDataIfNeeded(size_t) override;
-+#if PLATFORM(YOZORA)
-+    IntSize frameSizeAtIndex(size_t, SubsamplingLevel) const override;
-+    PlatformImagePtr createFrameImageAtIndex(size_t, SubsamplingLevel, const DecodingOptions&) override;
-+    bool frameIsCompleteAtIndex(size_t) const override;
-+    bool frameHasAlphaAtIndex(size_t) const override;
-+#endif
- 
- private:
-     WEBPImageDecoder(AlphaOption, GammaAndColorProfileOption);
-@@ -61,6 +67,12 @@
-     void applyPostProcessing(size_t, WebPIDecoder*, WebPDecBuffer&, bool);
-     size_t findFirstRequiredFrameToDecode(size_t, WebPDemuxer*);
- 
-+#if PLATFORM(YOZORA)
-+    PlatformImagePtr createScaledFrameImage(SubsamplingLevel) WTF_REQUIRES_LOCK(m_lock);
-+    bool m_scaledFrameDecoded WTF_GUARDED_BY_LOCK(m_lock) { false };
-+    bool m_scaledFrameHasAlpha WTF_GUARDED_BY_LOCK(m_lock) { true };
-+#endif
-+
-     int m_repetitionCount { 0 };
-     size_t m_frameCount { 0 };
-     int m_formatFlags { 0 };
