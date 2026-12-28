@@ -176,6 +176,9 @@ static NSTimer *YZPulse;
     BOOL _article;
     BOOL _reading;
     BOOL _readerComes;
+    // an answer about the page before must not count for this one
+    BOOL _extracting;
+    unsigned _readerTurn;
 }
 - (id)initWithDocument:(id)document;
 - (void)pumpAtTime:(CFTimeInterval)time;
@@ -490,9 +493,23 @@ static void YZStartEngine(void) {
         YZScriptsWentWell();
         return;
     }
-    unsigned left = yozora_memory_left_mb(), least = [[NSProcessInfo processInfo] physicalMemory] < 700ULL * 1024 * 1024 ? 80 : 110;
-    if (!yozora_memory_at_end() && (!left || left > least || time - made < 3))
-        return;
+    BOOL small = [[NSProcessInfo processInfo] physicalMemory] < 700ULL * 1024 * 1024;
+    unsigned left = yozora_memory_left_mb();
+    if (!yozora_memory_at_end()) {
+        if (!left || left > (small ? 80 : 110) || (time - made < 3 && !(small && left <= 30)))
+            return;
+        // a 4S gets this low with many a page that fits: clean up first, and only go when that was not enough
+        static CFTimeInterval swept;
+        if (small && left > 30 && swept != YZTriedAt) {
+            swept = YZTriedAt;
+            made = time;
+            if (![self dropHiddenPages])
+                yozora_sweep_memory_async();
+            return;
+        }
+        if (small && left > 50)
+            return;
+    }
     made = time;
     if ([self dropHiddenPages])
         return;
@@ -822,6 +839,8 @@ static void YZStartEngine(void) {
     _core = NULL;
     _hasScene = NO;
     _passedPage = 0;
+    ++_readerTurn;
+    _extracting = _readerComes = _reading = _article = NO;
     _finding = 0;
     _view.selectionHidden = NO;
     _placeWaits = NO;
@@ -1411,6 +1430,8 @@ static void YZStartEngine(void) {
         [self tellLoading:nil];
         if (before != YOZORA_LOAD_LOADING) {
             [_view resetZoom];
+            ++_readerTurn;
+            _extracting = NO;
             _reading = _readerComes;
             _readerComes = _article = NO;
         }
@@ -1465,6 +1486,7 @@ static void YZStartEngine(void) {
         return;
     }
     yozora_core *core = _core;
+    unsigned turn = _readerTurn;
     __block YZSafariPage *page = [self retain];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
         char *answer = yozora_core_run_script(core, "(function(){var s=0,n=0,p=document.querySelectorAll('p,pre'),i,l;for(i=0;i<p.length&&i<400;i++){"
@@ -1473,7 +1495,7 @@ static void YZStartEngine(void) {
         BOOL found = answer && !strcmp(answer, "yes");
         free(answer);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (found && core == page->_core && page->_state == YOZORA_LOAD_COMPLETE) {
+            if (found && turn == page->_readerTurn && core == page->_core && page->_state == YOZORA_LOAD_COMPLETE) {
                 page->_article = YES;
                 [page showReaderButton];
             }
@@ -1485,7 +1507,7 @@ static void YZStartEngine(void) {
 - (BOOL)hasArticle { return _article; }
 
 - (void)toggleReader {
-    if (!_core || _readerComes)
+    if (!_core || _extracting || _readerComes || _loading)
         return;
     if (_reading) {
         // the page itself is the entry before, with the place it stood at
@@ -1494,14 +1516,22 @@ static void YZStartEngine(void) {
     }
     yozora_core *core = _core;
     NSString *address = [[_url copy] autorelease];
-    _readerComes = YES;
+    unsigned turn = _readerTurn;
+    _extracting = YES;
     __block YZSafariPage *page = [self retain];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         char *html = yozora_core_reader_page(core, "{\"theme\":\"light\",\"accent\":\"#2a5db0\",\"fontPercent\":100}");
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!html || core != page->_core || ![address isEqualToString:page->_url] || !yozora_core_load_html(core, html, strlen(html), [address UTF8String])) {
-                page->_readerComes = page->_article = NO;
-                [page showReaderButton];
+            if (turn == page->_readerTurn && core == page->_core) {
+                page->_extracting = NO;
+                // the address can change without a load
+                if ([address isEqualToString:page->_url]) {
+                    page->_readerComes = html && yozora_core_load_html(core, html, strlen(html), [address UTF8String]);
+                    if (!page->_readerComes) {
+                        page->_article = NO;
+                        [page showReaderButton];
+                    }
+                }
             }
             free(html);
             [page release];
