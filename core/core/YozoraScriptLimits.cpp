@@ -8,6 +8,7 @@
 #include "CommonVM.h"
 #include "JSDOMGlobalObject.h"
 #include "CachedResourceLoader.h"
+#include "ComposedTreeIterator.h"
 #include "ContainerNodeInlines.h"
 #include "DOMWrapperWorld.h"
 #include "DocumentLoader.h"
@@ -17,13 +18,18 @@
 #include "ElementChildIteratorInlines.h"
 #include "ElementTraversal.h"
 #include "HTMLBodyElement.h"
+#include "HTMLCanvasElement.h"
 #include "HTMLElement.h"
+#include "HTMLFrameOwnerElement.h"
 #include "HTMLHeadElement.h"
+#include "HTMLIFrameElement.h"
+#include "HTMLImageElement.h"
 #include "HTMLLinkElement.h"
 #include "LinkRelAttribute.h"
 #include "HTMLNames.h"
 #include "HTMLScriptElement.h"
 #include "HTMLStyleElement.h"
+#include "HTMLVideoElement.h"
 #include "LocalFrameInlines.h"
 #include "LocalFrameView.h"
 #include "NodeList.h"
@@ -32,7 +38,9 @@
 #include "RegistrableDomain.h"
 #include "RenderElementInlines.h"
 #include "RenderElementStyleInlines.h"
+#include "RenderText.h"
 #include "ScriptController.h"
+#include "ShadowRoot.h"
 #include "Text.h"
 #include <JavaScriptCore/JSLock.h>
 #include <JavaScriptCore/VM.h>
@@ -634,15 +642,36 @@ void fillPictures(yozora_core& core)
     frame->script().executeUserAgentScriptInWorldIgnoringException(world.get(), pictures, false);
 }
 
-static bool hasLittleText(HTMLElement& body)
+// also what stands in the shadow trees of its elements, msn.com is made of them
+static bool hasLittleText(ContainerNode& root, unsigned most = 40)
 {
     unsigned letters = 0;
-    auto text = body.innerText();
-    for (auto character : StringView(text).codeUnits()) {
-        if (!isASCIIWhitespace(character) && ++letters > 40)
-            return false;
+    protect(root.document())->updateLayoutIgnorePendingStylesheets();
+    for (auto& node : composedTreeDescendants(root)) {
+        RefPtr text = dynamicDowncast<Text>(node);
+        if (!text || !text->renderer() || text->renderer()->style().usedVisibility() != Visibility::Visible)
+            continue;
+        for (auto character : StringView(text->data()).codeUnits()) {
+            if (!isASCIIWhitespace(character) && ++letters > most)
+                return false;
+        }
     }
     return true;
+}
+
+// a frame that has loaded and shows nothing. rollingstone.com puts one over all of the page when it misses a script
+static bool isEmptyFrame(Element& element)
+{
+    RefPtr owner = dynamicDowncast<HTMLFrameOwnerElement>(element);
+    RefPtr document = owner ? owner->contentDocument() : nullptr;
+    if (!document || document->readyState() != Document::ReadyState::Complete)
+        return false;
+    RefPtr body = document->body();
+    // a picture of its own has none
+    if (!body)
+        return document->isHTMLDocument();
+    auto shows = document->querySelector("img,svg,video,canvas,input,button,textarea,select,iframe,object,embed"_s);
+    return !shows.hasException() && !shows.releaseReturnValue() && hasLittleText(*body, 0);
 }
 
 // microsoft.com keeps its pictures under a body that nobody sees until its script is there
@@ -661,17 +690,20 @@ static bool isSeen(Element& element)
 static bool showsSomething(Document& document)
 {
     RefPtr view = document.view();
-    auto elements = document.querySelectorAll("img,video,canvas,iframe"_s);
-    if (!view || elements.hasException())
+    if (!view)
         return true;
     float screen = static_cast<float>(view->layoutWidth()) * view->layoutHeight();
-    Ref list = elements.releaseReturnValue();
-    for (unsigned i = 0; i < list->length() && i < 400; ++i) {
-        RefPtr element = dynamicDowncast<Element>(list->item(i));
-        if (!element)
-            continue;
+    // measuring may lay out the page, so not while going through it
+    Vector<Ref<Element>> found;
+    for (auto& node : composedTreeDescendants(document)) {
+        if (is<HTMLImageElement>(node) || is<HTMLVideoElement>(node) || is<HTMLCanvasElement>(node) || is<HTMLIFrameElement>(node))
+            found.append(downcast<Element>(node));
+        if (found.size() == 400)
+            break;
+    }
+    for (auto& element : found) {
         auto box = element->boundingClientRect();
-        if (box.width() * box.height() > screen * 0.2f && isSeen(*element))
+        if (box.width() * box.height() > screen * 0.2f && isSeen(element) && !isEmptyFrame(element))
             return true;
     }
     return false;
@@ -681,6 +713,8 @@ static bool showsByItself(Element& element)
 {
     if (element.isSVGElement())
         return true;
+    if (isEmptyFrame(element))
+        return false;
     for (auto tag : { "IMG"_s, "VIDEO"_s, "CANVAS"_s, "INPUT"_s, "BUTTON"_s, "TEXTAREA"_s, "SELECT"_s, "IFRAME"_s, "OBJECT"_s }) {
         if (equalIgnoringASCIICase(element.localName(), tag))
             return true;
@@ -695,6 +729,23 @@ static bool showsByItself(Element& element)
 
 // the text can be there and not be shown: github.com waits for a script with 2900 letters under a white screen. looks at points of the first screen
 // under the bar that nearly all pages have at the top. t-online.de lays an empty link over every picture, so it looks through what has no color
+static bool showsAt(TreeScope& scope, double x, double y)
+{
+    for (auto& element : scope.elementsFromPoint(x, y)) {
+        // from inside a shadow tree what lies around it is named too
+        if (&element->treeScope() != &scope || !isSeen(element))
+            continue;
+        if (showsByItself(element))
+            return true;
+        if (RefPtr shadow = element->shadowRoot(); shadow && shadow->mode() != ShadowRootMode::UserAgent && showsAt(*shadow, x, y))
+            return true;
+        // nothing below this one comes through
+        if (auto* renderer = element->renderer(); renderer && renderer->style().visitedDependentBackgroundColor().alphaAsFloat() > 0.9f)
+            return false;
+    }
+    return false;
+}
+
 static bool firstScreenIsBlank(Document& document, unsigned most)
 {
     RefPtr view = document.view();
@@ -703,18 +754,8 @@ static bool firstScreenIsBlank(Document& document, unsigned most)
     constexpr int columns = 8, rows = 14;
     unsigned seen = 0;
     for (int i = columns * 2; i < columns * rows; ++i) {
-        for (auto& element : document.elementsFromPoint((i % columns + 0.5) * view->layoutWidth() / columns, (i / columns + 0.5) * view->layoutHeight() / rows)) {
-            if (!isSeen(element))
-                continue;
-            if (showsByItself(element)) {
-                if (++seen > most)
-                    return false;
-                break;
-            }
-            // nothing below this one comes through
-            if (auto* renderer = element->renderer(); renderer && renderer->style().visitedDependentBackgroundColor().alphaAsFloat() > 0.9f)
-                break;
-        }
+        if (showsAt(document, (i % columns + 0.5) * view->layoutWidth() / columns, (i / columns + 0.5) * view->layoutHeight() / rows) && ++seen > most)
+            return false;
     }
     return true;
 }
@@ -731,12 +772,13 @@ void noteEmptyPage(yozora_core& core)
             auto* core = page ? yozora_core_for_page(page.get()) : nullptr;
             RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && core->skipped_scripts.load() && !core->empty_page ? page->localMainFrame() : nullptr;
             RefPtr document = frame ? frame->document() : nullptr;
-            RefPtr body = document && document->identifier() == asked ? document->body() : nullptr;
+            // the body itself may be gone, nikkansports.com
+            RefPtr body = document && document->identifier() == asked ? document->documentElement() : nullptr;
             // somebody uses it, so there is something. what a form was sent to is never loaded twice
             if (!body || document->hasHadUserInteraction() || core->last_input_ms.load() != touched || !document->loader() || document->loader()->request().httpMethod() != "GET"_s)
                 return;
             if (white) {
-                if (!body->innerText().containsOnly<isASCIIWhitespace>() || document->cachedResourceLoader().requestCount())
+                if (!hasLittleText(*body, 0) || document->cachedResourceLoader().requestCount())
                     return;
                 auto picture = document->querySelector("img,svg,video,canvas,input"_s);
                 if (picture.hasException() || picture.releaseReturnValue() || !firstScreenIsBlank(*document, 0))
