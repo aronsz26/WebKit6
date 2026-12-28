@@ -1508,3 +1508,16 @@
  
      auto localIntersectionObservers = m_localIntersectionObservers;
      for (auto& weakLocalIntersectionObserver : localIntersectionObservers) {
+--- a/Source/WTF/wtf/RedBlackTree.h
++++ b/Source/WTF/wtf/RedBlackTree.h
+@@ -285,6 +285,10 @@
+             }
+         } else if (y->color() == Black)
+             removeFixup(x, xParent);
++
++        // what is out of the tree must not point into it: a timer beside it went, the next start of this one crashed
++        z->setLeft(nullptr);
++        z->setRight(nullptr);
+ 
+         return z;
+     }

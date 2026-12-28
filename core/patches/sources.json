@@ -1482,6 +1482,11 @@
       "path": "Source/WebCore/dom/Document.cpp",
       "before": "e19239bfa7039c6be4fb65bbcab6aeab98d21b0397d3c9aa755f7d56c322c795",
       "after": "3dcb9a730457daee84d1a40b23a53e908b328332c1f7f54de4d584d52cbd7044"
+    },
+    {
+      "path": "Source/WTF/wtf/RedBlackTree.h",
+      "before": "e4f38fbcba6fcdc926075b60d458a9cd94303a74d0d1e943fd5132cfba266a60",
+      "after": "ac7be81d56b522248fdcb40b00d1b496c6953ec21ef9803d8817fa53ce5cade4"
     }
   ],
   "webkit-ios6-pictures": [

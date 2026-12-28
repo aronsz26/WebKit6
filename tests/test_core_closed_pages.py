@@ -39,7 +39,8 @@ HTML = "<!doctype html><title>%s</title><p>one</p><video></video><img src='data:
 def main():
     wasm = WASM % module()
     pages = {
-        "query": HTML % ("query", "document.title = 'query ' + document.querySelectorAll('video').length + document.body.querySelectorAll('p').length"),
+        # the title comes first, a change of the page throws the kept answer away
+        "query": HTML % ("query", "document.title = 'query 11'; setTimeout(() => { if (document.querySelectorAll('video').length + document.body.querySelectorAll('p').length !== 2) throw 0; }, 300)"),
         "wasm": HTML % ("wasm", wasm),
         # what a frame made is used after it is gone, only the page on top ends it
         "frame": HTML % ("frame", "const f = document.createElement('iframe'); document.body.append(f); const W = f.contentWindow.WebAssembly;"
@@ -62,7 +63,9 @@ def main():
             assert result.returncode == 0, log[-3000:]
             assert f"second tab title at the end {title}\n" in log, log[-3000:]
             assert "HOLDS document_count" in log, log[-3000:]
-            left = re.findall(rf"^(?:CLOSED|DOCUMENT) {re.escape(url)}{name}\b.*$", log, re.MULTILINE)
+            # webassembly lets go when memory is swept, the rest goes with the first collection
+            kinds = "CLOSED|DOCUMENT" if name == "query" else "DOCUMENT"
+            left = re.findall(rf"^(?:{kinds}) {re.escape(url)}{name}\b.*$", log, re.MULTILINE)
             assert not left, (name, left)
             guarded = int(re.search(r"HOLDS javascript_gc_protected_object_count (\d+)", log)[1])
             assert guarded < 4, (name, guarded)

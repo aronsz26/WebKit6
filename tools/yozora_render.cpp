@@ -570,11 +570,7 @@ int main(int argc, char** argv)
                     return 1;
                 }
             } else if (action == "memory") {
-                // garbage of a tab that is gone goes in more than one round
-                for (int round = 0; round < 3; ++round) {
-                    yozora_core_release_memory(core);
-                    std::this_thread::sleep_for(std::chrono::milliseconds(700));
-                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
                 yozora_log_memory();
                 std::this_thread::sleep_for(std::chrono::milliseconds(700));
             } else if (action == "private:0" || action == "private:1") {
