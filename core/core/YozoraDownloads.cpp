@@ -225,7 +225,7 @@ private:
     {
         ResourceRequest request = m_request;
         // the cookies of the page that offered the file, the redirects of the download included
-        if (auto cookies = &m_cookies == &YozoraCookies::current() ? YozoraCookies::requestHeader(request) : String(); !cookies.isEmpty())
+        if (auto cookies = YozoraCookies::requestHeader(request, &m_cookies); !cookies.isEmpty())
             request.setHTTPHeaderField(HTTPHeaderName::Cookie, cookies);
         else
             request.removeHTTPHeaderField(HTTPHeaderName::Cookie);
