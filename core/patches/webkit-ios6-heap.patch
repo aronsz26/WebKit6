@@ -909,3 +909,64 @@
              LOG_ERROR("Failed to open cookie database: %s, attempting to recreate the database", m_databasePath.utf8().data());
              deleteAllDatabaseFiles();
              existsDatabaseFile = false;
+--- a/Source/WebCore/loader/cache/CachedScript.cpp
++++ b/Source/WebCore/loader/cache/CachedScript.cpp
+@@ -57,6 +57,33 @@
+     return m_decoder->encoding().name();
+ }
+ 
++#if PLATFORM(YOZORA)
++// utf-8 with nothing beyond latin1 becomes one byte per character. empty when there is something else or no room for it
++static RefPtr<SharedBuffer> latin1FromUTF8(std::span<const uint8_t> bytes)
++{
++    if (bytes.size() >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
++        bytes = bytes.subspan(3);
++    size_t count = 0;
++    for (size_t i = 0; i < bytes.size(); ++i, ++count) {
++        if (bytes[i] < 0x80)
++            continue;
++        if ((bytes[i] != 0xC2 && bytes[i] != 0xC3) || i + 1 == bytes.size() || (bytes[i + 1] & 0xC0) != 0x80)
++            return nullptr;
++        ++i;
++    }
++    Vector<uint8_t> out;
++    if (!count || !out.tryReserveInitialCapacity(count))
++        return nullptr;
++    for (size_t i = 0; i < bytes.size(); ++i) {
++        uint8_t character = bytes[i];
++        if (character >= 0x80)
++            character = (character & 3) << 6 | (bytes[++i] & 0x3F);
++        out.append(character);
++    }
++    return SharedBuffer::create(WTF::move(out));
++}
++#endif
++
+ StringView CachedScript::script(ShouldDecodeAsUTF8Only shouldDecodeAsUTF8Only)
+ {
+     if (!m_data)
+@@ -83,6 +110,24 @@
+         m_scriptHash = StringHasher::computeHashAndMaskTop8Bits(contiguousData->span());
+     }
+ 
++#if PLATFORM(YOZORA)
++    // yozora: a single © in ten megabytes kept the script twice, and it was decoded again and again after a while without use (bsky.app).
++    // the decoded text takes the place of the data and there is only one from then on
++    if (m_decodingState == NeverDecoded && contiguousData->size() > 32 * 1024 && PAL::TextEncoding(encoding()) == PAL::UTF8Encoding()) {
++        if (RefPtr decoded = latin1FromUTF8(contiguousData->span())) {
++            contiguousData = decoded.releaseNonNull();
++            {
++                Locker locker { m_lock };
++                m_data = contiguousData.copyRef();
++                m_decodingState = DataAndDecodedStringHaveSameBytes;
++            }
++            setDecodedSize(0);
++            stopDecodedDataDeletionTimer();
++            m_scriptHash = StringHasher::computeHashAndMaskTop8Bits(byteCast<Latin1Character>(contiguousData->span()));
++        }
++    }
++#endif
++
+     if (m_decodingState == DataAndDecodedStringHaveSameBytes)
+         return { byteCast<Latin1Character>(contiguousData->span()) };
+ 

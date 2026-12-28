@@ -1422,6 +1422,11 @@
       "path": "Source/WebCore/platform/network/curl/CookieJarDB.cpp",
       "before": "e8ef1de17728ddbd74e0410cb066f019df84521135f9067d69fcdf48babde512",
       "after": "445023ad72d7b2eb60aa6626086a3f2b1fa0c36ec46104b53234fcce2c3189ea"
+    },
+    {
+      "path": "Source/WebCore/loader/cache/CachedScript.cpp",
+      "before": "f81a8eca7ee7e6badc582f0fbe751ee83f3e86cdc13e4018e761380dcc5e89f0",
+      "after": "1603b9b57aa32918964d93186d870f515e0bc4c4f44cba151c1128b258b8486f"
     }
   ],
   "webkit-ios6-pictures": [
