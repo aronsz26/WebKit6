@@ -1432,7 +1432,9 @@ static void YZStartEngine(void) {
     // told once, a page that stays white looks like a fault otherwise
     if (_shown && !_reportedEmpty && !_alert && state == YOZORA_LOAD_COMPLETE && ![YZSettings largeScripts] && yozora_core_empty_page(_core)) {
         _reportedEmpty = YES;
-        if ([self tryLargeScripts])
+        // a 4S may close over them, who is there already can say it
+        BOOL ask = yozora_core_empty_page(_core) == 2 && [[NSProcessInfo processInfo] physicalMemory] < 700ULL * 1024 * 1024;
+        if (!ask && [self tryLargeScripts])
             return;
         [self askKind:YZAlertScripts title:[self host] message:YZSafariText(@"This page stays empty without its large scripts. They need a lot of memory and make the iPhone slow.")
               confirm:YZSafariText(@"Allow")];

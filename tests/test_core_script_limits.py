@@ -31,7 +31,8 @@ PAGES = {
     # what lazy loading scripts leave behind, and a picture that is there already
     "/pictures": "<!doctype html><body><script src=/large.js></script><img src='data:image/gif;base64,R0lGODlhAQABAAAAACw=' data-src=/ran/data width=50 height=50>"
                  "<div><img src=/ran/there data-src=/ran/wrong width=50 height=50></div><div><noscript><img src=/ran/noscript width=50 height=50></noscript></div>"
-                 "<noscript><img src=/ran/counter width=1 height=1></noscript><x-img src=/ran/custom.jpg width=50 height=50></x-img></body>",
+                 "<noscript><img src=/ran/counter width=1 height=1></noscript><x-img src=/ran/custom.jpg width=50 height=50></x-img>"
+                 "<picture><source data-srcset=/ran/picture><img width=50 height=50></picture></body>",
     # a page that hides itself from browsers without scripts and sends them on, as google does, and one that only hides itself
     "/hidden": "<!doctype html><body><script src=/large.js></script><noscript><style>.other{color:red}</style><meta http-equiv=refresh content='0;url=/ran/sent-on'></noscript>"
                "<noscript><style>table,div,span,p{display:none}</style></noscript><div><img src='data:image/gif;base64,R0lGODlhAQABAAAAACw=' data-src=/ran/shown width=50 height=50></div></body>",
@@ -117,7 +118,7 @@ def main():
     assert len(parts) == 4, parts
     assert visit(binary, url + "many", 1015)[0] == {f"part{n}" for n in range(6)}, ran
     found = visit(binary, url + "pictures", 503)[0]
-    assert found == {"data", "there", "noscript", "custom.jpg"}, found
+    assert found == {"data", "there", "noscript", "custom.jpg", "picture"}, found
     asked.clear()
     assert visit(binary, url + "again", 503)[0] == {"five"} and len(asked) == 1, (ran, asked)
     # what a page does to browsers without scripts is not done to it here

@@ -46,6 +46,12 @@ SHADOW = """<!doctype html><title>shadow</title><body style="margin:0"><x-page><
 document.querySelector('x-page').attachShadow({mode:'open'}).innerHTML='<p style="font:18px/24px sans-serif">%s</p>';
 </script><script src="/large.js"></script></body>"""
 
+# bmw-motorrad.com.cn: a wheel turns over a page that is there, grey boxes with a shine. a person taps on it and it is still empty
+WAITING = """<!doctype html><meta name=viewport content="width=device-width"><title>waiting</title>
+<style>@keyframes turn{to{transform:rotate(360deg)}} #over{position:fixed;inset:0;background:white} svg{position:absolute;left:140px;top:180px;animation:turn 1s infinite linear}
+.grey{height:20px;margin:20px;background:linear-gradient(90deg,#eee,#ddd)}</style>
+<body><main>%s</main><div id=over><div class=grey></div><div class=grey style="margin-top:100px"></div><svg width=40 height=40><circle cx=20 cy=20 r=18 /></svg></div><script src="/large.js"></script></body>"""
+
 SMALL_PROBE = """;(() => JSON.stringify({ ran:document.documentElement.dataset.large === 'ran', frames:document.querySelectorAll('iframe').length, body:!!document.body }))()"""
 
 ANIMATIONS = r"""<!doctype html>
@@ -145,6 +151,7 @@ PAGES = {
     "/bodyless": (FRAME % (TEXT, "document.documentElement.appendChild(document.querySelector('iframe'));document.body.remove()")).encode(),
     "/nothing": b"<!doctype html><title>nothing</title>",
     "/shadow": (SHADOW % TEXT).encode(),
+    "/waiting": (WAITING % TEXT).encode(),
 }
 
 
@@ -176,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
-def visit(binary, url, script, settle):
+def visit(binary, url, script, settle, tap=False):
     with tempfile.TemporaryDirectory(prefix="yozora-white-") as directory:
         probe = Path(directory) / "probe.js"
         probe.write_text(script)
@@ -187,11 +194,13 @@ def visit(binary, url, script, settle):
                            YOZORA_RENDER_SETTLE_MS=str(settle),
                            YOZORA_RENDER_WAIT_MS="0",
                            YOZORA_RENDER_SCRIPT=str(probe))
+        if tap:
+            environment.update(YOZORA_RENDER_SETTLE_MS="300", YOZORA_RENDER_ACTIONS=f"tap:160,300;wait:{settle}")
         result = subprocess.run(
             [binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
              url, str(Path(directory) / "page.png"), "320", "400"],
             capture_output=True, text=True,
-            timeout=settle / 1000 + 4, env=environment)
+            timeout=settle / 1000 + 6, env=environment)
         log = result.stderr
         assert result.returncode == 0, log[-3000:]
         assert "skipped a script of" in log, log[-3000:]
@@ -209,15 +218,18 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_address[1]}"
         try:
-            with ThreadPoolExecutor(3) as pool:
-                frame, bodyless, shadow = pool.map(lambda case: visit(binary, url + case[0], SMALL_PROBE, case[1]),
-                                                   (("/frame", 5200), ("/bodyless", 5200), ("/shadow", 15000)))
+            with ThreadPoolExecutor(6) as pool:
+                frame, bodyless, shadow, waiting, tapped, used = pool.map(
+                    lambda case: visit(binary, url + case[0], SMALL_PROBE, *case[1:]),
+                    (("/frame", 6700), ("/bodyless", 6700), ("/shadow", 15000), ("/waiting", 6700), ("/waiting", 6700, True), ("/shadow", 15000, True)))
+            assert waiting[1].count(EMPTY) == 1 and tapped[1].count(EMPTY) == 1, (waiting[1][-1500:], tapped[1][-1500:])
+            assert EMPTY not in used[1], used
             assert frame[0]["frames"] == 1 and frame[1].count(EMPTY) == 1, frame
             assert not bodyless[0]["body"] and bodyless[1].count(EMPTY) == 1, bodyless
             assert EMPTY not in shadow[1], shadow
 
-            # the sheet must be found at the four second check
-            sheet, log = visit(binary, url + "/sheet", SHEET_PROBE, 5200)
+            # the sheet must be found at the four second check and the look after it
+            sheet, log = visit(binary, url + "/sheet", SHEET_PROBE, 6700)
             assert sheet["sheet"] and sheet["text"], sheet
             assert sheet["color"] == "rgb(255, 255, 255)", sheet
             assert log.count(EMPTY) == 1, log[-3000:]

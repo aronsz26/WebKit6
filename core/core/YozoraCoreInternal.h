@@ -66,7 +66,9 @@ struct yozora_core {
     // the height with the bars of the browser put away, 0 when nobody said
     unsigned full_height { 0 };
     bool filling_pictures { false };
-    std::atomic<bool> empty_page { false };
+    // 1 when it stays empty, 2 when a person has tapped on it since
+    std::atomic<int> empty_page { 0 };
+    std::atomic<long long> empty_input_ms { 0 };
     // the page threw itself away over an error of its own, it is shown without its scripts: this document, and the one that comes next
     bool bare { false };
     bool bare_next { false };

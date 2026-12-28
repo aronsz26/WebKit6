@@ -441,7 +441,7 @@ int yozora_large_scripts_site(const char *host);
 void yozora_large_scripts_pass_site(const char *host);
 /* scripts left out on the page this core shows, counted from the start of its last load */
 unsigned yozora_core_skipped_scripts(yozora_core *core);
-/* the page has loaded, large scripts were left out and nothing is on it */
+/* the page has loaded, large scripts were left out and nothing is on it. 2 when somebody has tapped on it since */
 int yozora_core_empty_page(yozora_core *core);
 
 /* the user's rules for the blocker in adblock plus syntax (yozora_filter.h), on top of the shipped ones, each

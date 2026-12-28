@@ -29,6 +29,7 @@
 #include "HTMLNames.h"
 #include "HTMLScriptElement.h"
 #include "HTMLStyleElement.h"
+#include "HTMLTextFormControlElement.h"
 #include "HTMLVideoElement.h"
 #include "LocalFrameInlines.h"
 #include "LocalFrameView.h"
@@ -465,7 +466,7 @@ void reset(yozora_core& core)
     core.cpu_at_commit = CPUTime::forCurrentThread().seconds();
     core.input_at_commit = core.last_input_ms.load();
     core.wasm_seconds = 0;
-    core.empty_page = false;
+    core.empty_page = 0;
     core.had_content = false;
     core.skipped_scripts = 0;
 }
@@ -478,11 +479,11 @@ static constexpr auto pictures = R"js((function () {
     var first = function (element, names) { for (var i = 0; i < names.length; ++i) { var value = element.getAttribute(names[i]); if (value) return value; } return null; };
     var sources = ['data-src', 'data-lazy-src', 'data-original', 'data-lazy'], sets = ['data-srcset', 'data-lazy-srcset'];
     each(document, 'img', function (img) {
-        var src = first(img, sources), set = first(img, sets);
-        if ((!src && !set) || !empty(img) || img.getAttribute('srcset')) return;
+        var src = first(img, sources), set = first(img, sets), around = img.parentNode && img.parentNode.tagName === 'PICTURE' ? img.parentNode : null;
+        if ((!src && !set && !(around && around.querySelector('source[data-srcset],source[data-lazy-srcset]'))) || !empty(img) || img.getAttribute('srcset')) return;
         img.loading = 'lazy';
-        if (img.parentNode && img.parentNode.tagName === 'PICTURE')
-            each(img.parentNode, 'source', function (source) { var own = first(source, sets); if (own) source.setAttribute('srcset', own); });
+        if (around)
+            each(around, 'source', function (source) { var own = first(source, sets); if (own) source.setAttribute('srcset', own); });
         if (set && /\s[\d.]+[wx]/.test(set)) img.setAttribute('srcset', set);
         if (src) img.setAttribute('src', src);
         img.style.opacity = 1;
@@ -711,8 +712,14 @@ static bool showsSomething(Document& document)
 
 static bool showsByItself(Element& element)
 {
-    if (element.isSVGElement())
-        return true;
+    // a turning wheel or an icon is not the page yet, bmw-motorrad.com.cn
+    if (element.isSVGElement() || is<HTMLImageElement>(element) || is<HTMLCanvasElement>(element)) {
+        auto box = element.boundingClientRect();
+        return box.width() * box.height() > 64 * 64;
+    }
+    // nor is a video that has no picture so far
+    if (RefPtr video = dynamicDowncast<HTMLVideoElement>(element); video && video->readyState() < HTMLMediaElement::HAVE_CURRENT_DATA && !video->hasAttributeWithoutSynchronization(HTMLNames::posterAttr))
+        return false;
     if (isEmptyFrame(element))
         return false;
     for (auto tag : { "IMG"_s, "VIDEO"_s, "CANVAS"_s, "INPUT"_s, "BUTTON"_s, "TEXTAREA"_s, "SELECT"_s, "IFRAME"_s, "OBJECT"_s }) {
@@ -723,8 +730,12 @@ static bool showsByItself(Element& element)
         if (child->isTextNode() && !child->nodeValue().containsOnly<isASCIIWhitespace>())
             return true;
     }
+    // grey boxes with a shine going over them wait for their text
     auto* renderer = element.renderer();
-    return renderer && Style::hasImageInAnyLayer(renderer->style().backgroundLayers());
+    return renderer && std::ranges::any_of(renderer->style().backgroundLayers().usedValues(), [](auto& layer) {
+        RefPtr image = layer.image().tryStyleImage();
+        return image && !image->isGradientImage();
+    });
 }
 
 // the text can be there and not be shown: github.com waits for a script with 2900 letters under a white screen. looks at points of the first screen
@@ -760,40 +771,64 @@ static bool firstScreenIsBlank(Document& document, unsigned most)
     return true;
 }
 
+enum class Look { White, Early, Late };
+
+static void lookForEmptyPage(WeakPtr<Page> page, ScriptExecutionContextIdentifier asked, long long touched, Look look, bool again)
+{
+    auto* core = page ? yozora_core_for_page(page.get()) : nullptr;
+    RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && core->skipped_scripts.load() && !core->empty_page ? page->localMainFrame() : nullptr;
+    RefPtr document = frame ? frame->document() : nullptr;
+    // the body itself may be gone, nikkansports.com
+    RefPtr body = document && document->identifier() == asked ? document->documentElement() : nullptr;
+    // what a form was sent to is never loaded twice
+    if (!body || !document->loader() || document->loader()->request().httpMethod() != "GET"_s)
+        return;
+    // who taps on a page that shows nothing still waits for it. further down, with a field open or something written it stays
+    bool used = document->hasHadUserInteraction() || core->last_input_ms.load() != touched;
+    if (used) {
+        if (RefPtr view = document->view(); view && view->scrollPosition().y() > view->layoutHeight())
+            return;
+        if (is<HTMLTextFormControlElement>(document->focusedElement()))
+            return;
+        for (auto& node : composedTreeDescendants(*document)) {
+            if (RefPtr field = dynamicDowncast<HTMLTextFormControlElement>(node); field && field->wasEverChangedByUserEdit())
+                return;
+        }
+    }
+    if (look == Look::White) {
+        if (!hasLittleText(*body, 0) || document->cachedResourceLoader().requestCount())
+            return;
+        auto picture = document->querySelector("img,svg,video,canvas,input"_s);
+        if (picture.hasException() || picture.releaseReturnValue() || !firstScreenIsBlank(*document, 0))
+            return;
+    } else if (look == Look::Early) {
+        // docusign.com lays a white sheet over all of it until its script is there
+        if (document->cachedResourceLoader().requestCount() || !firstScreenIsBlank(*document, 0))
+            return;
+    } else {
+        bool sparse = !used && hasLittleText(*body) && !showsSomething(*document);
+        if (!sparse && !firstScreenIsBlank(*document, ramSize() < 700 * MB ? 0 : 3))
+            return;
+    }
+    // pictures that take turns fade out for a moment, instructure.com
+    if (!again) {
+        RunLoop::mainSingleton().dispatchAfter(1200_ms, [=] { lookForEmptyPage(page, asked, touched, look, true); });
+        return;
+    }
+    core->empty_input_ms = touched;
+    core->empty_page = used ? 2 : 1;
+    yozora_log(YOZORA_LOG_INFO, "script", "the page stays empty without its large scripts");
+}
+
 void noteEmptyPage(yozora_core& core)
 {
     // small scripts may still bring something, a page with a logo gets more time than a white one. adobe.com asks for its large ones after it has loaded
     for (int seconds : { 2, 4, 7, 14 }) {
-        bool white = seconds == 2, early = seconds == 4;
         RefPtr shown = core.page->localMainFrame() ? core.page->localMainFrame()->document() : nullptr;
         if (!shown)
             return;
-        RunLoop::mainSingleton().dispatchAfter(Seconds(seconds), [white, early, page = WeakPtr { *core.page }, asked = shown->identifier(), touched = core.last_input_ms.load()] {
-            auto* core = page ? yozora_core_for_page(page.get()) : nullptr;
-            RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && core->skipped_scripts.load() && !core->empty_page ? page->localMainFrame() : nullptr;
-            RefPtr document = frame ? frame->document() : nullptr;
-            // the body itself may be gone, nikkansports.com
-            RefPtr body = document && document->identifier() == asked ? document->documentElement() : nullptr;
-            // somebody uses it, so there is something. what a form was sent to is never loaded twice
-            if (!body || document->hasHadUserInteraction() || core->last_input_ms.load() != touched || !document->loader() || document->loader()->request().httpMethod() != "GET"_s)
-                return;
-            if (white) {
-                if (!hasLittleText(*body, 0) || document->cachedResourceLoader().requestCount())
-                    return;
-                auto picture = document->querySelector("img,svg,video,canvas,input"_s);
-                if (picture.hasException() || picture.releaseReturnValue() || !firstScreenIsBlank(*document, 0))
-                    return;
-            } else if (early) {
-                // docusign.com lays a white sheet over all of it until its script is there
-                if (document->cachedResourceLoader().requestCount() || !firstScreenIsBlank(*document, 0))
-                    return;
-            } else {
-                bool sparse = hasLittleText(*body) && !showsSomething(*document);
-                if (!sparse && !firstScreenIsBlank(*document, ramSize() < 700 * MB ? 0 : 3))
-                    return;
-            }
-            core->empty_page = true;
-            yozora_log(YOZORA_LOG_INFO, "script", "the page stays empty without its large scripts");
+        RunLoop::mainSingleton().dispatchAfter(Seconds(seconds), [look = seconds == 2 ? Look::White : seconds == 4 ? Look::Early : Look::Late, page = WeakPtr { *core.page }, asked = shown->identifier(), touched = static_cast<long long>(core.last_input_ms.load())] {
+            lookForEmptyPage(page, asked, touched, look, false);
         });
     }
 }
@@ -930,7 +965,8 @@ extern "C" int yozora_large_scripts_site(const char* host)
 
 extern "C" int yozora_core_empty_page(yozora_core* core)
 {
-    return core && core->empty_page.load() ? 1 : 0;
+    int empty = core ? core->empty_page.load() : 0;
+    return empty == 1 && core->last_input_ms.load() != core->empty_input_ms.load() ? 2 : empty;
 }
 
 extern "C" unsigned yozora_core_skipped_scripts(yozora_core* core)
