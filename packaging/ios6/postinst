@@ -8,5 +8,6 @@ launchctl list | grep -q com.aronsz26.webkit6.diagnostics || launchctl load /Lib
 # from builds before the package
 rm -f $D/fonts/AppleColorEmoji.ttf $D/NOTICE-Emoji.txt
 launchctl list | grep -q com.aronsz26.webkit6.relay || echo "Restart the iPhone once, videos need it."
+launchctl list | grep -q com.aronsz26.webkit6.diagnostics || echo "Restart the iPhone once, diagnostics start with it."
 echo "Close Safari and your other apps in the app switcher and open them again."
 exit 0
