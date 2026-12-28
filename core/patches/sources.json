@@ -1477,6 +1477,11 @@
       "path": "Source/WebCore/fileapi/BlobBuilder.h",
       "before": "0778f9adf2d41f4ef7a9b0d08ec8fe5eb9e4fcc76dd4f65f94da805dcd26668a",
       "after": "5b251009f1cce276cff32c9487bffcc884d02c2f4933170bca2495c4141da0a2"
+    },
+    {
+      "path": "Source/WebCore/dom/Document.cpp",
+      "before": "e19239bfa7039c6be4fb65bbcab6aeab98d21b0397d3c9aa755f7d56c322c795",
+      "after": "3dcb9a730457daee84d1a40b23a53e908b328332c1f7f54de4d584d52cbd7044"
     }
   ],
   "webkit-ios6-pictures": [

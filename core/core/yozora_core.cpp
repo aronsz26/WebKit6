@@ -86,6 +86,7 @@
 #include "ProcessWarming.h"
 #include "ResourceRequest.h"
 #include "Settings.h"
+#include <JavaScriptCore/DeferGCInlines.h>
 #include <JavaScriptCore/HeapSnapshotBuilder.h>
 #include <wtf/FilePrintStream.h>
 #include <JavaScriptCore/InitializeThreading.h>
@@ -4133,6 +4134,7 @@ static void log_memory_kinds()
 }
 #endif
 
+#if defined(__APPLE__)
 // what the allocator has out, by size of the pieces, and what its half empty pages keep beside that
 extern "C" {
 struct mi_heap_s;
@@ -4159,6 +4161,7 @@ static void log_heap()
             std::fprintf(stderr, "HEAP pieces up to %zu: %zu MB used of %zu MB, %zu pieces\n", size_t(1) << bucket, used[bucket] >> 20, committed[bucket] >> 20, pieces[bucket]);
     }
 }
+#endif
 
 // what keeps what alive, for tools/heap_roots.py. YOZORA_HEAP_DUMP names the file
 static void dump_heap(const char* path)
@@ -4176,6 +4179,7 @@ static void dump_heap(const char* path)
 extern "C" void yozora_log_memory(void)
 {
     YozoraCoreThread::post([] {
+        release_memory_on_core(false);
         for (auto& [key, value] : PerformanceLogging::memoryUsageStatistics(ShouldIncludeExpensiveComputations::Yes))
             std::fprintf(stderr, "HOLDS %s %zu\n", key.characters(), value);
         std::fprintf(stderr, "HOLDS cores %u\n", static_cast<unsigned>(live_cores().size()));
@@ -4187,9 +4191,9 @@ extern "C" void yozora_log_memory(void)
         std::fprintf(stderr, "CACHE pictures %lld in %d, scripts %lld in %d, styles %lld, fonts %lld\n", static_cast<long long>(cached.images.size), cached.images.count, static_cast<long long>(cached.scripts.size), cached.scripts.count, static_cast<long long>(cached.cssStyleSheets.size), static_cast<long long>(cached.fonts.size));
         if (auto* path = std::getenv("YOZORA_HEAP_DUMP"))
             dump_heap(path);
-        log_heap();
         std::fprintf(stderr, "SKIA %zu\n", SkGraphics::GetResourceCacheTotalBytesUsed() + SkGraphics::GetFontCacheUsed());
 #if defined(__APPLE__)
+        log_heap();
         log_memory_kinds();
 #endif
     });

@@ -1495,3 +1495,16 @@
  };
  
  } // namespace WebCore
+--- a/Source/WebCore/dom/Document.cpp
++++ b/Source/WebCore/dom/Document.cpp
+@@ -1007,6 +1007,10 @@
+ 
+     m_documentFragmentForInnerOuterHTML = nullptr;
+     m_frameMemoryMonitor = nullptr;
++#if PLATFORM(YOZORA)
++    // a kept answer of querySelectorAll holds elements and they hold the document, a closed page stayed whole
++    clearQuerySelectorAllResults();
++#endif
+ 
+     auto localIntersectionObservers = m_localIntersectionObservers;
+     for (auto& weakLocalIntersectionObserver : localIntersectionObservers) {

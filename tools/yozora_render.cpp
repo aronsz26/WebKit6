@@ -536,10 +536,47 @@ int main(int argc, char** argv)
                 yozora_core_stats peer_stats;
                 yozora_core_read_stats(peer.get(), &peer_stats);
                 std::fprintf(stderr, "yozora-render: second tab title %s passes %lld\n", yozora_core_title(peer.get()), peer_stats.ticks);
-                if (!yozora_core_set_suspended(peer.get(), 1)) {
+                // what a page leaves behind needs time to come up
+                if (const char* stay = std::getenv("YOZORA_RENDER_TAB_MS")) {
+                    // and an interface that plays its videos
+                    auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(std::atol(stay));
+                    while (std::chrono::steady_clock::now() < until) {
+                        yozora_media_request request;
+                        while (yozora_core_take_media(peer.get(), &request)) {
+                            auto answer = [&](yozora_media_event_kind kind, double value, double extra) { yozora_core_media_event(peer.get(), request.id, kind, value, extra); };
+                            if (request.command == YOZORA_MEDIA_OPEN) {
+                                answer(YOZORA_MEDIA_DURATION, 6, 0);
+                                answer(YOZORA_MEDIA_SIZE, 320, 180);
+                                answer(YOZORA_MEDIA_READY, 1, 0);
+                                answer(YOZORA_MEDIA_FRAME, 1, 0);
+                                answer(YOZORA_MEDIA_BUFFERED, 0, 6);
+                            } else if (request.command == YOZORA_MEDIA_PLAY)
+                                answer(YOZORA_MEDIA_PLAYING, 0, 0);
+                            else if (request.command == YOZORA_MEDIA_PAUSE)
+                                answer(YOZORA_MEDIA_PAUSED, 0, 0);
+                        }
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                }
+                if (std::getenv("YOZORA_RENDER_TAB_MS"))
+                    std::fprintf(stderr, "yozora-render: second tab title at the end %s\n", yozora_core_title(peer.get()));
+                // safari hides a tab before it lets it rest
+                if (std::getenv("YOZORA_RENDER_TAB_MS")) {
+                    yozora_core_set_visible(peer.get(), 0);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+                }
+                if (!yozora_core_set_suspended(peer.get(), 1) && !std::getenv("YOZORA_RENDER_TAB_MS")) {
                     std::fputs("yozora-render: second tab could not suspend before teardown\n", stderr);
                     return 1;
                 }
+            } else if (action == "memory") {
+                // garbage of a tab that is gone goes in more than one round
+                for (int round = 0; round < 3; ++round) {
+                    yozora_core_release_memory(core);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+                }
+                yozora_log_memory();
+                std::this_thread::sleep_for(std::chrono::milliseconds(700));
             } else if (action == "private:0" || action == "private:1") {
                 // tabs that open from now on belong to the private session, or to the profile again
                 yozora_set_private_session(action.back() == '1');
