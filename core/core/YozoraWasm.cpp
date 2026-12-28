@@ -20,6 +20,7 @@
 #include <JavaScriptCore/VM.h>
 #include <JavaScriptCore/VMTraps.h>
 #include <wtf/CPUTime.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -73,6 +74,7 @@ struct Owner {
 };
 
 struct Extern {
+    uint32_t id;
     JSC::JSValue value;
     Owner owner;
 };
@@ -93,7 +95,9 @@ struct ThreadState {
     JSContextRef current { nullptr };
     JSC::JSValue pending;
     bool has_pending { false };
+    // by id, and an id is never used twice: something that is left may still have it
     std::vector<Extern> externs;
+    uint32_t last_extern { 0 };
     std::unordered_set<Host*> hosts;
     std::unordered_map<JSC::JSCell*, uint32_t> extern_ids;
     std::vector<JSC::JSValue> to_unprotect;
@@ -306,6 +310,7 @@ struct Output {
 
 uint32_t intern_extern(JSContextRef ctx, JSValueRef value, JSValueRef* exception)
 {
+    JSC::JSLockHolder lock(::toJS(ctx));
     if (JSValueIsNull(ctx, value))
         return 0;
     auto& state = thread_state();
@@ -317,15 +322,14 @@ uint32_t intern_extern(JSContextRef ctx, JSValueRef value, JSValueRef* exception
         if (found != state.extern_ids.end())
             return found->second;
     }
-    if (state.externs.size() >= max_extern_references) {
+    if (state.externs.size() >= max_extern_references || state.last_extern == UINT32_MAX) {
         raise_status(ctx, exception, "range", "too many external references");
         return 0;
     }
-    // the engine counts no references of this kind, so a value that went in stays alive for the thread,
-    // bounded by the cap, objects once each
+    // the engine counts no references of this kind, so a value that went in stays for the page, bounded by the cap, objects once each
     JSC::gcProtect(js);
-    state.externs.push_back({ js, Owner(global) });
-    uint32_t id = static_cast<uint32_t>(state.externs.size());
+    uint32_t id = ++state.last_extern;
+    state.externs.push_back({ id, js, Owner(global) });
     if (cell && cell->isObject())
         state.extern_ids[cell] = id;
     return id;
@@ -333,11 +337,12 @@ uint32_t intern_extern(JSContextRef ctx, JSValueRef value, JSValueRef* exception
 
 JSValueRef extern_value(JSContextRef ctx, uint32_t id)
 {
-    auto& state = thread_state();
-    if (!id || id > state.externs.size())
+    JSC::JSLockHolder lock(::toJS(ctx));
+    auto& externs = thread_state().externs;
+    auto found = std::lower_bound(externs.begin(), externs.end(), id, [](const Extern& item, uint32_t wanted) { return item.id < wanted; });
+    if (found == externs.end() || found->id != id)
         return JSValueMakeNull(ctx);
-    auto value = state.externs[id - 1].value;
-    return value ? ::toRef(::toJS(ctx), value) : JSValueMakeNull(ctx);
+    return ::toRef(::toJS(ctx), found->value);
 }
 
 void put_slot(JSContextRef ctx, Output& out, uint8_t type, yozora_wasm_slot slot)
@@ -482,6 +487,7 @@ struct Entry {
         : state(thread_state())
         , previous(state.current)
     {
+        JSC::JSLockHolder lock(::toJS(ctx));
         drain_unprotect(state);
         if (!state.context)
             state.context = yozora_wasm_context_create();
@@ -796,6 +802,7 @@ NATIVE(native_instantiate)
                 drop_made();
                 return raise_status(ctx, exception, "link", "a function import needs a function");
             } else {
+                JSC::JSLockHolder lock(::toJS(ctx));
                 auto* host = new Host;
                 host->function = ::toJS(::toJS(ctx), value);
                 host->owner = Owner(::toJS(ctx));
@@ -1273,18 +1280,14 @@ void yozora_wasm_forget(JSC::VM& vm)
             host->function = { };
         }
     }
-    bool used = false;
-    for (auto& item : state.externs) {
-        if (item.value && item.owner.gone()) {
-            if (item.value.isCell())
-                state.extern_ids.erase(item.value.asCell());
-            JSC::gcUnprotect(item.value);
-            item.value = { };
-        }
-        used |= !!item.value;
-    }
-    if (!used)
-        state.externs = { };
+    std::erase_if(state.externs, [&](const Extern& item) {
+        if (!item.owner.gone())
+            return false;
+        if (item.value.isCell())
+            state.extern_ids.erase(item.value.asCell());
+        JSC::gcUnprotect(item.value);
+        return true;
+    });
 }
 
 extern "C" int yozora_wasm_js_install(JSContextRef ctx)
