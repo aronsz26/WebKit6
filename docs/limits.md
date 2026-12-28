@@ -12,7 +12,7 @@ every number here is in the code, the file is named so it can be changed. a limi
 
 ## storage
 
-- local storage 5 MB per origin (`YozoraStorage.cpp`)
+- local storage 5 MB per origin, written two seconds after a change, one copy at a time (`YozoraStorage.cpp`)
 - cache storage 32 MB of response bodies for all caches of all sites together, the private session has its own, in memory for the life of the app (`YozoraCacheStorage.cpp`)
 - http cache 64 MB, one response up to 4 MB, its headers up to 16 KB (`yozora_httpcache.h`), 4 MB may wait for the writer
 - bytecode cache 64 MB, a script of 16 KB or more, 6 to 24 MB may wait for the writer, by the memory of the phone
@@ -37,6 +37,7 @@ every number here is in the code, the file is named so it can be changed. a limi
 - an animation holds at most 2048 keyframes (a transform that turns is sampled into up to 32 per segment)
 - up to 8 media players per page. ordinary videos get 2 slots on the 4S and 3 on the iPhone 5. audio and MediaSource do not count toward this smaller limit
 - the script watchdog checks after 6 seconds on both phones. exceptions apply. see `core/core/YozoraScriptLimits.cpp`
+- a style sheet of up to 10 MB on the 4S and 16 MB on the iPhone 5 (`CachedCSSStyleSheet.cpp`), from 256 KB on it is read in parts of 128 KB
 - a large script runs in the page and in two of its frames, further frames go without it
 - a YouTube player in another site is replaced by the picture of the video when its scripts were left out, a tap opens it on YouTube
 - the parser keeps the thread at most 100 ms before it lets a pass, a tap or a timer through
@@ -51,7 +52,7 @@ every number here is in the code, the file is named so it can be changed. a limi
 ## webassembly
 
 - a module of 64 MB, a table of 10 million elements, 1 million functions, a call depth of 20000, 16 results, 1000 parameters. a memory has no cap below the 4 GiB of the specification, the system decides
-- one million external references per thread
+- one million external references per thread, they go with the page that gave them
 
 ## blocker
 
