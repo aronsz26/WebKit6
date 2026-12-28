@@ -4,6 +4,7 @@
 #include <wtf/URL.h>
 
 namespace WebCore {
+class JSDOMGlobalObject;
 class Page;
 }
 
@@ -29,6 +30,12 @@ void reset(yozora_core&);
 void fillPictures(yozora_core&);
 // ends a script that keeps the page for longer than the time limit. once, after the vm exists
 void installTimeLimit();
+// asks for the script that runs right now
+bool endsNow();
+// webassembly of a page nobody has touched yet gets some seconds in all, however it cuts them up. rottentomatoes.com looks for robots with it for a minute.
+// `seconds` were worked in a call that is over, `running` in the one that is not
+void wasmWorked(WebCore::JSDOMGlobalObject*, double seconds);
+bool wasmIsOver(WebCore::JSDOMGlobalObject*, double running);
 // the page has loaded: when its own framework gives up over an error, all that is left is one line of text. what the server had sent was the whole
 // page, so it comes again without scripts
 void noteGivenUp(yozora_core&);

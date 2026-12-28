@@ -1,5 +1,6 @@
 #include "config.h"
 #include "YozoraWasm.h"
+#include "YozoraScriptLimits.h"
 #include "yozora_wasm.h"
 #include "darwin/yozora_tls_slot.h"
 #include "JSDOMConvertBufferSource.h"
@@ -13,6 +14,7 @@
 #include <JavaScriptCore/Protect.h>
 #include <JavaScriptCore/VM.h>
 #include <JavaScriptCore/VMTraps.h>
+#include <wtf/CPUTime.h>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -412,10 +414,26 @@ bool get_slot(Cursor& in, uint8_t type, yozora_wasm_slot& slot, JSValueRef* exce
     }
 }
 
+// when the call that is not inside of another one began, in seconds of the core thread
+double outer_began { 0 };
+WebCore::JSDOMGlobalObject* outer_global { nullptr };
+
 int interrupt_hook(void* user)
 {
+    if (isMainThread() && outer_global && YozoraScriptLimits::wasmIsOver(outer_global, CPUTime::forCurrentThread().seconds() - outer_began))
+        return true;
     auto* vm = static_cast<JSC::VM*>(user);
-    return vm->hasTerminationRequest() || vm->traps().needHandling(JSC::VMTraps::NeedTermination);
+    if (vm->hasTerminationRequest() || vm->traps().needHandling(JSC::VMTraps::NeedTermination))
+        return true;
+    // the six seconds are over, but the vm only looks when it is back in a script. truecaller.com stood for half a minute
+    if (!vm->traps().needHandling(JSC::VMTraps::NeedWatchdogCheck) || !isMainThread())
+        return false;
+    static MonotonicTime asked;
+    auto now = MonotonicTime::now();
+    if (now - asked < 1_s)
+        return false;
+    asked = now;
+    return YozoraScriptLimits::endsNow();
 }
 
 // every script call into the engine goes through one of these: it makes the thread context, notes which
@@ -437,9 +455,20 @@ struct Entry {
         if (!ok)
             return;
         state.current = ctx;
+        if (!previous && isMainThread()) {
+            outer_global = dynamicDowncast<WebCore::JSDOMGlobalObject>(::toJS(ctx));
+            outer_began = CPUTime::forCurrentThread().seconds();
+        }
         yozora_wasm_context_set_interrupt(state.context, interrupt_hook, &::toJS(ctx)->vm());
     }
-    ~Entry() { state.current = previous; }
+    ~Entry()
+    {
+        if (ok && !previous && isMainThread()) {
+            YozoraScriptLimits::wasmWorked(outer_global, CPUTime::forCurrentThread().seconds() - outer_began);
+            outer_global = nullptr;
+        }
+        state.current = previous;
+    }
 };
 
 void keep_pending(JSContextRef ctx, JSValueRef exception)
@@ -865,6 +894,10 @@ NATIVE(native_call)
         return raise_status(ctx, exception, "range", "out of memory");
     yozora_wasm_slot results[YOZORA_WASM_MAX_RESULTS] = {};
     char error[256] = "";
+    // many short calls count as much as a long one, the clock is asked now and then
+    static unsigned calls;
+    if (isMainThread() && !(++calls & 63) && YozoraScriptLimits::wasmIsOver(outer_global, CPUTime::forCurrentThread().seconds() - outer_began))
+        return raise_status(ctx, exception, "runtime", "execution was terminated");
     auto status = yozora_wasm_call(entry.state.context, function, arguments.data(), results, error, sizeof(error));
     return finish_call(ctx, exception, status, error, type.results, type.nresults, results);
 }

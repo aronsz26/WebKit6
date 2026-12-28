@@ -6,6 +6,7 @@
 #include "../yozora_font_unpack.h"
 #include "../yozora_log.h"
 #include "CommonVM.h"
+#include "JSDOMGlobalObject.h"
 #include "CachedResourceLoader.h"
 #include "ContainerNodeInlines.h"
 #include "DOMWrapperWorld.h"
@@ -13,9 +14,13 @@
 #include "DocumentPage.h"
 #include "DocumentResourceLoader.h"
 #include "DocumentView.h"
+#include "ElementChildIteratorInlines.h"
 #include "ElementTraversal.h"
 #include "HTMLBodyElement.h"
 #include "HTMLElement.h"
+#include "HTMLHeadElement.h"
+#include "HTMLLinkElement.h"
+#include "LinkRelAttribute.h"
 #include "HTMLNames.h"
 #include "LocalFrameInlines.h"
 #include "LocalFrameView.h"
@@ -28,6 +33,7 @@
 #include <JavaScriptCore/JSLock.h>
 #include <JavaScriptCore/VM.h>
 #include <JavaScriptCore/Watchdog.h>
+#include <wtf/CPUTime.h>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/RAMSize.h>
 #include <wtf/RunLoop.h>
@@ -238,6 +244,24 @@ static bool asksAboutCookies(const URL& script)
     return false;
 }
 
+// the domain a page takes its style sheets from is its own too, whatever it is called: sinaimg.cn for sina.cn. the ones that serve everybody are not
+static bool isStyleHost(Document& document, const URL& script)
+{
+    RegistrableDomain domain { script };
+    for (auto shared : { "jsdelivr.net"_s, "cloudflare.com"_s, "googleapis.com"_s, "gstatic.com"_s, "google.com"_s, "googletagmanager.com"_s, "unpkg.com"_s, "bootstrapcdn.com"_s, "jquery.com"_s, "typekit.net"_s, "fontawesome.com"_s, "facebook.net"_s, "hsforms.net"_s, "usercentrics.eu"_s }) {
+        if (domain.string() == shared)
+            return false;
+    }
+    RefPtr head = document.head();
+    if (!head)
+        return false;
+    for (Ref link : childrenOfType<HTMLLinkElement>(*head)) {
+        if (LinkRelAttribute(document, link->rel()).isStyleSheet && domain.matches(link->href()))
+            return true;
+    }
+    return false;
+}
+
 // from the site itself or from a host that carries its name: telex.hu, img.chefkoch-cdn.de, github.githubassets.com. the dialog about cookies may come
 // from there too, cmp.heise.de, and is not what the page is read for
 static bool isOwnScript(Page* page, const URL& firstParty, const URL& script)
@@ -252,13 +276,15 @@ static bool isOwnScript(Page* page, const URL& firstParty, const URL& script)
         return true;
     auto name = StringView { domain.string() };
     name = name.left(name.find('.'));
-    if (name.length() < 3)
-        return false;
-    for (auto label : script.host().split('.')) {
-        if (label.startsWithIgnoringASCIICase(name))
-            return true;
+    if (name.length() >= 3) {
+        for (auto label : script.host().split('.')) {
+            if (label.startsWithIgnoringASCIICase(name))
+                return true;
+        }
     }
-    return false;
+    RefPtr frame = page ? page->localMainFrame() : nullptr;
+    RefPtr document = frame ? frame->document() : nullptr;
+    return document && isStyleHost(*document, script);
 }
 
 // a page that is nothing but the question about cookies, derstandard.at/consent, has no other way on than its dialog. on pages that show their text
@@ -280,6 +306,10 @@ bool refuses(Page* page, const URL& firstParty, size_t bytes, size_t counted, co
         return false;
     use_device_limits();
     auto* core = page ? yozora_core_for_page(page) : nullptr;
+    // jutarnji.hr computes for a minute with small scripts of thirty others and answers no finger. what comes late is not what the page is read for
+    static const double patience = ramSize() < 700 * MB ? 18 : ramSize() < 1700 * MB ? 14 : 0;
+    if (!counted && patience && core && core->state == YOZORA_LOAD_LOADING && core->cpu_at_commit && CPUTime::forCurrentThread().seconds() - core->cpu_at_commit > patience && !isOwnScript(page, firstParty, script))
+        return !allowed(page, firstParty);
     size_t taken = core && core->script_bytes > counted ? core->script_bytes - counted : 0;
     if (bytes <= script_limit.load() && taken + bytes <= page_limit.load())
         return false;
@@ -361,11 +391,26 @@ bool refusedBefore(Page* page, const URL& script)
     return core && core->refused_scripts.contains(script.string()) && !allowed(page, { });
 }
 
+static yozora_core* wasmCore(JSDOMGlobalObject* global)
+{
+    auto* document = global ? dynamicDowncast<Document>(global->scriptExecutionContext()) : nullptr;
+    return document && document->page() ? yozora_core_for_page(document->page()) : nullptr;
+}
+
+void wasmWorked(JSDOMGlobalObject* global, double seconds)
+{
+    if (auto* core = wasmCore(global))
+        core->wasm_seconds += seconds;
+}
+
 void reset(yozora_core& core)
 {
     core.refused_scripts.clear();
     core.script_bytes = 0;
     core.own_script_bytes = 0;
+    core.cpu_at_commit = CPUTime::forCurrentThread().seconds();
+    core.input_at_commit = core.last_input_ms.load();
+    core.wasm_seconds = 0;
     core.empty_page = false;
     core.had_content = false;
     core.skipped_scripts = 0;
@@ -547,28 +592,44 @@ static bool showsSomething(Document& document)
     return false;
 }
 
+static bool showsByItself(Element& element)
+{
+    if (element.isSVGElement())
+        return true;
+    for (auto tag : { "IMG"_s, "VIDEO"_s, "CANVAS"_s, "INPUT"_s, "BUTTON"_s, "TEXTAREA"_s, "SELECT"_s, "IFRAME"_s, "OBJECT"_s }) {
+        if (equalIgnoringASCIICase(element.localName(), tag))
+            return true;
+    }
+    for (RefPtr child = element.firstChild(); child; child = child->nextSibling()) {
+        if (child->isTextNode() && !child->nodeValue().containsOnly<isASCIIWhitespace>())
+            return true;
+    }
+    auto* renderer = element.renderer();
+    return renderer && Style::hasImageInAnyLayer(renderer->style().backgroundLayers());
+}
+
 // the text can be there and not be shown: github.com waits for a script with 2900 letters under a white screen. looks at points of the first screen
-// under the bar that nearly all pages have at the top
-static bool firstScreenIsBlank(Document& document)
+// under the bar that nearly all pages have at the top. t-online.de lays an empty link over every picture, so it looks through what has no color
+static bool firstScreenIsBlank(Document& document, unsigned most)
 {
     RefPtr view = document.view();
-    if (!view)
+    if (!view || !document.hasLivingRenderTree() || view->layoutWidth() <= 0 || view->layoutHeight() <= 0)
         return false;
     constexpr int columns = 8, rows = 14;
     unsigned seen = 0;
     for (int i = columns * 2; i < columns * rows; ++i) {
-        RefPtr element = document.elementFromPoint((i % columns + 0.5) * view->layoutWidth() / columns, (i / columns + 0.5) * view->layoutHeight() / rows);
-        if (!element)
-            continue;
-        bool shows = false;
-        for (auto tag : { "IMG"_s, "VIDEO"_s, "CANVAS"_s, "INPUT"_s, "BUTTON"_s, "TEXTAREA"_s, "SELECT"_s, "IFRAME"_s, "OBJECT"_s })
-            shows = shows || equalIgnoringASCIICase(element->localName(), tag);
-        for (RefPtr child = element->firstChild(); child && !shows; child = child->nextSibling())
-            shows = child->isTextNode() && !child->nodeValue().containsOnly<isASCIIWhitespace>();
-        if (!shows)
-            continue;
-        if (shows && isSeen(*element) && ++seen > 3)
-            return false;
+        for (auto& element : document.elementsFromPoint((i % columns + 0.5) * view->layoutWidth() / columns, (i / columns + 0.5) * view->layoutHeight() / rows)) {
+            if (!isSeen(element))
+                continue;
+            if (showsByItself(element)) {
+                if (++seen > most)
+                    return false;
+                break;
+            }
+            // nothing below this one comes through
+            if (auto* renderer = element->renderer(); renderer && renderer->style().visitedDependentBackgroundColor().alphaAsFloat() > 0.9f)
+                break;
+        }
     }
     return true;
 }
@@ -576,12 +637,12 @@ static bool firstScreenIsBlank(Document& document)
 void noteEmptyPage(yozora_core& core)
 {
     // small scripts may still bring something, a page with a logo gets more time than a white one. adobe.com asks for its large ones after it has loaded
-    for (int seconds : { 2, 7, 14 }) {
-        bool white = seconds == 2;
+    for (int seconds : { 2, 4, 7, 14 }) {
+        bool white = seconds == 2, early = seconds == 4;
         RefPtr shown = core.page->localMainFrame() ? core.page->localMainFrame()->document() : nullptr;
         if (!shown)
             return;
-        RunLoop::mainSingleton().dispatchAfter(Seconds(seconds), [white, page = WeakPtr { *core.page }, asked = shown->identifier(), touched = core.last_input_ms.load()] {
+        RunLoop::mainSingleton().dispatchAfter(Seconds(seconds), [white, early, page = WeakPtr { *core.page }, asked = shown->identifier(), touched = core.last_input_ms.load()] {
             auto* core = page ? yozora_core_for_page(page.get()) : nullptr;
             RefPtr frame = core && core->state == YOZORA_LOAD_COMPLETE && core->skipped_scripts.load() && !core->empty_page ? page->localMainFrame() : nullptr;
             RefPtr document = frame ? frame->document() : nullptr;
@@ -593,10 +654,17 @@ void noteEmptyPage(yozora_core& core)
                 if (!body->innerText().containsOnly<isASCIIWhitespace>() || document->cachedResourceLoader().requestCount())
                     return;
                 auto picture = document->querySelector("img,svg,video,canvas,input"_s);
-                if (picture.hasException() || picture.releaseReturnValue())
+                if (picture.hasException() || picture.releaseReturnValue() || !firstScreenIsBlank(*document, 0))
                     return;
-            } else if ((!hasLittleText(*body) || showsSomething(*document)) && (ramSize() < 700 * MB || !firstScreenIsBlank(*document)))
-                return;
+            } else if (early) {
+                // docusign.com lays a white sheet over all of it until its script is there
+                if (document->cachedResourceLoader().requestCount() || !firstScreenIsBlank(*document, 0))
+                    return;
+            } else {
+                bool sparse = hasLittleText(*body) && !showsSomething(*document);
+                if (!sparse && !firstScreenIsBlank(*document, ramSize() < 700 * MB ? 0 : 3))
+                    return;
+            }
             core->empty_page = true;
             yozora_log(YOZORA_LOG_INFO, "script", "the page stays empty without its large scripts");
         });
@@ -640,7 +708,8 @@ void noteGivenUp(yozora_core& core)
             RefPtr root = contentRoot(*document);
             if (!core->had_content || !root || root->firstElementChild()) {
                 auto text = body->innerText();
-                if (text.length() > 400 || !text.contains("client-side exception has occurred"_s))
+                // version 16 says it with "This page couldn't load", costco.com and ubisoft.com
+                if (text.length() > 400 || (!text.contains("client-side exception has occurred"_s) && !text.contains("Reload to try again, or go back"_s)))
                     return;
             }
             yozora_log(YOZORA_LOG_INFO, "script", "the page gave up over an error, it comes again without scripts");
@@ -656,6 +725,18 @@ void tabWaits(bool waits)
         ++waiting_tabs;
     else
         --waiting_tabs;
+}
+
+bool endsNow() { return should_end(nullptr, nullptr, nullptr); }
+
+bool wasmIsOver(JSDOMGlobalObject* global, double running)
+{
+    static const double most = ramSize() < 1700 * MB ? 8 : 0;
+    auto* core = most ? wasmCore(global) : nullptr;
+    if (!core || core->wasm_seconds + running < most || !limiting.load() || core->last_input_ms.load() != core->input_at_commit || allowed(core->page.get(), { }))
+        return false;
+    yozora_log(YOZORA_LOG_INFO, "script", "webassembly ran for more than %.0f s and was ended", most);
+    return true;
 }
 
 void installTimeLimit()
