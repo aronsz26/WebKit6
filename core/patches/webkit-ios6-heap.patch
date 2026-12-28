@@ -718,8 +718,8 @@
  
  void CachedCSSStyleSheet::finishLoading(const FragmentedSharedBuffer* data, const NetworkLoadMetrics& metrics)
  {
-+    // lg.com has one of 9.6 mb: 19 mb as text and 40 mb of tokens in one piece
-+    if (data && data->size() > (ramSize() < 700 * MB ? 4 : 16) * MB) [[unlikely]] {
++    // it is there twice while it is read, as bytes and as text. instructure.com has one of 6 mb, lg.com one of 9.6
++    if (data && data->size() > (ramSize() < 700 * MB ? 10 : 16) * MB) [[unlikely]] {
 +        fprintf(stderr, "yozora: a style sheet of %zu KB is too large for this phone\n", data->size() / 1024);
 +        data = nullptr;
 +    }
