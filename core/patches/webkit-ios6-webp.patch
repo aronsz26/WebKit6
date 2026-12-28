@@ -73,7 +73,32 @@
  #include <wtf/UniqueArray.h>
  
  namespace WebCore {
-@@ -148,6 +149,11 @@
+@@ -47,6 +48,7 @@
+ 
+ void WEBPImageDecoder::setData(const FragmentedSharedBuffer& data, bool allDataReceived)
+ {
++    Locker locker { m_lock };
+     if (failed())
+         return;
+ 
+@@ -56,12 +58,14 @@
+     // m_headerParsed to true, so the call to parseHeader() at the end won't do anything. If the size
+     // is available, then parseHeader() is only called once.
+     m_headerParsed = false;
+-    ScalableImageDecoder::setData(data, allDataReceived);
+-    parseHeader();
++    setDataLocked(data, allDataReceived);
++    if (!failed())
++        parseHeader();
+ }
+ 
+ RepetitionCount WEBPImageDecoder::repetitionCount() const
+ {
++    Locker locker { m_lock };
+     if (failed())
+         return RepetitionCountOnce;
+ 
+@@ -148,6 +152,11 @@
          return;
      }
  
@@ -85,7 +110,7 @@
      m_frameBufferCache.resize(m_frameCount);
  
      // It is a fatal error if all data is received and we have decoded all frames available but the file is truncated.
-@@ -194,8 +200,17 @@
+@@ -194,8 +203,17 @@
      decoderBuffer.u.RGBA.stride = webpFrame.width * sizeof(uint32_t);
      decoderBuffer.u.RGBA.size = decoderBuffer.u.RGBA.stride * webpFrame.height;
      decoderBuffer.is_external_memory = 1;
@@ -105,7 +130,7 @@
      if (!decoderBuffer.u.RGBA.rgba) {
          setFailed();
          return;
-@@ -209,12 +224,18 @@
+@@ -209,12 +227,18 @@
  
      switch (WebPIUpdate(decoder, dataBytes, dataSize)) {
      case VP8_STATUS_OK:
@@ -126,7 +151,7 @@
              buffer.setDecodingStatus(DecodingStatus::Partial);
              break;
          }
-@@ -333,6 +354,8 @@
+@@ -333,6 +357,8 @@
          return;
      }
  
@@ -135,10 +160,12 @@
      m_formatFlags = WebPDemuxGetI(demuxer, WEBP_FF_FORMAT_FLAGS);
      if (!(m_formatFlags & ANIMATION_FLAG))
          m_repetitionCount = WebCore::RepetitionCountNone;
-@@ -349,6 +372,86 @@
-     WebPDemuxDelete(demuxer);
- }
+@@ -347,8 +373,88 @@
+     }
  
+     WebPDemuxDelete(demuxer);
++}
++
 +#if PLATFORM(YOZORA)
 +// a still picture is unpacked at the size it is shown, as jpegs are. wetter.at shows one of 8192 by 4096 in a box of 152 points: that was 128 MB,
 +// and an iphone 4s ended the app
@@ -153,16 +180,16 @@
 +
 +PlatformImagePtr WEBPImageDecoder::createFrameImageAtIndex(size_t index, SubsamplingLevel level, const DecodingOptions& options)
 +{
-+    if (!index && level > SubsamplingLevel::Default && !(m_formatFlags & ANIMATION_FLAG)) {
++    if (!index && level > SubsamplingLevel::Default) {
 +        Locker locker { m_lock };
-+        if (!failed() && isSizeAvailable()) {
++        if (!(m_formatFlags & ANIMATION_FLAG) && !failed() && isSizeAvailable()) {
 +            if (auto image = createScaledFrameImage(level))
 +                return image;
 +        }
 +    }
 +    return ScalableImageDecoder::createFrameImageAtIndex(index, level, options);
-+}
-+
+ }
+ 
 +PlatformImagePtr WEBPImageDecoder::createScaledFrameImage(SubsamplingLevel level)
 +{
 +    assertIsHeld(m_lock);

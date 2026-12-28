@@ -911,7 +911,7 @@
              existsDatabaseFile = false;
 --- a/Source/WebCore/loader/cache/CachedScript.cpp
 +++ b/Source/WebCore/loader/cache/CachedScript.cpp
-@@ -57,6 +57,56 @@
+@@ -57,6 +57,58 @@
      return m_decoder->encoding().name();
  }
  
@@ -952,7 +952,9 @@
 +    for (auto character : characters)
 +        size += character >= 0x80;
 +    Vector<uint8_t> out;
-+    out.reserveInitialCapacity(size);
++    // no room: nothing matches the sum of nothing, the script stays out
++    if (!out.tryReserveInitialCapacity(size))
++        return SharedBuffer::create();
 +    if (m_hadByteOrderMark)
 +        out.appendList({ 0xEF, 0xBB, 0xBF });
 +    for (auto character : characters) {
@@ -968,7 +970,7 @@
  StringView CachedScript::script(ShouldDecodeAsUTF8Only shouldDecodeAsUTF8Only)
  {
      if (!m_data)
-@@ -83,6 +133,26 @@
+@@ -83,6 +135,26 @@
          m_scriptHash = StringHasher::computeHashAndMaskTop8Bits(contiguousData->span());
      }
  
@@ -995,7 +997,7 @@
      if (m_decodingState == DataAndDecodedStringHaveSameBytes)
          return { byteCast<Latin1Character>(contiguousData->span()) };
  
-@@ -170,6 +240,12 @@
+@@ -170,8 +242,19 @@
  
  void CachedScript::finishLoading(const FragmentedSharedBuffer* data, const NetworkLoadMetrics& metrics)
  {
@@ -1007,8 +1009,15 @@
 +#endif
      if (data) {
          m_data = data->makeContiguous();
++#if PLATFORM(YOZORA)
++        // no room for it in one piece, an empty script would count as loaded
++        if (m_data->size() != data->size())
++            return error(DecodeError);
++#endif
          setEncodedSize(data->size());
-@@ -203,6 +279,10 @@
+     } else {
+         m_data = nullptr;
+@@ -203,6 +286,10 @@
          m_wasForceDecodedAsUTF8 = script.m_wasForceDecodedAsUTF8;
          m_decodingState = script.m_decodingState;
          m_decoder = script.m_decoder;
@@ -1067,3 +1076,25 @@
      if (!existingDigest)
          existingDigest = cryptographicDigestForSharedBuffer(algorithm, protect(m_data).get());
      return *existingDigest;
+--- a/Source/WebCore/dom/ScriptElement.cpp
++++ b/Source/WebCore/dom/ScriptElement.cpp
+@@ -483,6 +483,8 @@
+ #if PLATFORM(YOZORA) || defined(YOZORA_DARWIN)
+ // set by the embedder: true for an inline script that is too large for the phone. a script with an address is refused by the loader
+ bool (*yozoraRefusesInlineScript)(Document&, size_t) { nullptr };
++// true for a large one that ran in other frames of the page already
++bool (*yozoraRefusesScriptAgain)(Document&, const URL&, size_t) { nullptr };
+ #endif
+ 
+ void ScriptElement::executeClassicScript(const ScriptSourceCode& sourceCode)
+@@ -508,6 +510,10 @@
+             return;
+ #endif
+     }
++#if PLATFORM(YOZORA) || defined(YOZORA_DARWIN)
++    else if (yozoraRefusesScriptAgain && yozoraRefusesScriptAgain(document, sourceCode.url(), sourceCode.source().length()))
++        return;
++#endif
+ 
+     RefPtr frame = document->frame();
+     if (!frame)

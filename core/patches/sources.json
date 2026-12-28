@@ -1196,7 +1196,7 @@
     {
       "path": "Source/WebCore/platform/image-decoders/webp/WEBPImageDecoder.cpp",
       "before": "7908f306db64e0273ef2b570d4bd3d83afdcba3a0b1c000522866e038f9fc6ee",
-      "after": "e23834f9fae5307f4f222cbb9bfced88b0e092c05860822cb7c8c85f5ab3f8b5"
+      "after": "22a6ccc7b9066c740bd1f2dc7fc3ef0cfe50203786ec8a0a639a6cd5d1b87350"
     }
   ],
   "webkit-ios6-visible": [
@@ -1426,7 +1426,7 @@
     {
       "path": "Source/WebCore/loader/cache/CachedScript.cpp",
       "before": "f81a8eca7ee7e6badc582f0fbe751ee83f3e86cdc13e4018e761380dcc5e89f0",
-      "after": "a81b2cf3e815dabbbbab910968c4a5077235b7b8cdf068eae51f5ee769542dc3"
+      "after": "68971507213fc53c651fe8a7af4c7d5e3fed6bfc98d6d4b3b66ffbd6f34a5d88"
     },
     {
       "path": "Source/WebCore/loader/cache/CachedScript.h",
@@ -1437,6 +1437,11 @@
       "path": "Source/WebCore/loader/cache/CachedResource.cpp",
       "before": "123d5e0d4de8a2014c726af5c3c437bdf3b3d2004c78ca8eab6555e73fa8fb32",
       "after": "603cc4a1fcb12d0adb84baa1504d869d7e118749ba786d3378f6acfadc1f7c2b"
+    },
+    {
+      "path": "Source/WebCore/dom/ScriptElement.cpp",
+      "before": "72177fc7a75f6c55f15638ddb0c89fffb736b928365a221a2cd7350b8fc3dcdb",
+      "after": "001ed9d9b2e6d0370443df3bc7a2d53f8dc46d7ea9bb315b2b494838de212c51"
     }
   ],
   "webkit-ios6-pictures": [
@@ -1488,7 +1493,7 @@
     {
       "path": "Source/WebCore/platform/image-decoders/ScalableImageDecoder.h",
       "before": "9d6249ab04b3c1e2b9f26c7d64ef0f36ae549990c4f899bb799ac31e2e90b6d7",
-      "after": "945c681b10fcbd9615c6699800d9a43f15f6ae14f18c7e0af2b2f667c1431537"
+      "after": "84f941a5b29a1b96b8d09ecd967f2390ecfe10b8f617593da497f91adeb6a38e"
     },
     {
       "path": "Source/WebCore/platform/image-decoders/gif/GIFImageReader.cpp",
@@ -1503,12 +1508,12 @@
     {
       "path": "Source/WebCore/platform/image-decoders/gif/GIFImageDecoder.cpp",
       "before": "729847abc130ce29ee171d0bde69b584619851c05fd7e21a4b3b8eddf09e2613",
-      "after": "c9c8f9bb8a4a41d6b3f9a3106b285bf1cd0b7df0d67684e113bff8df67a1468e"
+      "after": "9fa8a7974901fa325c052e6e00b0c87b095e03f780f59ee23a1e2d7d3731aea0"
     },
     {
       "path": "Source/WebCore/platform/image-decoders/gif/GIFImageDecoder.h",
       "before": "f87ef2cffbb527144f2a4607640338305af5dd690d79c5c04ba063d24d6b6dd0",
-      "after": "e2c6ce19f92dc5b861a2d25dc0d66a8506bbfb6903cac25ef87f8aeeba7a0696"
+      "after": "72d3adf1c10fc5e4ddc303bd7e21c39668e14db9998b2d35104e20ef784ee4c2"
     },
     {
       "path": "Source/WebCore/platform/graphics/BitmapImageSource.cpp",
