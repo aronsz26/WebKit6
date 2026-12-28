@@ -66,6 +66,7 @@
 #include "CachedResource.h"
 #include "MemoryCache.h"
 #include "MemoryRelease.h"
+#include "WorkerThread.h"
 #include "PerformanceLogging.h"
 #include "MediaProducer.h"
 #include "PageConfiguration.h"
@@ -3756,7 +3757,21 @@ extern "C" void yozora_sweep_memory_async(void)
         long long start = steady_ms();
         unsigned before = held_mb();
         release_memory_on_core(false);
-        std::fprintf(stderr, "yozora: memory swept, %u to %u MB in %lld ms\n", before, held_mb(), steady_ms() - start);
+        unsigned left = held_mb();
+        std::fprintf(stderr, "yozora: memory swept, %u to %u MB in %lld ms\n", before, left, steady_ms() - start);
+        // much of it stays: what is it
+        static long long told;
+        auto* vm = script_vm.load();
+        if (vm && left > 180 && start - told > 30000) {
+            told = start;
+            unsigned documents = 0;
+            for (auto& document : Document::allDocuments()) {
+                UNUSED_PARAM(document);
+                ++documents;
+            }
+            std::fprintf(stderr, "yozora: still held by %u tabs, %u documents, %u workers, scripts %u MB, files %u MB\n", static_cast<unsigned>(live_cores().size()), documents,
+                WorkerThread::workerThreadCount(), static_cast<unsigned>(vm->heap.size() >> 20), MemoryCache::singleton().size() >> 20);
+        }
     });
 }
 
