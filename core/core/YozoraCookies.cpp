@@ -28,7 +28,6 @@ pthread_mutex_t path_lock = PTHREAD_MUTEX_INITIALIZER;
 // core thread only, read when the store is created and set by the settings
 bool third_party_blocked { false };
 bool session_created { false };
-bool private_created { false };
 std::atomic<void (*)(const yozora_cookie*, int)> cookie_observer { nullptr };
 std::string& store_path()
 {
@@ -59,15 +58,15 @@ NetworkStorageSession& session()
 
 // private session cookies: an ephemeral id selects the in memory database and no file replaces it, so nothing
 // reaches the profile
+static NetworkStorageSession* private_store;
+
 static NetworkStorageSession& privateSession()
 {
-    static NetworkStorageSession* storage = [] {
-        auto* result = new NetworkStorageSession(PAL::SessionID::generateEphemeralSessionID());
-        result->setCookieAcceptPolicy(third_party_blocked ? CookieAcceptPolicy::OnlyFromMainDocumentDomain : CookieAcceptPolicy::Always);
-        private_created = true;
-        return result;
-    }();
-    return *storage;
+    if (!private_store) {
+        private_store = new NetworkStorageSession(PAL::SessionID::generateEphemeralSessionID());
+        private_store->setCookieAcceptPolicy(third_party_blocked ? CookieAcceptPolicy::OnlyFromMainDocumentDomain : CookieAcceptPolicy::Always);
+    }
+    return *private_store;
 }
 
 NetworkStorageSession& current()
@@ -147,8 +146,11 @@ void clear()
 
 void clearPrivate()
 {
-    if (private_created)
-        privateSession().deleteAllCookies([] { });
+    if (!private_store)
+        return;
+    // every private session gets its own. the empty old one stays, a late answer still points at it and must not end up in the next one
+    private_store->deleteAllCookies([] { });
+    private_store = nullptr;
 }
 
 void setThirdPartyBlocked(bool blocked)
@@ -158,7 +160,7 @@ void setThirdPartyBlocked(bool blocked)
     auto policy = blocked ? CookieAcceptPolicy::OnlyFromMainDocumentDomain : CookieAcceptPolicy::Always;
     if (session_created)
         session().setCookieAcceptPolicy(policy);
-    if (private_created)
+    if (private_store)
         privateSession().setCookieAcceptPolicy(policy);
 }
 
