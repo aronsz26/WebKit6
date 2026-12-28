@@ -1,4 +1,5 @@
 #include "config.h"
+#include <wtf/CPUTime.h>
 #include "YozoraCoreInternal.h"
 #include "YozoraScene.h"
 #include "YozoraCookies.h"
@@ -1429,7 +1430,7 @@ static int reload_as(yozora_core* core, LoadKind kind)
         return 0;
     free_stuck_script();
     mark_loading(*core);
-    YozoraCoreThread::post([core, kind] {
+    auto reload = [core, kind] {
         auto acknowledge = makeScopeExit([&] { load_started(*core); });
         core->page->localMainFrame()->loader().stopAllLoaders();
         // the parser looks at this before the page is committed, and what is there now is nothing but the error
@@ -1448,7 +1449,12 @@ static int reload_as(yozora_core* core, LoadKind kind)
         if (yozora_navigation_read(core->navigation, &snapshot) != YOZORA_OK)
             return;
         start_load(*core, snapshot.pending_url, kind);
-    });
+    };
+    // posted from here it could come after the end of the page
+    if (YozoraCoreThread::isCurrent())
+        reload();
+    else
+        YozoraCoreThread::post(WTF::move(reload));
     return 1;
 }
 
@@ -1575,6 +1581,10 @@ static std::atomic<long long> replaced_ms { 0 };
 
 void core_nav_committed(yozora_core& core, const URL& url)
 {
+    // what was worked and touched until now belongs to the page before
+    core.cpu_at_commit = WTF::CPUTime::forCurrentThread().seconds();
+    core.input_at_commit = core.last_input_ms.load();
+    core.wasm_seconds = 0;
     replaced_ms = steady_ms();
     core.raster->reset();
     core.recorded_scene.reset();
@@ -3796,7 +3806,7 @@ static unsigned held_mb()
 extern "C" unsigned yozora_memory_mb(void) { return held_mb(); }
 
 // ios 6 ends an app at a fixed size, however much the phone has left: 645 mb with 1 gb, about 286 mb with 512 mb. justice.gov grew into it
-static bool near_app_limit(unsigned memory, unsigned resident) { return memory < 1700 && resident > (memory < 900 ? 240 : 500); }
+static bool near_app_limit(unsigned memory, unsigned resident) { return memory < 1700 && resident > (memory < 900 ? 235 : 470); }
 
 // 0 there is room, 1 the tabs nobody sees should go, 2 the page on screen should give back what it can. short of memory a 4S ends the apps that wait
 // for calls and starts them again at once, that takes what was won: a tab that rests goes well before that
@@ -3894,7 +3904,7 @@ extern "C" int yozora_watch_memory(void)
     bool close = near_app_limit(memory, resident), growing = close && !measure && resident > resident_floor + 20;
     if (!close)
         resident_floor = 0;
-    bool due = now - last > (growing ? 4000 : 10000), tight = due && holds && yozora_memory_tight() == 2;
+    bool due = now - last > (growing ? 2500 : 10000), tight = due && holds && yozora_memory_tight() == 2;
     if (due && !tight)
         retry = 0;
     if (tight && (now >= retry || replaced || growing || now_mb > floor + grown)) {

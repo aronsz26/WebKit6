@@ -712,6 +712,12 @@ void noteGivenUp(yozora_core& core)
                 if (text.length() > 400 || (!text.contains("client-side exception has occurred"_s) && !text.contains("Reload to try again, or go back"_s)))
                     return;
             }
+            // the person has gone on already
+            pthread_mutex_lock(&core->lock);
+            bool pending = core->shared.loads_requested != core->shared.loads_started;
+            pthread_mutex_unlock(&core->lock);
+            if (core->closing || pending)
+                return;
             yozora_log(YOZORA_LOG_INFO, "script", "the page gave up over an error, it comes again without scripts");
             core->bare_next = true;
             yozora_core_load_again(core);
