@@ -3902,8 +3902,6 @@ extern "C" int yozora_watch_memory(void)
     // when it stays like that there is nothing more to get, a new page or a lot more in use is worth another look
     static long long retry;
     bool close = near_app_limit(memory, resident), growing = close && !measure && resident > resident_floor + 20;
-    if (!close)
-        resident_floor = 0;
     bool due = now - last > (growing ? 2500 : 10000), tight = due && holds && yozora_memory_tight() == 2;
     if (due && !tight)
         retry = 0;
