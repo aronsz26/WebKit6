@@ -223,6 +223,7 @@ void store(const String& url, CachedResponse&& response)
 bool allowsRequest(const ResourceRequest& request)
 {
     return request.httpMethod() == "GET"_s && request.url().protocolIsInHTTPFamily() && !request.httpBody()
+        && request.cachePolicy() != ResourceRequestCachePolicy::DoNotUseAnyCache
         && !request.hasHTTPHeaderField(HTTPHeaderName::Authorization) && !request.hasHTTPHeaderField(HTTPHeaderName::Range)
         && !request.hasHTTPHeaderField(HTTPHeaderName::IfMatch) && !request.hasHTTPHeaderField(HTTPHeaderName::IfRange);
 }

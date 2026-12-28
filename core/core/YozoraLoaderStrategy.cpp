@@ -748,7 +748,8 @@ private:
         m_stale.reset();
         m_store.reset();
         RefPtr storingPage = loader->frame() ? loader->frame()->page() : nullptr;
-        if (!m_custom_headers && YozoraHttpCache::enabled() && !desktop_page(storingPage.get()) && YozoraHttpCache::allowsRequest(loader->request()) && parsed.expectedContentLength() <= YOZORA_HTTPCACHE_BODY_CAP) {
+        // one that began in private browsing stays out of it
+        if (!m_custom_headers && YozoraHttpCache::enabled() && &m_cookies == &YozoraCookies::session() && !desktop_page(storingPage.get()) && YozoraHttpCache::allowsRequest(loader->request()) && parsed.expectedContentLength() <= YOZORA_HTTPCACHE_BODY_CAP) {
             StoreState state;
             if (YozoraHttpCache::storableHeaders(parsed, state.headers))
                 m_store = WTF::move(state);

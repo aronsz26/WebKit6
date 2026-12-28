@@ -1168,9 +1168,10 @@ static void *connection_main(void *argument) {
     yozora_proxy *proxy = c->proxy;
     serve(proxy, c->fd);
     shutdown(c->fd, SHUT_RDWR);
-    close(c->fd);
     pthread_mutex_lock(&proxy->lock);
+    // the number may be somebody else's right after
     proxy->client_fds[c->slot] = -1;
+    close(c->fd);
     if (--proxy->active == 0) pthread_cond_broadcast(&proxy->idle);
     pthread_mutex_unlock(&proxy->lock);
     free(c);
