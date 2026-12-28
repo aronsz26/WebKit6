@@ -578,6 +578,9 @@ int main(int argc, char** argv)
                 yozora_set_private_session(action.back() == '1');
             } else if (action == "private:forget") {
                 yozora_clear_private_session();
+            } else if (action.rfind("large:", 0) == 0 && action.size() > 8) {
+                // the switch in the share menu, large:0:host
+                yozora_large_scripts_set_site(action.c_str() + 8, action[6] == '1');
             } else if (action == "economy:0" || action == "economy:1") {
                 yozora_set_economy_raster(action.back() == '1');
             } else if (action == "resize") {

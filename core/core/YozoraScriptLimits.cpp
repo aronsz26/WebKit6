@@ -57,6 +57,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <pthread.h>
+#include <map>
 #include <set>
 #include <string>
 
@@ -152,12 +153,32 @@ bool allowed_for_now(const std::string& host)
     return found;
 }
 
+// in a private session what was chosen there counts before what is kept from the normal one. -1 when nothing was
+std::map<std::string, bool>& private_choices()
+{
+    static auto* choices = new std::map<std::string, bool>;
+    return *choices;
+}
+
+int private_choice(const std::string& host)
+{
+    if (!yozora_private_session())
+        return -1;
+    pthread_mutex_lock(&passing_lock);
+    auto found = private_choices().find(host);
+    int choice = found == private_choices().end() ? -1 : found->second;
+    pthread_mutex_unlock(&passing_lock);
+    return choice;
+}
+
 bool allowed(const URL& page)
 {
     auto host = page.host().utf8();
     std::string name(host.data(), host.length());
     if (name.empty())
         return false;
+    if (int choice = private_choice(name); choice >= 0)
+        return choice;
     // what somebody decided counts before what was only tried
     auto grant = YozoraSites::getForHost(YOZORA_SITE_LARGE_SCRIPTS, name);
     if (grant != YOZORA_GRANT_NONE)
@@ -263,6 +284,7 @@ void forgetPrivate()
 {
     pthread_mutex_lock(&passing_lock);
     passing_sites(true).clear();
+    private_choices().clear();
     pthread_mutex_unlock(&passing_lock);
 }
 
@@ -936,10 +958,10 @@ extern "C" void yozora_large_scripts_set_site(const char* host, int allow)
         return;
     bool hidden = yozora_private_session();
     pthread_mutex_lock(&passing_lock);
-    if (allow && hidden)
-        passing_sites(true).insert(host);
+    if (hidden)
+        private_choices()[host] = allow;
     else if (!allow)
-        passing_sites(hidden).erase(host);
+        passing_sites(false).erase(host);
     pthread_mutex_unlock(&passing_lock);
     if (hidden)
         return;
@@ -965,6 +987,8 @@ extern "C" int yozora_large_scripts_site(const char* host)
 {
     if (!host || !*host)
         return 0;
+    if (int choice = private_choice(host); choice >= 0)
+        return choice;
     auto grant = YozoraSites::getForHost(YOZORA_SITE_LARGE_SCRIPTS, host);
     return grant == YOZORA_GRANT_ALLOW || (grant == YOZORA_GRANT_NONE && (allowed_for_now(host) || isAppHost(String::fromUTF8(host)))) ? 1 : 0;
 }

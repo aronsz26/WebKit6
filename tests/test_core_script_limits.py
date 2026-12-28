@@ -90,10 +90,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def visit(binary, url, memory, allow=None, wait=1500):
+def visit(binary, url, memory, allow=None, wait=1500, actions=None):
     ran.clear()
     with tempfile.TemporaryDirectory(prefix="yozora-limits-") as directory:
         environment = dict(os.environ, YOZORA_DEVICE_MEMORY_MB=str(memory), YOZORA_RENDER_WAIT_MS=str(wait))
+        if actions:
+            environment["YOZORA_RENDER_ACTIONS"] = actions
         if allow:
             (Path(directory) / "script-sites.txt").write_text(allow)
             environment["YOZORA_RENDER_SITE_DATA"] = directory
@@ -139,6 +141,14 @@ def main():
         assert visit(binary, url + path, 503)[0] == set(), (path, ran)
     # the person has the last word
     assert visit(binary, url + "login", 503, "yozora-script-sites 1\n127.0.0.1\tdenied\n")[0] == set(), ran
+    # what is chosen in a private session counts there and only there, whatever the normal one keeps
+    page, host = url + "chatter", "127.0.0.1"
+    visit(binary, page, 503, "yozora-script-sites 1\n127.0.0.1\tgranted\n", actions=f"private:1;large:0:{host};tab:{page}")
+    assert ran.count("large") == 1, ran
+    visit(binary, page, 503, "yozora-script-sites 1\n127.0.0.1\tgranted\n", actions=f"private:1;large:0:{host};private:forget;private:0;tab:{page}")
+    assert ran.count("large") == 2, ran
+    visit(binary, page, 503, "yozora-script-sites 1\n127.0.0.1\tdenied\n", actions=f"private:1;large:1:{host};tab:{page}")
+    assert ran.count("large") == 1, ran
     found = visit(binary, url + "moves", 503)[0]
     assert found == {"refused", "large"}, found
     # with the scripts of the site allowed the page is left alone
