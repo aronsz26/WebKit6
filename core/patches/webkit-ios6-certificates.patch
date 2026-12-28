@@ -13,7 +13,7 @@
  #include <wtf/Lock.h>
  #include <wtf/NeverDestroyed.h>
  
-@@ -67,6 +72,150 @@
+@@ -67,6 +72,151 @@
      return acceptedCertificates().count(placeName(place));
  }
  
@@ -125,6 +125,13 @@
 +    for (int depth = 0, missing = 0; last && depth < 8; ++depth) {
 +        if (X509_check_issued(last, last) == X509_V_OK)
 +            break;
++        // the store first, as the verification does. google and cloudflare send their root once more, signed by an older one that is not in the store
++        X509* root = nullptr;
++        if (X509_STORE_CTX_get1_issuer(&root, ctx, last) == 1) {
++            X509_free(root);
++            break;
++        }
++        ERR_clear_error();
 +        X509* next = nullptr;
 +        auto* known = longer ? longer : sent;
 +        for (int i = 0; known && i < sk_X509_num(known); ++i) {
@@ -134,12 +141,6 @@
 +            }
 +        }
 +        if (!next) {
-+            X509* root = nullptr;
-+            if (X509_STORE_CTX_get1_issuer(&root, ctx, last) == 1) {
-+                X509_free(root);
-+                break;
-+            }
-+            ERR_clear_error();
 +            if (++missing > 2 || !(next = issuerFromItsAddress(last)))
 +                break;
 +            if (!longer)
@@ -164,7 +165,7 @@
  CurlSSLVerifier::CurlSSLVerifier(void* sslCtx, const String& place)
      : m_place(placeName(place))
  {
-@@ -74,6 +223,7 @@
+@@ -74,6 +224,7 @@
  
      SSL_CTX_set_app_data(ctx, this);
      SSL_CTX_set_verify(ctx, SSL_CTX_get_verify_mode(ctx), verifyCallback);

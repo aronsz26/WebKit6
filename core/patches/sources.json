@@ -1561,7 +1561,7 @@
     {
       "path": "Source/WebCore/platform/network/curl/CurlSSLVerifier.cpp",
       "before": "c06d1041ecc37044dde7ccaeb658fff178ce85275b167fc2c27317c8005b55c0",
-      "after": "f4629e6e6bee16c5cfec3e5a9485c141e11e0d52af9992d410ca2e4c871d6a6e"
+      "after": "7e79ea491b97a2ee74bb49810729ecb85bbea4be4a9ba14a37118b392ce8bdb2"
     }
   ]
 }
