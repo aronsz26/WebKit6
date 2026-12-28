@@ -1585,6 +1585,9 @@ void core_nav_committed(yozora_core& core, const URL& url)
     core.cpu_at_commit = WTF::CPUTime::forCurrentThread().seconds();
     core.input_at_commit = core.last_input_ms.load();
     core.wasm_seconds = 0;
+    // the page before was still drawn while this one was on its way
+    core.had_content = false;
+    core.large_runs.clear();
     replaced_ms = steady_ms();
     core.raster->reset();
     core.recorded_scene.reset();
@@ -3015,6 +3018,9 @@ extern "C" void yozora_core_download(yozora_core* core, const char* url)
         return;
     std::string address(url);
     YozoraCoreThread::post([core, address] {
+        // the session was changed meanwhile, the file would take the cookies of the other one
+        if (core->is_private != YozoraPrivateSession::active())
+            return;
         RefPtr frame = core->page->localMainFrame();
         URL target { String::fromUTF8(address.c_str()) };
         if (!frame || !target.isValid() || !target.protocolIsInHTTPFamily()) {

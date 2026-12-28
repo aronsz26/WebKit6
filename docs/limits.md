@@ -37,6 +37,8 @@ every number here is in the code, the file is named so it can be changed. a limi
 - an animation holds at most 2048 keyframes (a transform that turns is sampled into up to 32 per segment)
 - up to 8 media players per page. ordinary videos get 2 slots on the 4S and 3 on the iPhone 5. audio and MediaSource do not count toward this smaller limit
 - the script watchdog checks after 6 seconds on both phones. exceptions apply. see `core/core/YozoraScriptLimits.cpp`
+- a large script runs in the page and in two of its frames, further frames go without it
+- a YouTube player in another site is replaced by the picture of the video when its scripts were left out, a tap opens it on YouTube
 - the parser keeps the thread at most 100 ms before it lets a pass, a tap or a timer through
 - a webgl call that is in the driver when the app goes to the background is waited for a second at most, the calls after it wait for the return (`core/webgl/yozora_gl_gate.c`)
 

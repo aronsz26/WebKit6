@@ -235,6 +235,7 @@ public:
         release();
         m_waiting = true;
         m_hasFrame = false;
+        m_buffered.clear();
         m_readyState = std::min(m_readyState, MediaPlayer::ReadyState::HaveMetadata);
         if (RefPtr player = m_player.get())
             player->readyStateChanged();

@@ -510,12 +510,12 @@ private:
         if (!more)
             return false;
         if (!YozoraScriptLimits::refuses(page.get(), loader->request().firstPartyForCookies(), bytes, m_counted, loader->url())) {
-            YozoraScriptLimits::took(page.get(), more, loader->url());
+            YozoraScriptLimits::took(page.get(), more, loader->url(), &m_own_counted);
             m_counted = bytes;
             return false;
         }
-        YozoraScriptLimits::gaveBack(page.get(), m_counted, loader->url());
-        m_counted = 0;
+        YozoraScriptLimits::gaveBack(page.get(), m_counted, m_own_counted);
+        m_counted = m_own_counted = 0;
         YozoraScriptLimits::skipped(page.get(), loader->url(), bytes);
         fail(load_error(loader->url(), 12, "The script is too large for this phone"_s));
         return true;
@@ -825,6 +825,7 @@ private:
     std::optional<StoreState> m_store;
     size_t m_received { 0 };
     size_t m_counted { 0 };
+    size_t m_own_counted { 0 };
     unsigned long long m_sentCounted { 0 };
     unsigned m_redirects { 0 };
     // what the user typed for this load, sent with the request again; refused means the server said no to it

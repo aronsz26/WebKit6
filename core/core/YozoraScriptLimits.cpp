@@ -55,6 +55,7 @@ using namespace WebCore;
 
 namespace WebCore {
 extern bool (*yozoraRefusesInlineScript)(Document&, size_t);
+extern bool (*yozoraRefusesScriptAgain)(Document&, const URL&, size_t);
 extern void* (*yozoraUnpackFont)(const void*, size_t, size_t*);
 }
 
@@ -215,6 +216,24 @@ bool should_end(JSC::JSGlobalObject*, void*, void*)
     return end;
 }
 
+// justice.gov puts six players in frames of its own, each with the same 681 kb check for robots: 640 mb. two frames of a page may run it
+bool refuses_again(Document& document, const URL& script, size_t length)
+{
+    RefPtr page = document.page();
+    auto* core = page && !document.isTopDocument() && limiting.load() && script.protocolIsInHTTPFamily() && length > script_limit.load() && !isCaptcha(script) ? yozora_core_for_page(page.get()) : nullptr;
+    if (!core)
+        return false;
+    auto& runs = core->large_runs.add(script.string(), 0).iterator->value;
+    if (runs < 2 || allowed(page.get(), { })) {
+        ++runs;
+        return false;
+    }
+    // the menu offers to allow it
+    ++core->skipped_scripts;
+    yozora_log(YOZORA_LOG_INFO, "script", "a frame wanted a script of %zu KB once more", length / 1024);
+    return true;
+}
+
 bool refuses_inline(Document& document, size_t length)
 {
     RefPtr page = document.page();
@@ -353,22 +372,25 @@ static void take(yozora_core& core, Page* page, size_t bytes, const URL& script)
         core.own_script_bytes += bytes;
 }
 
-void took(Page* page, size_t bytes, const URL& script)
+void took(Page* page, size_t bytes, const URL& script, size_t* own)
 {
     if (isCaptcha(script))
         return;
-    if (auto* core = page ? yozora_core_for_page(page) : nullptr)
+    if (auto* core = page ? yozora_core_for_page(page) : nullptr) {
+        size_t before = core->own_script_bytes;
         take(*core, page, bytes, script);
+        if (own)
+            *own += core->own_script_bytes - before;
+    }
 }
 
-void gaveBack(Page* page, size_t bytes, const URL& script)
+void gaveBack(Page* page, size_t bytes, size_t own)
 {
     // the page may have begun to load something else, which starts at zero
     if (auto* core = page ? yozora_core_for_page(page) : nullptr) {
         core->script_bytes -= std::min<size_t>(core->script_bytes, bytes);
-        if (isOwnScript(page, { }, script))
-            core->own_script_bytes -= std::min<size_t>(core->own_script_bytes, bytes);
-        // the text came in between, and what was the site's own at first is not any more
+        // what was the site's own when it was counted, the text of the page may have come since
+        core->own_script_bytes -= std::min(core->own_script_bytes, own);
         core->own_script_bytes = std::min(core->own_script_bytes, core->script_bytes);
     }
 }
@@ -498,6 +520,31 @@ static constexpr auto pictures = R"js((function () {
         img.style.cssText += ';display:block;width:100%;height:auto;opacity:1';
         img.src = src;
     });
+    // the player of youtube in another site is too much and stays black: its picture instead, a tap opens the video there
+    var players = function (root) {
+        each(root, 'iframe', function (frame) {
+            var inside = null, video = /^https?:\/\/www\.youtube(-nocookie)?\.com\/embed\/([\w-]{11})(?=[?#]|$)/.exec(frame.src);
+            if (!video) {
+                try { inside = frame.contentDocument; } catch (error) { }
+                if (inside && inside !== root) players(inside);
+                return;
+            }
+            if (frame.hasAttribute('srcdoc') || (window.yozoraLeftOut || []).indexOf('www.youtube' + (video[1] || '') + '.com') < 0) return;
+            if (frame.hasAttribute('sandbox') && !/\ballow-top-navigation\b/.test(frame.getAttribute('sandbox'))) return;
+            var start = /[?&]start=(\d+)/.exec(frame.src);
+            frame.srcdoc = '<!doctype html><a target="_top" aria-label="YouTube" href="https://www.youtube.com/watch?v=' + video[2] + (start ? '&amp;t=' + start[1] : '') +
+                '" style="position:absolute;top:0;left:0;width:100%;height:100%;background:#000 url(https://i.ytimg.com/vi/' + video[2] + '/hqdefault.jpg) center/cover">' +
+                '<span style="position:absolute;left:50%;top:50%;width:64px;height:44px;margin:-22px 0 0 -32px;border-radius:10px;background:rgba(0,0,0,.7)">' +
+                '<span style="position:absolute;left:25px;top:12px;border:solid transparent;border-width:10px 0 10px 17px;border-left-color:#fff"></span></span></a>';
+            // the page puts another video there
+            var picture = frame.srcdoc, changes = new MutationObserver(function () {
+                changes.disconnect();
+                if (frame.srcdoc === picture) frame.removeAttribute('srcdoc');
+            });
+            changes.observe(frame, { attributes: true, attributeFilter: ['src', 'srcdoc'] });
+        });
+    };
+    players(document);
     // boxes that shimmer until the script brings their content would do so for ever, each one a layer of its own
     var endless = document.getAnimations().filter(function (animation) { return animation.effect && animation.effect.getTiming().iterations === Infinity; });
     // the ones of an advertisement that never comes too, however few: cnn.com keeps a processor busy with them. a rule catches the places further
@@ -787,6 +834,7 @@ void installTimeLimit()
 {
     use_device_limits();
     yozoraRefusesInlineScript = refuses_inline;
+    yozoraRefusesScriptAgain = refuses_again;
     yozoraUnpackFont = yozora_font_unpack;
     if (!seconds_limit.load())
         return;

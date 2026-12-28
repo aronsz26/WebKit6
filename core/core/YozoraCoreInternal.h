@@ -57,6 +57,8 @@ struct yozora_core {
     double wasm_seconds { 0 };
     // the addresses of scripts that were left out, a page that asks again gets its answer without the network
     HashSet<String> refused_scripts;
+    // how often each large script ran in the frames of the page
+    HashMap<String, unsigned> large_runs;
     // the height with the bars of the browser put away, 0 when nobody said
     unsigned full_height { 0 };
     bool filling_pictures { false };

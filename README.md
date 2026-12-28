@@ -62,7 +62,7 @@ Diagnostics are on by default. The switch in Settings > WebKit6 turns them off.
 - Some pages still stay blank or show placeholders. When the memory runs out while a page tries its large scripts, Safari goes back and asks you
 - Some sites need more memory than the iPhone 4S has, TikTok and Roblox for example
 - Tabs in the background may load again when you return to them, mostly on the 4S
-- A YouTube video needs about 20 seconds to start on the 4S. After about a minute YouTube holds it back, it stands for up to half a minute and then goes on. YouTube players inside other sites are blocked
+- A YouTube video needs about 20 seconds to start on the 4S. After about a minute YouTube holds it back, it stands for up to half a minute and then goes on. YouTube players inside other sites are too much for these phones, you see a picture of the video there and a tap opens it on YouTube
 - Google refuses to sign you in: "This browser or app may not be secure"
 - "Clear Cookies and Data" in Apple's Safari settings clears the new engine in Safari the next time you open it. Other apps and websites on the home screen keep their own data
 - After a fast scroll the page can stay white for a moment
