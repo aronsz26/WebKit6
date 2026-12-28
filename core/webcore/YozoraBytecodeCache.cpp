@@ -339,7 +339,9 @@ void CachedScriptSourceProvider::commitCachedBytecode() const
     // put together here, where the bytecode is, and written by another thread: the old payload, then the
     // update patches at their offsets. the temporary file is moved over the old one, so a reader with the old
     // file mapped keeps a consistent copy and a cut short write leaves no half file
-    Vector<uint8_t> image(bytecode->sizeForUpdate());
+    Vector<uint8_t> image;
+    if (!image.tryGrow(bytecode->sizeForUpdate()))
+        return;
     std::span<const uint8_t> base = bytecode->span();
     if (!base.empty())
         memcpySpan(image.mutableSpan(), base);

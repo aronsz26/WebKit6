@@ -40,6 +40,7 @@
 #include <dlfcn.h>
 #include <execinfo.h>
 #include <map>
+#include <unordered_map>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/RAMSize.h>
 #include <wtf/SetForScope.h>
@@ -665,10 +666,11 @@ public:
                 wanted = bounds;
         }
         bool outside = !m_coverage.contains(wanted);
-        bool draws = drawsContent() || m_solid.isValid() || hasCanvasFrame();
+        // nobody sees it yet, what changed is kept until then
+        bool draws = !state.hidden && (state.opacity > 0 || !m_animations.empty()) && (drawsContent() || m_solid.isValid() || hasCanvasFrame());
         if (draws && !wanted.isEmpty() && wanted != bounds && bounds.height() > visible.height() / 2 && bounds.height() < 1e8f)
             recordStrips(visible, bounds);
-        else if ((drawsContent() || m_solid.isValid() || hasCanvasFrame()) && !wanted.isEmpty() && (m_damage.full || m_damage.count || outside || !m_picture)) {
+        else if (draws && !wanted.isEmpty() && (m_damage.full || m_damage.count || outside || !m_picture)) {
             // coverage follows the visible region, retaining offscreen commands is bounded by the viewport.
             // visible is one screen each side: half a screen more makes the next recording due after half a
             // screen of scrolling instead of 128 points, and each recording paints the whole region on the
@@ -813,6 +815,9 @@ static void recordLayers(GraphicsLayer& root, const FloatRect& viewport, Yozora:
     };
     std::vector<Pending> pending;
     pending.push_back({ &root, TransformationMatrix(), 0 });
+    // liveramp.com has thousands, growing the list moved all of them again and again for every picture
+    static size_t last;
+    scene.layers.reserve(last + last / 8 + 8);
     while (!pending.empty()) {
         auto [current, parentTransform, parentID] = std::move(pending.back());
         pending.pop_back();
@@ -838,6 +843,7 @@ static void recordLayers(GraphicsLayer& root, const FloatRect& viewport, Yozora:
         if (layer.maskLayer())
             pending.push_back({ layer.maskLayer(), transform, id });
     }
+    last = scene.layers.size();
 }
 
 std::shared_ptr<Yozora::Scene> yozoraRecordScene(GraphicsLayer* root, LocalFrameView& view, unsigned width, unsigned height, float scale, uint64_t generation)
@@ -871,6 +877,7 @@ std::shared_ptr<Yozora::Scene> yozoraRecordScene(GraphicsLayer* root, LocalFrame
             layer.state.scroll_y = scene->scroll_y;
         }
     }
+    std::unordered_map<uint64_t, Yozora::RecordedLayer*> places;
     if (auto* areas = view.scrollableAreas()) {
         for (auto& area : *areas) {
             if (!area.isRenderLayer())
@@ -881,12 +888,16 @@ std::shared_ptr<Yozora::Scene> yozoraRecordScene(GraphicsLayer* root, LocalFrame
             if (!contents)
                 continue;
             auto id = static_cast<YozoraGraphicsLayer*>(contents)->id();
-            for (auto& layer : scene->layers) {
-                if (layer.state.id == id) {
-                    layer.state.scroll_id = reinterpret_cast<uint64_t>(&area);
-                    layer.state.scroll_x = area.scrollOffset().x();
-                    layer.state.scroll_y = area.scrollOffset().y();
-                }
+            if (places.empty()) {
+                places.reserve(scene->layers.size());
+                for (auto& layer : scene->layers)
+                    places.emplace(layer.state.id, &layer);
+            }
+            if (auto found = places.find(id); found != places.end()) {
+                auto& layer = *found->second;
+                layer.state.scroll_id = reinterpret_cast<uint64_t>(&area);
+                layer.state.scroll_x = area.scrollOffset().x();
+                layer.state.scroll_y = area.scrollOffset().y();
             }
         }
     }
