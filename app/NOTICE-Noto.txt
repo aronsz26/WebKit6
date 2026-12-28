@@ -6,3 +6,7 @@ by tools/make_fallback_fonts.py, and NotoSansCJK-HK.otf holds the characters of 
 
 NotoColorEmoji.ttf is made from Noto Color Emoji (https://github.com/googlefonts/noto-emoji, tag v2026-09-24-unicode18_0), licensed under the
 SIL Open Font License 1.1. tools/make_noto_emoji.py scales its pictures down and gives it the family name webcore asks for.
+
+Noto Color Emoji: Copyright 2022 Google Inc.
+Noto Sans Math: Copyright 2022 Google LLC. All Rights Reserved.
+The text of the SIL Open Font License 1.1 is in LICENSE-JetBrainsMono.txt.

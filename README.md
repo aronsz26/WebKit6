@@ -121,8 +121,8 @@ WebKit6 is a modified version of [Yozora](https://github.com/sqmrak/yozora) by s
 
 Yozora is copyright its authors. The changes and additions of WebKit6 are copyright © 2026 aronsz26.
 
-All of it is free software under the GNU General Public License version 3, see [LICENSE](LICENSE). If you pass on a changed version, keep these notices, say what you changed and publish your source under the same license.
+Yozora and the code WebKit6 adds are free software under the GNU General Public License version 3, see [LICENSE](LICENSE). If you pass on a changed version, keep these notices, say what you changed and publish your source under the same license.
 
 The license covers the code, not the name WebKit6 or its icon as a sign of where a build comes from (GPL section 7, c and e). Give a changed version another name and icon, so nobody takes it for this one.
 
-WebKit and the bundled libraries and fonts keep their own licenses. WebKit is a trademark of Apple Inc. Not affiliated with Apple.
+WebKit and the bundled libraries and fonts keep their own licenses, see [NOTICE](NOTICE). The package has their full texts in `/var/lib/webkit6/THIRD-PARTY-NOTICES.txt`. WebKit is a trademark of Apple Inc. Not affiliated with Apple.

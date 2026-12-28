@@ -8,6 +8,7 @@ P="$(cd "$(dirname "$0")/../../packaging/ios6" && pwd)"; O="$WEBKIT6_ROOT/out"; 
 V=$(sed -n 's/^Version: //p' "$P/control"); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/DEBIAN" "$T/var/lib" "$T/Library/MobileSubstrate" "$T/Library/PreferenceLoader" "$T/Library/LaunchDaemons"
 cp "$P"/* "$T/DEBIAN/"; cp -R "$O/safari/webkit6" "$T/var/lib/"
+python3 -B "$P/../../scripts/ios6/notices.py" > "$T/var/lib/webkit6/THIRD-PARTY-NOTICES.txt"
 cp -R "$O/safari/DynamicLibraries" "$T/Library/MobileSubstrate/"; cp -R "$O/safari/Preferences" "$T/Library/PreferenceLoader/"; cp -R "$O/safari/PreferenceBundles" "$T/Library/"
 cp "$O/safari/relay/webkit6-relay" "$O/safari/relay/webkit6-report" "$T/var/lib/webkit6/"; cp "$O/safari/relay/"*.plist "$T/Library/LaunchDaemons/"
 find "$T" -name .DS_Store -delete; find "$T" -type d -exec chmod 755 {} +; find "$T" -type f -exec chmod 644 {} +

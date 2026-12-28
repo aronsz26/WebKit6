@@ -1,0 +1,40 @@
+WebKit6
+
+Based on Yozora by sqmrak and contributors.
+WebKit6 changes and additions copyright © 2026 aronsz26.
+Modified in December 2026 for Safari and other applications on iOS 6.
+The original Yozora and WebKit6 code is distributed under GPL version 3.
+See LICENSE.
+
+This distribution uses modified WebKit, including WebCore and
+JavaScriptCore. Portions are covered by the GNU Library General Public
+License version 2 or later and the GNU Lesser General Public License
+version 2.1. Other portions retain their respective licenses.
+The library licenses and additional notices are reproduced below.
+Modification for personal use and reverse engineering for debugging
+such modifications are permitted under the applicable library licenses.
+
+This software is based in part on the work of the Independent JPEG Group.
+
+Portions of this software are copyright © The FreeType Project
+(https://www.freetype.org/). All rights reserved.
+FreeType is used under the FreeType Project License.
+
+OpenSSL is used under the Apache License, Version 2.0.
+Copyright (c) 1998-2026 The OpenSSL Project Authors
+Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson
+
+Readability, Roboto and Material Symbols use the Apache License, Version 2.0.
+Roboto copyright 2015 Google Inc. All Rights Reserved.
+
+The Public Suffix List is distributed under the Mozilla Public License 2.0.
+https://mozilla.org/MPL/2.0/
+The list itself is at https://publicsuffix.org/list/ and comes unchanged with
+libpsl 0.23.3.
+
+The CA certificate bundle was extracted from Mozilla certificate data.
+See the header of ca-bundle.crt for its source and extraction details.
+
+Additional notices include the licenses of the networking, graphics,
+text and runtime libraries used by the engine and diagnostics program.
+Some notices also cover optional components of the source distribution.
