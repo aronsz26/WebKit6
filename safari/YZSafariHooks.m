@@ -207,6 +207,20 @@ static BOOL new_scrollToTop(id self, SEL _cmd, id scroll) {
     [page scrollToTop];
     return NO;
 }
+// the scroll view only carries the address. when a page went down by itself, to a place in it, that still stands at its top, and then the system
+// gives up before it asks above
+static void (*old_statusTap)(id, SEL, CGPoint, void (^)(BOOL));
+static void new_statusTap(id self, SEL _cmd, CGPoint point, void (^done)(BOOL)) {
+    UIScrollView *scroll = self;
+    YZSafariPage *page = scroll == YZIvar([NSClassFromString(@"BrowserController") sharedBrowserController], "_scrollView") ? [YZSafariPage activePage] : nil;
+    if (![page isShown] || !scroll.scrollsToTop || fabs(scroll.contentOffset.y + scroll.contentInset.top) >= 0.5f || yozora_core_scroll_y([page core]) <= 0) {
+        old_statusTap(self, _cmd, point, done);
+        return;
+    }
+    [page scrollToTop];
+    if (done)
+        done(YES);
+}
 static void (*old_private)(id, SEL, BOOL);
 static void new_private(id self, SEL _cmd, BOOL enabled) {
     old_private(self, _cmd, enabled);
@@ -345,6 +359,7 @@ __attribute__((visibility("default"))) void webkit6_safari_start(void) {
     YZTake(iconSnapshot, "BrowserController", "iconSizedSnapshotForTabDocument:withCompletion:");
     YZTake(contentSize, "BrowserController", "scrollViewContentSize");
     YZTake(scrollToTop, "BrowserController", "scrollViewShouldScrollToTop:");
+    YZTake(statusTap, "UIScrollView", "_scrollToTopFromTouchAtScreenLocation:resultHandler:");
     YZTake(private, "BrowserController", "_setPrivateBrowsingEnabled:");
     YZTake(highlight, "BrowserController", "_highlightFindOnPageMatch:");
     YZTake(findPanel, "BrowserController", "_setShowingFindOnPagePanel:");
