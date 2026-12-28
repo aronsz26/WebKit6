@@ -1086,6 +1086,16 @@ struct LoadExtras {
 
 static void start_load(yozora_core& core, const char* address, LoadKind kind, const LoadExtras* extras = nullptr)
 {
+    static long long lastTrim;
+    auto now = steady_ms();
+    if ((!lastTrim || now - lastTrim >= 15000) && yozora_address_room() < 2) {
+        lastTrim = now;
+        core.raster->trimUnused();
+        SkGraphics::PurgeAllCaches();
+        WTF::releaseFastMallocFreeMemory();
+        std::fprintf(stderr, "yozora: address room after trim %d in %lld ms\n",
+            yozora_address_room(), steady_ms() - now);
+    }
     if (kind != LoadKind::Again)
         core.bare_next = false;
     // a back or forward load shows stored copies of the page and of everything it pulls in
@@ -3785,6 +3795,9 @@ static unsigned held_mb()
 
 extern "C" unsigned yozora_memory_mb(void) { return held_mb(); }
 
+// ios 6 ends an app at a fixed size, however much the phone has left: 645 mb with 1 gb, about 286 mb with 512 mb. justice.gov grew into it
+static bool near_app_limit(unsigned memory, unsigned resident) { return memory < 1700 && resident > (memory < 900 ? 240 : 500); }
+
 // 0 there is room, 1 the tabs nobody sees should go, 2 the page on screen should give back what it can. short of memory a 4S ends the apps that wait
 // for calls and starts them again at once, that takes what was won: a tab that rests goes well before that
 extern "C" int yozora_memory_tight(void)
@@ -3793,7 +3806,11 @@ extern "C" int yozora_memory_tight(void)
     if (!device.memory_mb)
         yozora_device_info(&device);
     unsigned left = available_mb(), small = device.memory_mb < 900;
-    if (!left || device.memory_mb >= 1700)
+    if (device.memory_mb >= 1700)
+        return 0;
+    if (near_app_limit(device.memory_mb, footprint_mb()))
+        return 2;
+    if (!left)
         return 0;
     // an app only has 760 mb of addresses, once they are used up the memory that is free does not help
     int room = yozora_address_room();
@@ -3856,13 +3873,17 @@ extern "C" int yozora_watch_memory(void)
     // of 512 mb the system keeps more than a third for itself and the app is ended before it holds the half
     const unsigned crowded = memory < 900 ? memory * 2 / 5 : memory / 2, grown = memory < 900 ? 50 : 80;
     // what stayed after the last sweep is in use, only growth beyond it is worth another one
+    static unsigned resident_floor;
     if (measure && now >= measure) {
         floor = now_mb;
+        resident_floor = resident;
         measure = 0;
     }
     // measured while a page was still loading it was the peak, and all that a game left behind later stayed below it
-    if (!measure)
+    if (!measure) {
         floor = std::min(floor, now_mb);
+        resident_floor = std::min(resident_floor, resident);
+    }
     long long replaced = replaced_ms.load();
     // buffers nobody wrote to take addresses and no memory
     bool swept = false, holds = resident > memory / 8 || yozora_address_room() < 2;
@@ -3870,10 +3891,13 @@ extern "C" int yozora_watch_memory(void)
     // it would do nothing else
     // when it stays like that there is nothing more to get, a new page or a lot more in use is worth another look
     static long long retry;
-    bool due = now - last > 10000, tight = due && holds && yozora_memory_tight() == 2;
+    bool close = near_app_limit(memory, resident), growing = close && !measure && resident > resident_floor + 20;
+    if (!close)
+        resident_floor = 0;
+    bool due = now - last > (growing ? 4000 : 10000), tight = due && holds && yozora_memory_tight() == 2;
     if (due && !tight)
         retry = 0;
-    if (tight && (now >= retry || replaced || now_mb > floor + grown)) {
+    if (tight && (now >= retry || replaced || growing || now_mb > floor + grown)) {
         retry = now + 60000;
         last = now;
         measure = now + 3000;
