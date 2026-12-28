@@ -32,6 +32,9 @@ static IMP YZHook(NSString *name, NSString *selector, IMP replacement) {
 
 #pragma mark loading
 
+// a page of its own that safari kept has run scripts
+static BOOL appleRuns;
+
 static void (*old_loadRequest)(id, SEL, NSURLRequest *, BOOL);
 static void new_loadRequest(id self, SEL _cmd, NSURLRequest *request, BOOL userDriven) {
     id document = YZDocumentOf(self);
@@ -51,6 +54,7 @@ static void new_loadRequest(id self, SEL _cmd, NSURLRequest *request, BOOL userD
         if (page)
             [YZSafariPage leaveDocument:document];
     }
+    appleRuns = YES;
     old_loadRequest(self, _cmd, request, userDriven);
 }
 
@@ -70,21 +74,27 @@ static BOOL YZGo(id controller, int offset) {
 
 static void (*old_goBack)(id, SEL);
 static void new_goBack(id self, SEL _cmd) {
-    if (!YZGo(self, -1))
+    if (!YZGo(self, -1)) {
+        appleRuns = YES;
         old_goBack(self, _cmd);
+    }
 }
 static void (*old_goForward)(id, SEL);
 static void new_goForward(id self, SEL _cmd) {
-    if (!YZGo(self, 1))
+    if (!YZGo(self, 1)) {
+        appleRuns = YES;
         old_goForward(self, _cmd);
+    }
 }
 static void (*old_reload)(id, SEL);
 static void new_reload(id self, SEL _cmd) {
     YZSafariPage *page = [YZSafariPage pageOfController:self];
-    if (page)
+    if (page) {
         [page reload];
-    else
-        old_reload(self, _cmd);
+        return;
+    }
+    appleRuns = YES;
+    old_reload(self, _cmd);
 }
 static void (*old_stop)(id, SEL);
 static void new_stop(id self, SEL _cmd) {
@@ -110,6 +120,7 @@ static void new_goToItem(id self, SEL _cmd, id item) {
         return;
     }
     [YZSafariPage leaveDocument:self];
+    appleRuns = YES;
     old_goToItem(self, _cmd, item);
 }
 static void (*old_hibernate)(id, SEL);
@@ -272,6 +283,31 @@ static NSArray *new_activities(id self, SEL _cmd) {
     return [(activities ? activities : [NSArray array]) arrayByAddingObject:[[[YZScriptsActivity alloc] init] autorelease]];
 }
 
+#pragma mark memory warnings
+
+// a warning asks the old engine to throw its code away and to collect. when nothing of it runs that starts it first, with the last of the
+// memory: nike.com ended a 4S in there
+static void (*old_discard)(id, SEL);
+static void new_discard(id self, SEL _cmd) {
+    if (appleRuns)
+        old_discard(self, _cmd);
+}
+static void (*old_collect)(id, SEL);
+static void new_collect(id self, SEL _cmd) {
+    if (appleRuns)
+        old_collect(self, _cmd);
+}
+
+static IMP YZHookClass(NSString *name, NSString *selector, IMP replacement) {
+    Class type = object_getClass(NSClassFromString(name));
+    Method method = type ? class_getInstanceMethod(type, NSSelectorFromString(selector)) : NULL;
+    if (!method) {
+        NSLog(@"webkit6: %@ has no +%@", name, selector);
+        return NULL;
+    }
+    return method_setImplementation(method, replacement);
+}
+
 #pragma mark start
 
 @interface YZSafariWatcher : NSObject
@@ -289,6 +325,8 @@ __attribute__((visibility("default"))) void webkit6_safari_start(void) {
     yozora_initialize_javascript();
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     YZTake(loadRequest, "WebUIBrowserLoadingController", "_loadRequest:userDriven:");
+    old_discard = (__typeof__(old_discard))YZHookClass(@"WebView", @"discardAllCompiledCode", (IMP)new_discard);
+    old_collect = (__typeof__(old_collect))YZHookClass(@"WebView", @"garbageCollectNow", (IMP)new_collect);
     YZTake(goBack, "WebUIBrowserLoadingController", "goBack");
     YZTake(goForward, "WebUIBrowserLoadingController", "goForward");
     YZTake(reload, "WebUIBrowserLoadingController", "reload");
