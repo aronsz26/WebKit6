@@ -54,6 +54,8 @@ ANIMATIONS = r"""<!doctype html>
 <p>The two boxes start with the same animation.</p>
 <div id=first class="tile ad-slot"></div>
 <div id=second class="tile ordinary"></div>
+<div id=ad class="tile card ad-hoc"></div>
+<div id=card class="tile card"></div>
 <script>
 const root = document.documentElement;
 const first = document.getElementById('first');
@@ -115,7 +117,9 @@ ANIMATION_PROBE = r"""
         before:JSON.parse(document.documentElement.dataset.before),
         first:state(first),
         second:state(second),
-        later:state(later)
+        later:state(later),
+        card:state(document.getElementById('card')),
+        hoc:state(document.getElementById('ad'))
     });
 })()
 """
@@ -206,9 +210,10 @@ def main():
             for name in ("first", "later"):
                 assert motion[name]["name"] == "none", motion
                 assert not motion[name]["running"], motion
-            assert motion["second"]["name"] == "pulse", motion
-            assert motion["second"]["running"], motion
-            assert motion["second"]["advanced"], motion
+            for name in ("second", "card", "hoc"):
+                assert motion[name]["name"] == "pulse", motion
+                assert motion[name]["running"], motion
+                assert motion[name]["advanced"], motion
         finally:
             server.shutdown()
 

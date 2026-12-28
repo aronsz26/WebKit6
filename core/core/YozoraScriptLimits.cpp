@@ -476,19 +476,20 @@ static constexpr auto pictures = R"js((function () {
     });
     // boxes that shimmer until the script brings their content would do so for ever, each one a layer of its own
     var endless = document.getAnimations().filter(function (animation) { return animation.effect && animation.effect.getTiming().iterations === Infinity; });
-    // the ones of an advertisement that never comes too, however few: cnn.com keeps a processor busy with them. a rule catches the places further down
-    var advert = /(^|[-_ ])(ads?|adslot|advert[a-z]*|sponsor[a-z]*)([-_ ]|$)/i, rules = {};
+    // the ones of an advertisement that never comes too, however few: cnn.com keeps a processor busy with them. a rule catches the places further
+    // down, only for what is drawn behind a place and only by its own name, anything wider could hide what fades in
+    var advert = /^(ads?|advert(isement)?)[-_]?(slot|unit|placeholder)s?$/i, rules = {};
     endless.forEach(function (animation) {
-        var target = animation.effect.target, names = target && target.classList ? Array.prototype.slice.call(target.classList) : [];
-        var own = target && advert.test((animation.animationName || '') + ' ' + names.join(' ') + ' ' + target.id);
-        if (own && names.length) rules['.' + names.map(CSS.escape).join('.') + (animation.effect.pseudoElement || '')] = 1;
-        if (own || endless.length > 12) animation.cancel();
+        var target = animation.effect.target, pseudo = animation.effect.pseudoElement;
+        var names = target && target.classList ? Array.prototype.filter.call(target.classList, function (name) { return advert.test(name); }) : [];
+        if (pseudo) names.forEach(function (name) { rules['.' + CSS.escape(name) + pseudo] = 1; });
+        if (names.length || target && advert.test(target.id) || endless.length > 12) animation.cancel();
     });
     rules = Object.keys(rules);
     if (rules.length) {
         var still = document.createElement('style');
         still.textContent = rules.join(',') + '{animation:none!important}';
-        document.head.appendChild(still);
+        (document.head || document.documentElement).appendChild(still);
     }
     // a page stops scrolling when it opens a dialog. where the script of the dialog was left out nothing is ever shown and the page stays as it is
     // (heise.de and the question about cookies): it scrolls again when it is held and nothing lies over it a moment later
