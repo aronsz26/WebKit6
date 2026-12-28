@@ -821,6 +821,7 @@ static void YZStartEngine(void) {
     yozora_core *core = _core;
     _core = NULL;
     _hasScene = NO;
+    _passedPage = 0;
     _finding = 0;
     _view.selectionHidden = NO;
     _placeWaits = NO;
@@ -1197,6 +1198,8 @@ static void YZStartEngine(void) {
 - (void)hide {
     if (!_shown)
         return;
+    if (YZTriedAt && _triedAt == YZTriedAt)
+        YZScriptsWentWell();
     _shown = NO;
     _parkedAt = _hiddenAt = CACurrentMediaTime();
     [_view stopFling];
@@ -1555,7 +1558,6 @@ static void YZStartEngine(void) {
     if (_alert || !_shown || !host)
         return;
     [_refused release];
-    [_passedHost release];
     _refused = [address copy];
     [self askKind:YZAlertCertificate title:YZSafariText(@"Cannot Verify Server Identity")
           message:[NSString stringWithFormat:YZSafariText(@"Safari can’t verify the identity of “%@”. Would you like to continue anyway?"), host] confirm:YZSafariText(@"Continue")];
@@ -1627,15 +1629,23 @@ static void YZStartEngine(void) {
 
 // a site that got them before gets them right away, and can end safari all the same: next time it asks then
 - (void)watchPassedSite {
+    if (!_shown)
+        return;
     unsigned page = yozora_core_navigations(_core);
     NSString *host = [self host];
+    // the page before did well, this one is watched on its own
+    if (YZTriedAt && _triedAt == YZTriedAt && (page > _triedPage || ![host isEqualToString:_passedHost]))
+        YZScriptsWentWell();
+    // another tab is still watched, its turn ends when it is hidden
+    if (YZTriedAt && _triedAt != YZTriedAt)
+        return;
     // the address comes a little after the load has begun
     if (page == _passedPage && (host == _passedHost || [host isEqualToString:_passedHost]))
         return;
     _passedPage = page;
     [_passedHost release];
     _passedHost = [host copy];
-    if (YZTriedAt || !_shown || ![host length] || yozora_private_session())
+    if (YZTriedAt || ![host length] || yozora_private_session())
         return;
     NSMutableDictionary *state = YZScripts();
     if (![[state objectForKey:@"pass"] containsObject:host])
