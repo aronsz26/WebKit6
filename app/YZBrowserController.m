@@ -3947,7 +3947,7 @@ typedef enum {
                 _controlSheet = nil;
                 int indexes[YOZORA_CHOICE_MAX];
                 int count = chosen ? 0 : -1;
-                for (NSUInteger index = [chosen firstIndex]; index != NSNotFound && count < YOZORA_CHOICE_MAX; index = [chosen indexGreaterThanIndex:index])
+                for (NSUInteger index = chosen ? [chosen firstIndex] : NSNotFound; index != NSNotFound && count < YOZORA_CHOICE_MAX; index = [chosen indexGreaterThanIndex:index])
                     indexes[count++] = (int)index;
                 yozora_core_choices_respond(core, identifier, indexes, count);
             }] retain];

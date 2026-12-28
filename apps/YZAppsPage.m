@@ -225,6 +225,8 @@ static void YZGiveCookies(NSArray *cookies) {
     if (!count)
         return;
     yozora_cookie *list = calloc(count, sizeof *list);
+    if (!list)
+        return;
     int used = 0;
     for (NSHTTPCookie *cookie in cookies) {
         yozora_cookie *entry = &list[used];
@@ -699,8 +701,17 @@ static void YZCookiesCame(const yozora_cookie *list, int count) {
     }
     work = [[work copy] autorelease];
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!_web || load != _loads || ![self askDelegate:request type:UIWebViewNavigationTypeOther] || load != _loads)
+        if (!_web || load != _loads)
             return;
+        BOOL wanted = [self askDelegate:request type:UIWebViewNavigationTypeOther];
+        if (!_web || load != _loads)
+            return;
+        if (!wanted) {
+            // the load before gave way to this one and nothing else would end it
+            if (_loading && !_core && !_pending)
+                [self finishWithError:YZError(NSURLErrorCancelled, _agreed, nil)];
+            return;
+        }
         _stopping = NO;
         [self startLoading];
         if (load != _loads)
@@ -791,8 +802,8 @@ static NSString *YZAddress(NSURL *url) {
         char error[256] = { 0 };
         _restoreScroll = scroll;
         int count = (int)[_kept count];
-        if (count && _keptPlace >= 0 && _keptPlace < count) {
-            const char **list = malloc(count * sizeof *list);
+        const char **list = count && _keptPlace >= 0 && _keptPlace < count ? malloc(count * sizeof *list) : NULL;
+        if (list) {
             for (int i = 0; i < count; ++i)
                 list[i] = [[_kept objectAtIndex:i] UTF8String];
             yozora_core_seed_history(_core, list, count, _keptPlace);
@@ -1160,7 +1171,8 @@ static NSString *YZJSONText(NSString *text) {
             [_view showScene:scene];
         yozora_scene_release(scene);
         // a page of the home screen keeps the picture of its start up until it hears of this
-        if (_committed && !_wiped && [_web.delegate respondsToSelector:@selector(swapWebViewForImageViewOnlyIfReady)])
+        if (_committed && !_wiped && [_web.delegate respondsToSelector:@selector(swapWebViewForImageViewOnlyIfReady)]
+            && [_web.delegate respondsToSelector:@selector(uiWebView:didFirstLayoutInFrame:)])
             [(id)_web.delegate uiWebView:_web didFirstLayoutInFrame:nil];
     } else if (_shown)
         [_view syncScrollOffset];
@@ -1610,7 +1622,7 @@ static int YZErrorCode(yozora_page_error error) {
                 _control = nil;
                 int indexes[YOZORA_CHOICE_MAX];
                 int count = chosen ? 0 : -1;
-                for (NSUInteger index = [chosen firstIndex]; index != NSNotFound && count < YOZORA_CHOICE_MAX; index = [chosen indexGreaterThanIndex:index])
+                for (NSUInteger index = chosen ? [chosen firstIndex] : NSNotFound; index != NSNotFound && count < YOZORA_CHOICE_MAX; index = [chosen indexGreaterThanIndex:index])
                     indexes[count++] = (int)index;
                 yozora_core_choices_respond(core, identifier, indexes, count);
             }] retain];
