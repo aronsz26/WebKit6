@@ -332,12 +332,13 @@ public:
     }
     void start()
     {
-        if (!m_loader || !m_holdsSlot || m_request || m_deferred || m_lookup || m_replaying || m_waitingForRedirect)
+        if (!m_loader || !m_holdsSlot || m_request || m_deferred || m_lookup || m_replaying || m_waitingForRedirect || m_failing)
             return;
         if (!m_started)
             m_started = WTF::MonotonicTime::now();
         if (m_script && m_loader->frame() && YozoraScriptLimits::refusedBefore(m_loader->frame()->page(), m_loader->url())) {
             // later, the page is still in the call that asked
+            m_failing = true;
             RunLoop::currentSingleton().dispatch([job = Ref { *this }] {
                 if (job->m_loader)
                     job->fail(load_error(job->m_loader->url(), 12, "The script is too large for this phone"_s));
@@ -454,6 +455,7 @@ private:
             void* room = nullptr;
             if (length > 4 * 1024 * 1024 && !tryFastMalloc(length + length / 4).getValue(room)) {
                 std::fprintf(stderr, "yozora: no room for an upload of %u MB\n", static_cast<unsigned>(length >> 20));
+                m_failing = true;
                 RunLoop::currentSingleton().dispatch([job = Ref { *this }] {
                     if (job->m_loader)
                         job->fail(load_error(job->m_loader->url(), 13, "No room for this upload"_s));
@@ -876,6 +878,7 @@ private:
     bool m_replaying { false };
     bool m_waitingForRedirect { false };
     bool m_deferred { false };
+    bool m_failing { false };
     bool m_holdsSlot { false };
     bool m_lowSlot { false };
     String m_slotHost;

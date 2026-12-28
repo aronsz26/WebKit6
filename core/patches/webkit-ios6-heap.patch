@@ -515,7 +515,7 @@
      // With CSSOM, we might want the parser to start in an already nested state.
      if (nestedContext)
          m_ancestorRuleTypeStack.append(*nestedContext);
-@@ -249,18 +254,95 @@
+@@ -249,18 +254,133 @@
          return { };
  
      return StyleRuleNestedDeclarations::create(WTF::move(properties));
@@ -527,19 +527,38 @@
 +{
 +    const unsigned length = text.size();
 +    auto isNewline = [](CharacterType c) { return c == '\n' || c == '\r' || c == '\f'; };
-+    auto isName = [](CharacterType c) { return isASCIIAlphanumeric(c) || c == '-' || c == '_' || c >= 0x80 || c == '\\'; };
++    auto isName = [](CharacterType c) { return isASCIIAlphanumeric(c) || c == '-' || c == '_' || c >= 0x80 || c == '\\' || !c; };
++    // to the last character of an escape, a hex one takes the white space behind it along
++    auto skipEscape = [&](unsigned i) {
++        unsigned digits = 0;
++        while (digits < 6 && i + 1 < length && isASCIIHexDigit(text[i + 1])) {
++            ++digits;
++            ++i;
++        }
++        if (!digits)
++            ++i;
++        else if (i + 1 < length && isASCIIWhitespace(text[i + 1]))
++            ++i;
++        else
++            return i;
++        return i + 1 < length && text[i] == '\r' && text[i + 1] == '\n' ? i + 1 : i;
++    };
 +    Vector<char, 32> open;
 +    for (unsigned i = start; i < length; ++i) {
 +        auto c = text[i];
 +        switch (c) {
 +        case '\\':
-+            ++i;
++            i = skipEscape(i);
++            break;
++        case '<':
++            if (i + 1 < length && text[i + 1] == '!')
++                return length;
 +            break;
 +        case '"':
 +        case '\'':
 +            for (++i; i < length && text[i] != c && !isNewline(text[i]); ++i) {
-+                if (text[i] == '\\' && ++i + 1 < length && text[i] == '\r' && text[i + 1] == '\n')
-+                    ++i;
++                if (text[i] == '\\')
++                    i = skipEscape(i);
 +            }
 +            break;
 +        case '/':
@@ -549,6 +568,25 @@
 +            }
 +            break;
 +        case '(': {
++            // \75 rl( is an address too, nobody writes that. the rest stays in one piece then
++            unsigned name = i, digits = 0;
++            while (name > start && isName(text[name - 1])) {
++                if (text[--name] == '\\')
++                    return length;
++            }
++            if (name > start + 1 && text[name - 2] == '\\')
++                return length;
++            if (name > start && isASCIIWhitespace(text[name - 1])) {
++                unsigned before = name - 1;
++                if (before > start && text[before] == '\n' && text[before - 1] == '\r')
++                    --before;
++                while (digits < 6 && before > start && isASCIIHexDigit(text[before - 1])) {
++                    --before;
++                    ++digits;
++                }
++                if (digits && before > start && text[before - 1] == '\\')
++                    return length;
++            }
 +            bool address = i >= start + 3 && isASCIIAlphaCaselessEqual(text[i - 3], 'u') && isASCIIAlphaCaselessEqual(text[i - 2], 'r') && isASCIIAlphaCaselessEqual(text[i - 1], 'l')
 +                && (i == start + 3 || !(isName(text[i - 4]) || text[i - 4] == '#' || text[i - 4] == '@'));
 +            unsigned next = i + 1;
@@ -558,7 +596,7 @@
 +                // an address without quotes, whatever is in it
 +                for (i = next; i < length && text[i] != ')'; ++i) {
 +                    if (text[i] == '\\')
-+                        ++i;
++                        i = skipEscape(i);
 +                }
 +                break;
 +            }
@@ -619,7 +657,7 @@
      styleSheet.setHasSyntacticallyValidCSSHeader(firstRuleValid);
      styleSheet.shrinkToFit();
  }
-@@ -322,6 +404,8 @@
+@@ -322,6 +442,8 @@
  {
      Ref wrapper = CSSParserObserverWrapper::create(observer);
      CSSParser parser(context, declaration, nullptr, wrapper.ptr());
@@ -628,7 +666,7 @@
      observer.startRuleHeader(StyleRuleType::Style, 0);
      observer.endRuleHeader(1);
      parser.consumeDeclarationList(parser.tokenizer()->tokenRange(), StyleRuleType::Style);
-@@ -357,12 +441,12 @@
+@@ -357,12 +479,12 @@
  }
  
  template<typename T>
@@ -643,7 +681,7 @@
          break;
      case RuleList::Regular:
          allowedRules = AllowedRules::RegularRules;
-@@ -410,6 +494,8 @@
+@@ -410,6 +532,8 @@
          }
      }
  
@@ -884,7 +922,18 @@
      long long m_receivedLength { 0 };
 --- a/Source/WebCore/xml/XMLHttpRequest.cpp
 +++ b/Source/WebCore/xml/XMLHttpRequest.cpp
-@@ -507,7 +507,10 @@
+@@ -483,7 +483,9 @@
+         // https://xhr.spec.whatwg.org/#dom-xmlhttprequest-send Step 4.2.
+         auto serialized = serializeFragment(document, SerializedNodes::SubtreeIncludingNode);
+         auto converted = replaceUnpairedSurrogatesWithReplacementCharacter(WTF::move(serialized));
+-        auto encoded = PAL::TextCodecUTF8::encodeUTF8(WTF::move(converted));
++        auto encoded = PAL::TextCodecUTF8::encodeUTF8(converted);
++        if (encoded.isEmpty() && !converted.isEmpty())
++            return Exception { ExceptionCode::RangeError, "Out of memory"_s };
+         m_requestEntityBody = FormData::create(WTF::move(encoded));
+         Locker locker { m_gcLock };
+         if (m_upload)
+@@ -507,7 +509,10 @@
              m_requestHeaders.set(HTTPHeaderName::ContentType, contentType);
          }
  
@@ -896,7 +945,7 @@
          Locker locker { m_gcLock };
          if (m_upload)
              m_requestEntityBody->setAlwaysStream(true);
-@@ -964,6 +967,11 @@
+@@ -964,6 +969,11 @@
          m_responseBuilder.append(decoder->flush());
  
      m_responseBuilder.shrinkToFit();
@@ -908,7 +957,7 @@
  
      m_loadingActivity = std::nullopt;
      m_url.clear();
-@@ -1096,6 +1104,11 @@
+@@ -1096,6 +1106,11 @@
          // Buffer binary data.
          m_binaryResponseBuilder.append(buffer);
      }
@@ -1256,6 +1305,54 @@
  
      RefPtr frame = document->frame();
      if (!frame)
+--- a/Source/WebCore/fileapi/File.cpp
++++ b/Source/WebCore/fileapi/File.cpp
+@@ -84,8 +84,8 @@
+ {
+ }
+ 
+-File::File(ScriptExecutionContext& context, Vector<BlobPartVariant>&& blobPartVariants, const String& filename, const PropertyBag& propertyBag)
+-    : Blob(context, WTF::move(blobPartVariants), propertyBag)
++File::File(ScriptExecutionContext& context, Vector<BlobPartVariant>&& blobPartVariants, const String& filename, const PropertyBag& propertyBag, bool* isComplete)
++    : Blob(context, WTF::move(blobPartVariants), propertyBag, isComplete)
+     , m_name(filename)
+     , m_lastModifiedDateOverride(propertyBag.lastModified.value_or(WallTime::now().secondsSinceEpoch().milliseconds()))
+ {
+--- a/Source/WebCore/fileapi/File.h
++++ b/Source/WebCore/fileapi/File.h
+@@ -25,6 +25,7 @@
+ 
+ #pragma once
+ 
++#include <WebCore/ExceptionOr.h>
+ #include <WebCore/Blob.h>
+ #include <wtf/FileSystem.h>
+ #include <wtf/Ref.h>
+@@ -45,10 +46,13 @@
+     WEBCORE_EXPORT static Ref<File> create(ScriptExecutionContext*, const String& path, const String& replacementPath = { }, const String& nameOverride = { }, const std::optional<FileSystem::PlatformFileID>& fileID = { });
+ 
+     // Create a File using the 'new File' constructor.
+-    static Ref<File> create(ScriptExecutionContext& context, Vector<BlobPartVariant>&& blobPartVariants, const String& filename, const PropertyBag& propertyBag)
++    static ExceptionOr<Ref<File>> create(ScriptExecutionContext& context, Vector<BlobPartVariant>&& blobPartVariants, const String& filename, const PropertyBag& propertyBag)
+     {
+-        auto file = adoptRef(*new File(context, WTF::move(blobPartVariants), filename, propertyBag));
++        bool isComplete = true;
++        auto file = adoptRef(*new File(context, WTF::move(blobPartVariants), filename, propertyBag, &isComplete));
+         file->suspendIfNeeded();
++        if (!isComplete)
++            return Exception { ExceptionCode::RangeError, "Out of memory"_s };
+         return file;
+     }
+ 
+@@ -94,7 +98,7 @@
+ private:
+     WEBCORE_EXPORT File(ScriptExecutionContext*, const String& path);
+     File(ScriptExecutionContext*, URL&&, String&& type, String&& path, String&& name);
+-    File(ScriptExecutionContext&, Vector<BlobPartVariant>&& blobPartVariants, const String& filename, const PropertyBag&);
++    File(ScriptExecutionContext&, Vector<BlobPartVariant>&& blobPartVariants, const String& filename, const PropertyBag&, bool* isComplete);
+     File(ScriptExecutionContext*, URL&&, String&& type, String&& path, String&& name, const std::optional<FileSystem::PlatformFileID>&);
+     File(ScriptExecutionContext*, const Blob&, const String& name);
+     File(ScriptExecutionContext*, const File&, const String& name);
 --- a/Source/WebCore/fileapi/Blob.cpp
 +++ b/Source/WebCore/fileapi/Blob.cpp
 @@ -35,6 +35,7 @@

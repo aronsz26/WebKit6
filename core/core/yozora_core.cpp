@@ -664,6 +664,9 @@ extern "C" void yozora_core_set_roots(const char* roots)
 
 yozora_core* core_create_popup(yozora_core& opener, LocalFrame& frame, bool keep_opener)
 {
+    // a window from an unload script had nobody to close it
+    if (!yozora_core_is_live(&opener))
+        return nullptr;
     pthread_mutex_lock(&opener.lock);
     bool pending = opener.shared.popup != nullptr;
     pthread_mutex_unlock(&opener.lock);
@@ -3750,6 +3753,7 @@ extern "C" void yozora_release_memory_async(void)
 }
 
 static unsigned held_mb();
+static unsigned footprint_mb();
 
 extern "C" void yozora_sweep_memory_async(void)
 {
@@ -3764,13 +3768,19 @@ extern "C" void yozora_sweep_memory_async(void)
         auto* vm = script_vm.load();
         if (vm && left > 180 && start - told > 30000) {
             told = start;
-            unsigned documents = 0;
+            unsigned documents = 0, detached = 0, popups = 0;
             for (auto& document : Document::allDocuments()) {
-                UNUSED_PARAM(document);
                 ++documents;
+                detached += !document->page();
             }
-            std::fprintf(stderr, "yozora: still held by %u tabs, %u documents, %u workers, scripts %u MB, files %u MB\n", static_cast<unsigned>(live_cores().size()), documents,
-                WorkerThread::workerThreadCount(), static_cast<unsigned>(vm->heap.size() >> 20), MemoryCache::singleton().size() >> 20);
+            for (auto* core : live_cores())
+                popups += !!core->popup_depth;
+            auto files = MemoryCache::singleton().getStatistics();
+            JSC::JSLockHolder lock(*vm);
+            std::fprintf(stderr, "yozora: still held by %u tabs (%u popups), %u documents (%u without a page), %u workers, scripts %u of %u MB, %u protected (%u pages), files %u MB (images in use %d MB), %u MB in the app\n",
+                static_cast<unsigned>(live_cores().size()), popups, documents, detached, WorkerThread::workerThreadCount(), static_cast<unsigned>(vm->heap.size() >> 20),
+                static_cast<unsigned>(vm->heap.capacity() >> 20), static_cast<unsigned>(vm->heap.protectedObjectCount()), static_cast<unsigned>(vm->heap.protectedGlobalObjectCount()),
+                MemoryCache::singleton().size() >> 20, files.images.liveSize >> 20, footprint_mb());
         }
     });
 }

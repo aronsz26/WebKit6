@@ -1356,7 +1356,7 @@
     {
       "path": "Source/WebCore/css/parser/CSSParser.cpp",
       "before": "eed3d3ebcdf5e6452e383f8cb2f30f4379ed30cc712232401d886a029dbade22",
-      "after": "ad628557ed651eed8351083af7e6cfee0d9c176a500c07fecc831b2fa9b56451"
+      "after": "ec575a830c235adf59beeac5ba86a37f22f8f01af995655a7e7d42414be5828d"
     },
     {
       "path": "Source/WebCore/css/parser/CSSParser.h",
@@ -1396,7 +1396,7 @@
     {
       "path": "Source/WebCore/xml/XMLHttpRequest.cpp",
       "before": "63047ee8c4c27562ff73d958e42951e6215aa74b39dab08d0e41861a2e253f67",
-      "after": "91032e16828cd284bcacd40a26caee864c31daf20ab69b5e701e2371464358df"
+      "after": "3824ef5b7a92185f76f5b83f756ae96f19ff8a4b0cbde637c7f73fc9bc2d3ecc"
     },
     {
       "path": "Source/WTF/wtf/text/Base64.cpp",
@@ -1447,6 +1447,16 @@
       "path": "Source/WebCore/dom/ScriptElement.cpp",
       "before": "72177fc7a75f6c55f15638ddb0c89fffb736b928365a221a2cd7350b8fc3dcdb",
       "after": "001ed9d9b2e6d0370443df3bc7a2d53f8dc46d7ea9bb315b2b494838de212c51"
+    },
+    {
+      "path": "Source/WebCore/fileapi/File.cpp",
+      "before": "b2b4f6d613c76bf6b8ad2a5c03f9b7779acaa71d6aa0204386dabe5d5886706d",
+      "after": "c37bbb2a3b504f7d129cc237909ce91ed4c806fb2f114a324e7c18688a0f5766"
+    },
+    {
+      "path": "Source/WebCore/fileapi/File.h",
+      "before": "e299dcb1e25ca99a738c7bca9cb8409310be52e421fd93c1cecb2c0b3030b40c",
+      "after": "33e44500155f559f4ac5aaba841c0ddfef669976a4792d817f780ad9a135a8f0"
     },
     {
       "path": "Source/WebCore/fileapi/Blob.cpp",
