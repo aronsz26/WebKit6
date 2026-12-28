@@ -1341,7 +1341,7 @@
     {
       "path": "Source/WebCore/PAL/pal/text/TextCodecUTF8.cpp",
       "before": "ec6904c81dce8cb65232ad83e3ae844be4c8eb520120f591a85eeeee6d47d018",
-      "after": "9d830cd05525060439d8fa1af6cb42d197bda6d198b3b974ccf0240a6748d1a8"
+      "after": "8b5efe3de32ecd960cfbc5179f24d0017030e123bf92e59009218da3a27f4640"
     },
     {
       "path": "Source/bmalloc/mimalloc/mimalloc/src/arena.c",
@@ -1356,7 +1356,12 @@
     {
       "path": "Source/WebCore/css/parser/CSSParser.cpp",
       "before": "eed3d3ebcdf5e6452e383f8cb2f30f4379ed30cc712232401d886a029dbade22",
-      "after": "116ed1698ebf938fce6c0a65622c7da5ffc3c398495aaa9c8a8e3190768a1eeb"
+      "after": "ad628557ed651eed8351083af7e6cfee0d9c176a500c07fecc831b2fa9b56451"
+    },
+    {
+      "path": "Source/WebCore/css/parser/CSSParser.h",
+      "before": "7ab57e86f3e58fff0bf09977f04ae9aac8a24390d2485558092e65952055a265",
+      "after": "bd621b37eed3a58530a864e193f92fdc5b25f12ec34ecae09bd11284eb718e2a"
     },
     {
       "path": "Source/WebCore/loader/cache/CachedCSSStyleSheet.cpp",
@@ -1391,7 +1396,7 @@
     {
       "path": "Source/WebCore/xml/XMLHttpRequest.cpp",
       "before": "63047ee8c4c27562ff73d958e42951e6215aa74b39dab08d0e41861a2e253f67",
-      "after": "70cdc64cfe9716f7254661da39cdd2cebf753cf8e53892c9f5881b6e2cf2d5f7"
+      "after": "91032e16828cd284bcacd40a26caee864c31daf20ab69b5e701e2371464358df"
     },
     {
       "path": "Source/WTF/wtf/text/Base64.cpp",
@@ -1442,6 +1447,26 @@
       "path": "Source/WebCore/dom/ScriptElement.cpp",
       "before": "72177fc7a75f6c55f15638ddb0c89fffb736b928365a221a2cd7350b8fc3dcdb",
       "after": "001ed9d9b2e6d0370443df3bc7a2d53f8dc46d7ea9bb315b2b494838de212c51"
+    },
+    {
+      "path": "Source/WebCore/fileapi/Blob.cpp",
+      "before": "83a6b09c7bbfceed186b3c493ba3c73d061efb357038cb09b55c77a64f929c1d",
+      "after": "048663562b74f2513e03c7116af3ba64a39cfc7585c8371aa98489ab5094eadb"
+    },
+    {
+      "path": "Source/WebCore/fileapi/Blob.h",
+      "before": "d26f8558c1f687a9a4c50c2513b0c07f184f7ad26af026d51499a25ab52ed528",
+      "after": "65cd97c2ccbbe11fab984dd9dc98c5acc597ef64c9895e6d3b0c5f76e61b55e4"
+    },
+    {
+      "path": "Source/WebCore/fileapi/BlobBuilder.cpp",
+      "before": "0168389b80e2cd3823ff55c1d29e6caa7e72ae541437b7f09d2448743a1a32c0",
+      "after": "4124f9313b91ff542c4f1fe1a19ca78b2d295127bf6c0f48ef2bc7e6930520b3"
+    },
+    {
+      "path": "Source/WebCore/fileapi/BlobBuilder.h",
+      "before": "0778f9adf2d41f4ef7a9b0d08ec8fe5eb9e4fcc76dd4f65f94da805dcd26668a",
+      "after": "5b251009f1cce276cff32c9487bffcc884d02c2f4933170bca2495c4141da0a2"
     }
   ],
   "webkit-ios6-pictures": [

@@ -414,7 +414,7 @@
      return result;
 --- a/Source/WebCore/PAL/pal/text/TextCodecUTF8.cpp
 +++ b/Source/WebCore/PAL/pal/text/TextCodecUTF8.cpp
-@@ -486,7 +486,16 @@
+@@ -486,7 +486,23 @@
      // - 16-bit strings: max 3 UTF-8 bytes per code unit (BMP characters use 1 code unit
      //   and up to 3 bytes; non-BMP use 2 code units and 4 bytes, i.e. only 2 per unit).
      size_t maxBytesPerUnit = string.is8Bit() ? 2 : 3;
@@ -428,7 +428,14 @@
 +            capacity += character < 0x80 ? 1 : character < 0x800 ? 2 : character < 0x10000 ? 3 : 4;
 +    }
 +#endif
++#if PLATFORM(YOZORA)
++    // fast.com sends 25 mb of text on a 4S. nothing comes back when there is no place for it
++    Vector<uint8_t> bytes;
++    if (!bytes.tryGrow(capacity))
++        return { };
++#else
 +    Vector<uint8_t> bytes(capacity);
++#endif
      size_t bytesWritten = 0;
      for (auto character : string.codePoints())
          U8_APPEND_UNSAFE(bytes, bytesWritten, character);
@@ -508,7 +515,111 @@
      // With CSSOM, we might want the parser to start in an already nested state.
      if (nestedContext)
          m_ancestorRuleTypeStack.append(*nestedContext);
-@@ -322,6 +327,8 @@
+@@ -249,18 +254,95 @@
+         return { };
+ 
+     return StyleRuleNestedDeclarations::create(WTF::move(properties));
++}
++
++// the first end of a top level rule at or behind least, the end of the text if there is none. goes by the same marks as CSSTokenizer
++template<typename CharacterType>
++static unsigned endOfRuleBehind(std::span<const CharacterType> text, unsigned start, unsigned least)
++{
++    const unsigned length = text.size();
++    auto isNewline = [](CharacterType c) { return c == '\n' || c == '\r' || c == '\f'; };
++    auto isName = [](CharacterType c) { return isASCIIAlphanumeric(c) || c == '-' || c == '_' || c >= 0x80 || c == '\\'; };
++    Vector<char, 32> open;
++    for (unsigned i = start; i < length; ++i) {
++        auto c = text[i];
++        switch (c) {
++        case '\\':
++            ++i;
++            break;
++        case '"':
++        case '\'':
++            for (++i; i < length && text[i] != c && !isNewline(text[i]); ++i) {
++                if (text[i] == '\\' && ++i + 1 < length && text[i] == '\r' && text[i + 1] == '\n')
++                    ++i;
++            }
++            break;
++        case '/':
++            if (i + 1 < length && text[i + 1] == '*') {
++                for (i += 2; i < length && !(text[i] == '*' && i + 1 < length && text[i + 1] == '/'); ++i) { }
++                ++i;
++            }
++            break;
++        case '(': {
++            bool address = i >= start + 3 && isASCIIAlphaCaselessEqual(text[i - 3], 'u') && isASCIIAlphaCaselessEqual(text[i - 2], 'r') && isASCIIAlphaCaselessEqual(text[i - 1], 'l')
++                && (i == start + 3 || !(isName(text[i - 4]) || text[i - 4] == '#' || text[i - 4] == '@'));
++            unsigned next = i + 1;
++            while (address && next < length && isASCIIWhitespace(text[next]))
++                ++next;
++            if (address && next < length && text[next] != '"' && text[next] != '\'') {
++                // an address without quotes, whatever is in it
++                for (i = next; i < length && text[i] != ')'; ++i) {
++                    if (text[i] == '\\')
++                        ++i;
++                }
++                break;
++            }
++            open.append(c);
++            break;
++        }
++        case '[':
++        case '{':
++            open.append(c);
++            break;
++        case ')':
++        case ']':
++        case '}':
++            if (open.isEmpty() || open.last() != (c == ')' ? '(' : c == ']' ? '[' : '{'))
++                break;
++            open.removeLast();
++            if (c == '}' && open.isEmpty() && i + 1 >= least)
++                return i + 1;
++            break;
++        default:
++            break;
++        }
++    }
++    return length;
+ }
+ 
+ void CSSParser::parseStyleSheet(const String& string, const CSSParserContext& context, StyleSheetContents& styleSheet)
+ {
+-    CSSParser parser(context, string, &styleSheet, nullptr);
+-    bool firstRuleValid = parser.consumeRuleList(parser.tokenizer()->tokenRange(), RuleList::TopLevel, [&](Ref<StyleRuleBase> rule) {
+-        if (rule->isCharsetRule())
+-            return;
+-        if (context.shouldIgnoreImportRules && rule->isImportRule())
+-            return;
+-        styleSheet.parserAppendRule(WTF::move(rule));
+-    });
++    // the marks of a sheet of 1.3 mb take 9 mb in one piece, a 4S has no such place and espn.com went without its style. a big one goes in parts
++    constexpr unsigned part = 128 * 1024;
++    auto allowedRules = AllowedRules::CharsetRules;
++    bool firstRuleValid = false;
++    unsigned start = 0;
++    do {
++        unsigned end = string.length();
++        if (end - start > 2 * part)
++            end = string.is8Bit() ? endOfRuleBehind(string.span8(), start, start + part) : endOfRuleBehind(string.span16(), start, start + part);
++        CSSParser parser(context, !start && end == string.length() ? string : string.substringSharingImpl(start, end - start), &styleSheet, nullptr);
++        bool valid = parser.consumeRuleList(parser.tokenizer()->tokenRange(), RuleList::TopLevel, [&](Ref<StyleRuleBase> rule) {
++            if (rule->isCharsetRule())
++                return;
++            if (context.shouldIgnoreImportRules && rule->isImportRule())
++                return;
++            styleSheet.parserAppendRule(WTF::move(rule));
++        }, &allowedRules);
++        if (!start)
++            firstRuleValid = valid;
++        start = end;
++    } while (start < string.length());
+     styleSheet.setHasSyntacticallyValidCSSHeader(firstRuleValid);
+     styleSheet.shrinkToFit();
+ }
+@@ -322,6 +404,8 @@
  {
      Ref wrapper = CSSParserObserverWrapper::create(observer);
      CSSParser parser(context, declaration, nullptr, wrapper.ptr());
@@ -517,6 +628,41 @@
      observer.startRuleHeader(StyleRuleType::Style, 0);
      observer.endRuleHeader(1);
      parser.consumeDeclarationList(parser.tokenizer()->tokenRange(), StyleRuleType::Style);
+@@ -357,12 +441,12 @@
+ }
+ 
+ template<typename T>
+-bool CSSParser::consumeRuleList(CSSParserTokenRange range, RuleList ruleListType, NOESCAPE const T& callback)
++bool CSSParser::consumeRuleList(CSSParserTokenRange range, RuleList ruleListType, NOESCAPE const T& callback, AllowedRules* carried)
+ {
+     auto allowedRules = AllowedRules::RegularRules;
+     switch (ruleListType) {
+     case RuleList::TopLevel:
+-        allowedRules = AllowedRules::CharsetRules;
++        allowedRules = carried ? *carried : AllowedRules::CharsetRules;
+         break;
+     case RuleList::Regular:
+         allowedRules = AllowedRules::RegularRules;
+@@ -410,6 +494,8 @@
+         }
+     }
+ 
++    if (carried)
++        *carried = allowedRules;
+     return firstRuleValid;
+ }
+ 
+--- a/Source/WebCore/css/parser/CSSParser.h
++++ b/Source/WebCore/css/parser/CSSParser.h
+@@ -148,7 +148,7 @@
+ 
+     // Returns whether the first encountered rule was valid
+     template<typename T>
+-    bool consumeRuleList(CSSParserTokenRange, RuleList, NOESCAPE const T& callback);
++    bool consumeRuleList(CSSParserTokenRange, RuleList, NOESCAPE const T& callback, AllowedRules* carried = nullptr);
+ 
+     // This function updates the range it's given.
+     RefPtr<StyleRuleBase> consumeQualifiedRule(CSSParserTokenRange&, AllowedRules);
 --- a/Source/WebCore/loader/cache/CachedCSSStyleSheet.cpp
 +++ b/Source/WebCore/loader/cache/CachedCSSStyleSheet.cpp
 @@ -36,8 +36,10 @@
@@ -738,7 +884,19 @@
      long long m_receivedLength { 0 };
 --- a/Source/WebCore/xml/XMLHttpRequest.cpp
 +++ b/Source/WebCore/xml/XMLHttpRequest.cpp
-@@ -964,6 +964,11 @@
+@@ -507,7 +507,10 @@
+             m_requestHeaders.set(HTTPHeaderName::ContentType, contentType);
+         }
+ 
+-        m_requestEntityBody = FormData::create(PAL::TextCodecUTF8::encodeUTF8(body));
++        auto encoded = PAL::TextCodecUTF8::encodeUTF8(body);
++        if (encoded.isEmpty() && !body.isEmpty())
++            return Exception { ExceptionCode::RangeError, "Out of memory"_s };
++        m_requestEntityBody = FormData::create(WTF::move(encoded));
+         Locker locker { m_gcLock };
+         if (m_upload)
+             m_requestEntityBody->setAlwaysStream(true);
+@@ -964,6 +967,11 @@
          m_responseBuilder.append(decoder->flush());
  
      m_responseBuilder.shrinkToFit();
@@ -750,7 +908,7 @@
  
      m_loadingActivity = std::nullopt;
      m_url.clear();
-@@ -1096,6 +1101,11 @@
+@@ -1096,6 +1104,11 @@
          // Buffer binary data.
          m_binaryResponseBuilder.append(buffer);
      }
@@ -1098,3 +1256,145 @@
  
      RefPtr frame = document->frame();
      if (!frame)
+--- a/Source/WebCore/fileapi/Blob.cpp
++++ b/Source/WebCore/fileapi/Blob.cpp
+@@ -35,6 +35,7 @@
+ #include "BlobBuilder.h"
+ #include "BlobLoader.h"
+ #include "BlobPart.h"
++#include "ExceptionOr.h"
+ #include "BlobURL.h"
+ #include "ContextDestructionObserverInlines.h"
+ #include "File.h"
+@@ -163,7 +164,7 @@
+     return memoryCost;
+ }
+ 
+-static Vector<BlobPart> buildBlobData(std::optional<Vector<BlobPartVariant>>&& blobPartVariants, const BlobPropertyBag& propertyBag)
++static Vector<BlobPart> buildBlobData(std::optional<Vector<BlobPartVariant>>&& blobPartVariants, const BlobPropertyBag& propertyBag, bool* isComplete)
+ {
+     BlobBuilder builder(propertyBag.endings);
+     if (blobPartVariants) {
+@@ -175,16 +176,28 @@
+             );
+         }
+     }
++    if (isComplete)
++        *isComplete = builder.isComplete();
+     return builder.finalize();
+ }
+ 
+-Blob::Blob(ScriptExecutionContext& context, std::optional<Vector<BlobPartVariant>>&& blobPartVariants, const BlobPropertyBag& propertyBag)
++ExceptionOr<Ref<Blob>> Blob::create(ScriptExecutionContext& context, std::optional<Vector<BlobPartVariant>>&& blobPartVariants, const BlobPropertyBag& propertyBag)
++{
++    bool isComplete = true;
++    Ref blob = adoptRef(*new Blob(context, WTF::move(blobPartVariants), propertyBag, &isComplete));
++    blob->suspendIfNeeded();
++    if (!isComplete)
++        return Exception { ExceptionCode::RangeError, "Out of memory"_s };
++    return blob;
++}
++
++Blob::Blob(ScriptExecutionContext& context, std::optional<Vector<BlobPartVariant>>&& blobPartVariants, const BlobPropertyBag& propertyBag, bool* isComplete)
+     : ActiveDOMObject(&context)
+     , m_type(normalizedContentType(propertyBag.type))
+     , m_memoryCost(computeMemoryCost(blobPartVariants))
+     , m_internalURL(BlobURL::createInternalURL())
+ {
+-    ThreadableBlobRegistry::registerInternalBlobURL(m_internalURL, buildBlobData(WTF::move(blobPartVariants), propertyBag), m_type);
++    ThreadableBlobRegistry::registerInternalBlobURL(m_internalURL, buildBlobData(WTF::move(blobPartVariants), propertyBag, isComplete), m_type);
+ }
+ 
+ Blob::Blob(ScriptExecutionContext* context, Vector<uint8_t>&& data, const String& contentType)
+--- a/Source/WebCore/fileapi/Blob.h
++++ b/Source/WebCore/fileapi/Blob.h
+@@ -79,12 +79,7 @@
+         return blob;
+     }
+ 
+-    static Ref<Blob> create(ScriptExecutionContext& context, std::optional<Vector<BlobPartVariant>>&& blobPartVariants, const BlobPropertyBag& propertyBag)
+-    {
+-        Ref blob = adoptRef(*new Blob(context, WTF::move(blobPartVariants), propertyBag));
+-        blob->suspendIfNeeded();
+-        return blob;
+-    }
++    static ExceptionOr<Ref<Blob>> create(ScriptExecutionContext&, std::optional<Vector<BlobPartVariant>>&&, const BlobPropertyBag&);
+ 
+     static Ref<Blob> create(ScriptExecutionContext* context, Vector<uint8_t>&& data, const String& contentType)
+     {
+@@ -144,7 +139,7 @@
+ 
+ protected:
+     WEBCORE_EXPORT explicit Blob(ScriptExecutionContext*);
+-    Blob(ScriptExecutionContext&, std::optional<Vector<BlobPartVariant>>&&, const BlobPropertyBag&);
++    Blob(ScriptExecutionContext&, std::optional<Vector<BlobPartVariant>>&&, const BlobPropertyBag&, bool* isComplete = nullptr);
+     Blob(ScriptExecutionContext*, Vector<uint8_t>&&, const String& contentType);
+     Blob(ScriptExecutionContext*, Ref<FragmentedSharedBuffer>&&, const String& contentType);
+ 
+--- a/Source/WebCore/fileapi/BlobBuilder.cpp
++++ b/Source/WebCore/fileapi/BlobBuilder.cpp
+@@ -46,14 +46,23 @@
+ {
+ }
+ 
++// large parts stay on their own, one that has no place is left out and the constructor says so
++void BlobBuilder::appendBytes(std::span<const uint8_t> bytes)
++{
++    if (!m_appendableData.isEmpty() && m_appendableData.size() + bytes.size() > 512 * 1024)
++        m_items.append(std::exchange(m_appendableData, { }));
++    if (!m_appendableData.tryAppend(bytes))
++        m_isComplete = false;
++}
++
+ void BlobBuilder::append(Ref<ArrayBuffer>&& arrayBuffer)
+ {
+-    m_appendableData.append(arrayBuffer->span());
++    appendBytes(arrayBuffer->span());
+ }
+ 
+ void BlobBuilder::append(Ref<ArrayBufferView>&& arrayBufferView)
+ {
+-    m_appendableData.append(arrayBufferView->span());
++    appendBytes(arrayBufferView->span());
+ }
+ 
+ void BlobBuilder::append(Ref<Blob>&& blob)
+@@ -66,16 +75,16 @@
+ void BlobBuilder::append(const String& text)
+ {
+     auto bytes = PAL::TextCodecUTF8::encodeUTF8(text);
++    if (bytes.isEmpty() && !text.isEmpty())
++        m_isComplete = false;
+ 
+     if (m_endings == EndingType::Native)
+         bytes = normalizeLineEndingsToNative(WTF::move(bytes));
+ 
+     if (m_appendableData.isEmpty())
+         m_appendableData = WTF::move(bytes);
+-    else {
+-        // FIXME: Would it be better to move multiple vectors into m_items instead of merging them into one?
+-        m_appendableData.appendVector(bytes);
+-    }
++    else
++        appendBytes(bytes.span());
+ }
+ 
+ void BlobBuilder::append(Ref<FragmentedSharedBuffer>&& buffer)
+--- a/Source/WebCore/fileapi/BlobBuilder.h
++++ b/Source/WebCore/fileapi/BlobBuilder.h
+@@ -54,11 +54,15 @@
+     void append(Ref<FragmentedSharedBuffer>&&);
+ 
+     Vector<BlobPart> finalize();
++    bool isComplete() const { return m_isComplete; }
+ 
+ private:
++    void appendBytes(std::span<const uint8_t>);
++
+     EndingType m_endings;
+     Vector<BlobPart> m_items;
+     Vector<uint8_t> m_appendableData;
++    bool m_isComplete { true };
+ };
+ 
+ } // namespace WebCore
