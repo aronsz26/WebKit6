@@ -3725,6 +3725,7 @@ static void release_memory_on_core(bool everything)
     }
     // pending bytecode is handed to its writer before the collection drops its providers
     YozoraBytecodeCache::flush(0);
+    yozora_wasm_forget(*script_vm.load());
     // synchronous critical release already performs a full script collection
     releaseMemory(Critical::Yes, Synchronous::Yes);
     SkGraphics::PurgeAllCaches();
@@ -3871,6 +3872,7 @@ static void collect_quietly()
         Ref vm = WebCore::commonVM();
         JSC::JSLockHolder lock(vm);
         JSC::yozoraForgetScripts(vm.get());
+        yozora_wasm_forget(vm.get());
         vm->heap.collectAsync(JSC::CollectionScope::Full);
     });
 }
@@ -4179,6 +4181,18 @@ static void dump_heap(const char* path)
 extern "C" void yozora_log_memory(void)
 {
     YozoraCoreThread::post([] {
+        auto* vm = script_vm.load();
+        if (!vm)
+            return;
+        // what a closed page leaves, before anything is cleared for it
+        for (int round = 0; round < 2; ++round) {
+            JSC::JSLockHolder lock(*vm);
+            vm->heap.collectNow(JSC::Sync, JSC::CollectionScope::Full);
+        }
+        for (auto& document : Document::allDocuments()) {
+            if (!document->page())
+                std::fprintf(stderr, "CLOSED %s\n", protect(document)->url().string().left(110).utf8().data());
+        }
         release_memory_on_core(false);
         for (auto& [key, value] : PerformanceLogging::memoryUsageStatistics(ShouldIncludeExpensiveComputations::Yes))
             std::fprintf(stderr, "HOLDS %s %zu\n", key.characters(), value);

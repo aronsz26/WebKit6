@@ -1,10 +1,15 @@
 #include "config.h"
 #include "YozoraWasm.h"
+#include "YozoraCoreInternal.h"
 #include "YozoraScriptLimits.h"
 #include "yozora_wasm.h"
 #include "darwin/yozora_tls_slot.h"
 #include "JSDOMConvertBufferSource.h"
+#include "DocumentPage.h"
+#include "FrameDestructionObserverInlines.h"
+#include "LocalFrame.h"
 #include "JSDOMGlobalObject.h"
+#include "ScriptExecutionContext.h"
 #include <JavaScriptCore/APICast.h>
 #include <JavaScriptCore/ArrayBuffer.h>
 #include <JavaScriptCore/JSGlobalObject.h>
@@ -20,6 +25,7 @@
 #include <cstdio>
 #include <cstring>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 // the page side of WebAssembly: the API objects in core/core/yozora_wasm_api.js call these. what crosses is
@@ -46,8 +52,34 @@ struct MemoryView {
     JSC::VM* vm { nullptr };
 };
 
+// whose value it is: the page on top, a frame can go and what it made is still in use. a worker takes all of it along when it ends
+struct Owner {
+    WeakPtr<WebCore::Document, WebCore::WeakPtrImplWithEventTargetData> page;
+    bool known { false };
+
+    Owner() = default;
+    explicit Owner(JSC::JSGlobalObject* global)
+    {
+        auto* dom = isMainThread() ? dynamicDowncast<WebCore::JSDOMGlobalObject>(global) : nullptr;
+        RefPtr document = dom ? dynamicDowncast<WebCore::Document>(dom->scriptExecutionContext()) : nullptr;
+        if (!document || !document->frame())
+            return;
+        page = document->mainFrameDocument();
+        if (!page)
+            return;
+        known = true;
+    }
+    bool gone() const { return known && (!page || (!page->frame() && page->backForwardCacheState() == WebCore::Document::NotInBackForwardCache)); }
+};
+
+struct Extern {
+    JSC::JSValue value;
+    Owner owner;
+};
+
 struct Host {
     JSC::JSValue function;
+    Owner owner;
     std::vector<uint8_t> params;
     std::vector<uint8_t> results;
 };
@@ -61,7 +93,8 @@ struct ThreadState {
     JSContextRef current { nullptr };
     JSC::JSValue pending;
     bool has_pending { false };
-    std::vector<JSC::JSValue> externs;
+    std::vector<Extern> externs;
+    std::unordered_set<Host*> hosts;
     std::unordered_map<JSC::JSCell*, uint32_t> extern_ids;
     std::vector<JSC::JSValue> to_unprotect;
 
@@ -291,7 +324,7 @@ uint32_t intern_extern(JSContextRef ctx, JSValueRef value, JSValueRef* exception
     // the engine counts no references of this kind, so a value that went in stays alive for the thread,
     // bounded by the cap, objects once each
     JSC::gcProtect(js);
-    state.externs.push_back(js);
+    state.externs.push_back({ js, Owner(global) });
     uint32_t id = static_cast<uint32_t>(state.externs.size());
     if (cell && cell->isObject())
         state.extern_ids[cell] = id;
@@ -303,7 +336,8 @@ JSValueRef extern_value(JSContextRef ctx, uint32_t id)
     auto& state = thread_state();
     if (!id || id > state.externs.size())
         return JSValueMakeNull(ctx);
-    return ::toRef(::toJS(ctx), state.externs[id - 1]);
+    auto value = state.externs[id - 1].value;
+    return value ? ::toRef(::toJS(ctx), value) : JSValueMakeNull(ctx);
 }
 
 void put_slot(JSContextRef ctx, Output& out, uint8_t type, yozora_wasm_slot slot)
@@ -499,7 +533,7 @@ yozora_wasm_status host_call(void* user, yozora_wasm_context*, const yozora_wasm
 {
     auto* host = static_cast<Host*>(user);
     JSContextRef ctx = thread_state().current;
-    if (!ctx)
+    if (!ctx || !host->function)
         return YOZORA_WASM_HOST_ERROR;
     JSValueRef exception = nullptr;
     Output out(ctx);
@@ -538,7 +572,10 @@ yozora_wasm_status host_call(void* user, yozora_wasm_context*, const yozora_wasm
 void host_finalize(void* user)
 {
     auto* host = static_cast<Host*>(user);
-    thread_state().to_unprotect.push_back(host->function);
+    auto& state = thread_state();
+    state.hosts.erase(host);
+    if (host->function)
+        state.to_unprotect.push_back(host->function);
     delete host;
 }
 
@@ -761,6 +798,7 @@ NATIVE(native_instantiate)
             } else {
                 auto* host = new Host;
                 host->function = ::toJS(::toJS(ctx), value);
+                host->owner = Owner(::toJS(ctx));
                 host->params.assign(type.function.params, type.function.params + type.function.nparams);
                 host->results.assign(type.function.results, type.function.results + type.function.nresults);
                 auto* function = yozora_wasm_func_create_host(type.function.nparams, host->params.data(), type.function.nresults, host->results.data(), host_call, host,
@@ -772,6 +810,7 @@ NATIVE(native_instantiate)
                 }
                 // the function the page gave stays alive as long as the engine function does
                 JSC::gcProtect(host->function);
+                thread_state().hosts.insert(host);
                 made.push_back(function);
                 externs[i].object.function = function;
             }
@@ -1217,6 +1256,36 @@ const char install_source[] =
     "})";
 
 } // namespace
+
+// the functions a page gave hold the page, and the page holds the instance that has them. revenuecat.com left 27 mb behind with every visit
+void yozora_wasm_forget(JSC::VM& vm)
+{
+    if (!isMainThread())
+        return;
+    JSC::JSLockHolder lock(vm);
+    auto& state = thread_state();
+    if (state.current)
+        return;
+    drain_unprotect(state);
+    for (auto* host : state.hosts) {
+        if (host->function && host->owner.gone()) {
+            JSC::gcUnprotect(host->function);
+            host->function = { };
+        }
+    }
+    bool used = false;
+    for (auto& item : state.externs) {
+        if (item.value && item.owner.gone()) {
+            if (item.value.isCell())
+                state.extern_ids.erase(item.value.asCell());
+            JSC::gcUnprotect(item.value);
+            item.value = { };
+        }
+        used |= !!item.value;
+    }
+    if (!used)
+        state.externs = { };
+}
 
 extern "C" int yozora_wasm_js_install(JSContextRef ctx)
 {

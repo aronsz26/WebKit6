@@ -28,6 +28,10 @@
 #include <wtf/text/WTFString.h>
 #include <memory>
 
+namespace JSC {
+class VM;
+}
+
 // everything below the core thread comment is touched on that thread only, the shared block is guarded by the lock
 class YozoraBackForwardClient;
 
@@ -317,6 +321,7 @@ void yozora_media_install();
 void yozora_media_publish(yozora_core&, WebCore::LocalFrameView&);
 // core thread only: ends the media ids of a core that is being destroyed
 void yozora_media_forget(yozora_core&);
+void yozora_wasm_forget(JSC::VM&);
 // core thread only: the element is a video with a player of the interface, or holds one, so the full screen player can take it
 bool yozora_media_can_fullscreen(const WebCore::Element&);
 // core thread only: asks the interface to show (or close) the full screen player of the video; false when the element has none
