@@ -855,3 +855,57 @@
  }
  
  String encodeDataURL(const RefPtr<NativeImage>& image, const String& mimeType, std::optional<double> quality)
+--- a/Source/WebCore/platform/network/curl/CookieJarDB.cpp
++++ b/Source/WebCore/platform/network/curl/CookieJarDB.cpp
+@@ -114,6 +114,27 @@
+     }
+ }
+ 
++#if PLATFORM(YOZORA)
++// yozora: a phone without room or memory is no reason to throw away every sign-in, the file is fine and opens the next time
++static bool onlyForNow(int error)
++{
++    switch (error & 0xff) {
++    case SQLITE_BUSY:
++    case SQLITE_LOCKED:
++    case SQLITE_NOMEM:
++    case SQLITE_READONLY:
++    case SQLITE_INTERRUPT:
++    case SQLITE_IOERR:
++    case SQLITE_FULL:
++    case SQLITE_CANTOPEN:
++    case SQLITE_PERM:
++    case SQLITE_AUTH:
++        return true;
++    }
++    return false;
++}
++#endif
++
+ bool CookieJarDB::openDatabase()
+ {
+     if (m_database.isOpen())
+@@ -130,6 +151,12 @@
+             if (checkDatabaseValidity())
+                 executeSQLStatement(m_database.prepareStatement(DELETE_ALL_SESSION_COOKIE_SQL));
+             else {
++#if PLATFORM(YOZORA)
++                if (onlyForNow(m_database.lastError())) {
++                    m_database.close();
++                    return false;
++                }
++#endif
+                 // delete database and try to re-create again
+                 LOG_ERROR("Cookie database validity check failed, attempting to recreate the database");
+                 m_database.close();
+@@ -137,6 +164,10 @@
+                 existsDatabaseFile = false;
+             }
+         } else {
++#if PLATFORM(YOZORA)
++            if (onlyForNow(m_database.lastError()))
++                return false;
++#endif
+             LOG_ERROR("Failed to open cookie database: %s, attempting to recreate the database", m_databasePath.utf8().data());
+             deleteAllDatabaseFiles();
+             existsDatabaseFile = false;

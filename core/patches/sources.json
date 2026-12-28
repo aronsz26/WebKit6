@@ -1417,6 +1417,11 @@
       "path": "Source/WebCore/platform/graphics/ImageUtilities.cpp",
       "before": "356d717808cc11e88ffb9e3354af74be68c3d7eb652a289ad9dd9561d262a55e",
       "after": "e65699f01d08d2872754d6a1b7de46ca75c4218f4dfa5475856bd55d17d75f0e"
+    },
+    {
+      "path": "Source/WebCore/platform/network/curl/CookieJarDB.cpp",
+      "before": "e8ef1de17728ddbd74e0410cb066f019df84521135f9067d69fcdf48babde512",
+      "after": "445023ad72d7b2eb60aa6626086a3f2b1fa0c36ec46104b53234fcce2c3189ea"
     }
   ],
   "webkit-ios6-pictures": [
