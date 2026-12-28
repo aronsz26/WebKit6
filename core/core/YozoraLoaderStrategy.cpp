@@ -262,6 +262,25 @@ public:
     virtual void hostMultiplexes(const String& host) = 0;
 };
 
+// what of a body is in memory, files are read while they are sent
+static size_t bytes_in_memory(const FormData& form)
+{
+    size_t length = 0;
+    for (auto& element : form.elements()) {
+        if (auto* bytes = std::get_if<Vector<uint8_t>>(&element.data))
+            length += bytes->size();
+        else if (auto* blob = std::get_if<FormDataElement::EncodedBlobData>(&element.data)) {
+            auto* registry = blobRegistry()->blobRegistryImpl();
+            auto* data = registry ? registry->blobDataFromURL(blob->url) : nullptr;
+            if (!data)
+                continue;
+            for (auto& item : data->items())
+                item.switchOn([&](const DataSegment&) { length += item.length(); }, [](const BlobDataFileReference&) { });
+        }
+    }
+    return length;
+}
+
 class YozoraNetworkJob final : public RefCounted<YozoraNetworkJob>, public CurlRequestClient {
 public:
     static Ref<YozoraNetworkJob> create(ResourceLoader& loader, bool script, bool capture_metrics, YozoraJobScheduler& scheduler)
@@ -429,6 +448,20 @@ private:
     void start_network()
     {
         ResourceRequest request = m_loader->request();
+        // an upload is copied for the network thread. without a place for it only the upload fails
+        if (RefPtr form = request.httpBody()) {
+            size_t length = bytes_in_memory(*form);
+            void* room = nullptr;
+            if (length > 4 * 1024 * 1024 && !tryFastMalloc(length + length / 4).getValue(room)) {
+                std::fprintf(stderr, "yozora: no room for an upload of %u MB\n", static_cast<unsigned>(length >> 20));
+                RunLoop::currentSingleton().dispatch([job = Ref { *this }] {
+                    if (job->m_loader)
+                        job->fail(load_error(job->m_loader->url(), 13, "No room for this upload"_s));
+                });
+                return;
+            }
+            fastFree(room);
+        }
         m_custom_headers = has_site_headers(request.url());
         if (m_custom_headers)
             m_stale.reset();

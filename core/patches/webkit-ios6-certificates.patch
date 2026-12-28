@@ -175,7 +175,31 @@
      const auto& sslHandle = CurlContext::singleton().sslHandle();
 --- a/Source/WebCore/platform/network/curl/CurlRequest.cpp
 +++ b/Source/WebCore/platform/network/curl/CurlRequest.cpp
-@@ -467,7 +467,9 @@
+@@ -45,11 +45,21 @@
+ namespace WebCore {
+ 
+ WTF_MAKE_TZONE_ALLOCATED_IMPL(CurlRequest);
++
++// the stream has the body, a second copy of 25 mb was too much for a 4S
++static ResourceRequest copyWithoutBody(const ResourceRequest& request)
++{
++    if (!request.httpBody())
++        return request.isolatedCopy();
++    auto copy = request;
++    copy.setHTTPBody(nullptr);
++    return copy.isolatedCopy();
++}
+ 
+ CurlRequest::CurlRequest(const ResourceRequest&request, CurlRequestClient* client, CaptureNetworkLoadMetrics captureExtraMetrics)
+     : m_client(client)
+-    , m_request(request.isolatedCopy())
+-    , m_formDataStream(m_request.httpBody())
++    , m_request(copyWithoutBody(request))
++    , m_formDataStream(request.httpBody())
+     , m_captureExtraMetrics(captureExtraMetrics == CaptureNetworkLoadMetrics::Extended)
+ {
+     ASSERT(isMainThread());
+@@ -467,7 +477,9 @@
          && !m_response.expectedContentLength;
  
      // yozora: a connection that dies before the server said anything is tried once more on a new one, as any browser does. only what may be asked twice

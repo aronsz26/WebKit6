@@ -41,9 +41,10 @@ PAGE = r"""<!doctype html>
     }
     for (const body of [text, new Blob(cases.mixed)]) {
         const answer = await fetch('/count', {method: 'POST', body});
-        const size = typeof body == 'string' ? encoder.encode(body).length : body.size;
-        if (await answer.text() !== String(size))
-            failed.push(['upload', size]);
+        const sent = typeof body == 'string' ? encoder.encode(body) : new Uint8Array(await body.arrayBuffer());
+        const wanted = sent.length + ' ' + sent.reduce((sum, byte) => sum + byte, 0), got = await answer.text();
+        if (got !== wanted)
+            failed.push(['upload', got, wanted]);
     }
     document.body.dataset.result = JSON.stringify({count: Object.keys(cases).length, failed});
 })().catch(error => document.body.dataset.result = JSON.stringify({error: String(error)}));
@@ -54,10 +55,8 @@ base.PAGES = {"/": ("text/html; charset=utf-8", PAGE.encode())}
 
 class Handler(base.Handler):
     def do_POST(self):
-        left = length = int(self.headers["Content-Length"])
-        while left:
-            left -= len(self.rfile.read(min(left, 65536)))
-        body = str(length).encode()
+        length = int(self.headers["Content-Length"])
+        body = f"{length} {sum(self.rfile.read(length))}".encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
