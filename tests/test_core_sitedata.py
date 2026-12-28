@@ -56,7 +56,11 @@ def main():
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     with tempfile.TemporaryDirectory(prefix="yozora-sitedata-") as data:
         first = load(binary, url, data)
+        storage, before = Path(data) / 'local-storage.txt', Path(data) / 'before.txt'
+        os.link(storage, before)
         second = load(binary, url, data)
+        # nothing changed, so the file is the same one
+        assert storage.samefile(before)
         Handler.seen.clear()
         load(binary, url, data)
         sent = Handler.seen[0]

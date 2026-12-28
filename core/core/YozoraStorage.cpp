@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <pal/SessionID.h>
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <wtf/WorkQueue.h>
 #include <wtf/HashMap.h>
@@ -136,6 +137,7 @@ public:
     void setFile(const char* path) { m_path = path ? path : ""; }
     void changed()
     {
+        m_dirty = true;
         if (m_path.empty() || m_scheduled)
             return;
         m_scheduled = true;
@@ -154,6 +156,7 @@ public:
         }
         // one that is being written must not come back after this
         writer().dispatchSync([] { });
+        m_dirty = false;
         if (!m_path.empty())
             unlink(m_path.c_str());
     }
@@ -163,13 +166,15 @@ private:
     static void escape(const String&, std::string& out);
     static bool put(const String&, FILE*);
     static String unescape(std::span<const char>);
-    static void save(const std::string& path, const Vector<std::pair<String, Items>>&);
+    static bool save(const std::string& path, const Vector<std::pair<String, Items>>&);
     void read();
 
     RefPtr<Namespace> m_local;
     RefPtr<Namespace> m_private;
     std::string m_path;
     bool m_scheduled { false };
+    std::atomic<bool> m_dirty { false };
+    std::atomic<bool> m_writing { false };
     // the file is made and written there. a page that keeps megabytes stood still with each change of them
     // made with the first change: a thread from before the core is up takes the place of the main one
     static WorkQueue& writer()
@@ -248,6 +253,16 @@ void Persistence::write(bool wait)
 {
     if (m_path.empty() || !m_local)
         return;
+    // all of it is copied for the other thread, one copy at a time is enough
+    if (wait)
+        writer().dispatchSync([] { });
+    else if (m_writing) {
+        changed();
+        return;
+    }
+    if (!m_dirty.exchange(false))
+        return;
+    m_writing = true;
     // strings are not shared between threads
     Vector<std::pair<String, Items>> areas;
     for (auto& entry : m_local->areas()) {
@@ -255,7 +270,11 @@ void Persistence::write(bool wait)
         if (!items.isEmpty())
             areas.append({ entry.value->origin().isolatedCopy(), WTF::map(items, [](auto& item) { return std::pair { item.first.isolatedCopy(), item.second.isolatedCopy() }; }) });
     }
-    auto work = [path = m_path, areas = WTF::move(areas)] { save(path, areas); };
+    auto work = [this, path = m_path, areas = WTF::move(areas)] {
+        if (!save(path, areas))
+            m_dirty = true;
+        m_writing = false;
+    };
     if (wait)
         writer().dispatchSync(WTF::move(work));
     else
@@ -313,13 +332,13 @@ String Persistence::unescape(std::span<const char> text)
     return result.isNull() ? emptyString() : result;
 }
 
-void Persistence::save(const std::string& path, const Vector<std::pair<String, Items>>& areas)
+bool Persistence::save(const std::string& path, const Vector<std::pair<String, Items>>& areas)
 {
     std::string temporary = path + ".tmp";
     FILE* file = std::fopen(temporary.c_str(), "wb");
     if (!file) {
         std::fprintf(stderr, "yozora: local storage not saved: %s\n", temporary.c_str());
-        return;
+        return false;
     }
     // entry by entry. the whole as one string took a piece of many megabytes, and a page that fills the address space left none
     bool ok = true;
@@ -340,7 +359,9 @@ void Persistence::save(const std::string& path, const Vector<std::pair<String, I
     if (!ok || std::rename(temporary.c_str(), path.c_str()) != 0) {
         std::fprintf(stderr, "yozora: local storage not saved: %s\n", path.c_str());
         unlink(temporary.c_str());
+        return false;
     }
+    return true;
 }
 
 void Persistence::read()
