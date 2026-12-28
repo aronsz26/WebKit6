@@ -173,3 +173,16 @@
  
  #if !defined(LIBRESSL_VERSION_NUMBER)
      const auto& sslHandle = CurlContext::singleton().sslHandle();
+--- a/Source/WebCore/platform/network/curl/CurlRequest.cpp
++++ b/Source/WebCore/platform/network/curl/CurlRequest.cpp
+@@ -467,7 +467,9 @@
+         && !m_response.expectedContentLength;
+ 
+     // yozora: a connection that dies before the server said anything is tried once more on a new one, as any browser does. only what may be asked twice
+-    bool connectionDied = result == CURLE_SEND_ERROR || result == CURLE_RECV_ERROR || result == CURLE_GOT_NOTHING || result == CURLE_HTTP2 || result == CURLE_HTTP2_STREAM;
++    // all that waited for one connection fails with it, github.com stood there without its style sheets. a wrong certificate is another error
++    bool connectionDied = result == CURLE_SEND_ERROR || result == CURLE_RECV_ERROR || result == CURLE_GOT_NOTHING || result == CURLE_HTTP2 || result == CURLE_HTTP2_STREAM
++        || result == CURLE_SSL_CONNECT_ERROR;
+     if (connectionDied && !m_retried && !m_didReceiveResponse && !m_response.statusCode && !m_response.httpConnectCode
+         && (m_request.httpMethod() == "GET"_s || m_request.httpMethod() == "HEAD"_s)) {
+         m_retried = true;

@@ -1562,6 +1562,11 @@
       "path": "Source/WebCore/platform/network/curl/CurlSSLVerifier.cpp",
       "before": "c06d1041ecc37044dde7ccaeb658fff178ce85275b167fc2c27317c8005b55c0",
       "after": "7e79ea491b97a2ee74bb49810729ecb85bbea4be4a9ba14a37118b392ce8bdb2"
+    },
+    {
+      "path": "Source/WebCore/platform/network/curl/CurlRequest.cpp",
+      "before": "1ae9916b5328f54f29941b578375d05af31aa7ba8880adbed417fd816721d261",
+      "after": "f31708be9e957265c7b7974398628451073e8c63fed9cc4a5a05dfff61917418"
     }
   ]
 }

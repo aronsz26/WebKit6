@@ -1,6 +1,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
+import socket
 import ssl
 import subprocess
 import sys
@@ -25,8 +26,22 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body or b"")
 
 
-def serve(files, chain=None):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+class Server(ThreadingHTTPServer):
+    drops = 0
+
+    def get_request(self):
+        if self.drops:
+            # gone before the handshake, the way a bad network does it
+            self.drops -= 1
+            plain, _ = socket.socket.accept(self.socket)
+            plain.close()
+            raise OSError("dropped")
+        return super().get_request()
+
+
+def serve(files, chain=None, drops=0):
+    server = Server(("127.0.0.1", 0), Handler)
+    server.drops = drops
     server.files, server.asked = files, []
     if chain:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -86,19 +101,21 @@ def main():
         (place / "wrong.crt").write_text(text("old"))
         cases = (
             ("cross", ("leaf", "middle", "cross"), "store.crt", True, []),
+            ("dropped", ("leaf", "middle"), "store.crt", True, []),
             ("missing", ("leaf",), "store.crt", True, ["/middle.der"]),
             ("stranger", ("leaf", "middle"), "wrong.crt", False, ["/root.der"]),
         )
         for case, names, store, reached, asked in cases:
             (place / "chain.pem").write_text(text(*names))
-            server, own = serve({"/": PAGE}, (str(place / "chain.pem"), str(place / "leaf.key")))
+            server, own = serve({"/": PAGE}, (str(place / "chain.pem"), str(place / "leaf.key")), drops=int(case == "dropped"))
             issuers.asked.clear()
             got, log = visit(binary, place / store, own)
             server.shutdown()
             assert got == reached, (case, got, log)
             assert sorted(set(issuers.asked)) == asked, (case, issuers.asked, log)
         issuers.shutdown()
-    print("core certificates: a root that is there is not looked for, a missing link is, and only a root of the store counts")
+    print("core certificates: a root that is there is not looked for, a missing link is, only a root of the store counts, "
+          "and a dropped connection is tried again")
 
 
 if __name__ == "__main__":
