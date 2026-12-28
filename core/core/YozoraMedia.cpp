@@ -35,6 +35,7 @@
 #include <wtf/HashMap.h>
 #include <wtf/MainThread.h>
 #include <wtf/NeverDestroyed.h>
+#include <wtf/RAMSize.h>
 #include <wtf/RunLoop.h>
 #include <wtf/RefCounted.h>
 #include <wtf/ThreadSafeWeakPtr.h>
@@ -42,6 +43,7 @@
 #include <wtf/WeakPtr.h>
 #include <wtf/text/MakeString.h>
 #include <wtf/text/WTFString.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -54,6 +56,13 @@ using namespace WTF::StringLiterals;
 namespace {
 
 constexpr unsigned open_limit = 8;
+// the pictures of a video that runs are held by the system and count for the app: six of them in full hd ended it on whitehouse.gov.
+// what is beyond this waits with its poster until there is room or it is on screen
+unsigned file_limit()
+{
+    static const unsigned limit = ramSize() < 700 * MB ? 2 : ramSize() < 1700 * MB ? 3 : open_limit;
+    return limit;
+}
 constexpr unsigned request_limit = 32;
 enum { error_network = 2, error_decode = 3, error_unsupported = 4 };
 
@@ -64,6 +73,8 @@ class YozoraMediaPlayer;
 struct Entry {
     yozora_core* core;
     WeakPtr<YozoraMediaPlayer> player;
+    // a file with a picture, those are few at a time. sound alone and streams are not
+    bool file_video { false };
 };
 
 HashMap<unsigned, Entry>& entries()
@@ -72,15 +83,17 @@ HashMap<unsigned, Entry>& entries()
     return map;
 }
 
-unsigned open_entries(yozora_core& core)
+unsigned open_entries(yozora_core& core, bool file_videos = false)
 {
     unsigned count = 0;
     for (auto& entry : entries().values()) {
-        if (entry.core == &core)
+        if (entry.core == &core && (!file_videos || entry.file_video))
             ++count;
     }
     return count;
 }
+
+bool has_place(yozora_core& core) { return open_entries(core, true) < file_limit() && open_entries(core) < open_limit; }
 
 // a queued seek, volume or rate is replaced by the newer one, so a slider that fires a hundred times does not
 // fill the queue
@@ -164,27 +177,79 @@ public:
         release();
         resetState();
         yozora_core* core = coreOfPlayer();
-        if (!core || !address_playable(url) || open_entries(*core) >= open_limit) {
+        if (!core || !address_playable(url)) {
             setNetworkState(MediaPlayer::NetworkState::FormatError);
             return;
         }
         m_core = core;
+        m_url = url;
+        RefPtr player = m_player.get();
+        bool video = player && player->isVideoPlayer();
+        if (!video && open_entries(*core) >= open_limit) {
+            setNetworkState(MediaPlayer::NetworkState::FormatError);
+            return;
+        }
+        if (video && !has_place(*core)) {
+            m_waiting = true;
+            core->media_dirty = true;
+            // it does not hold the load event of the page up
+            setNetworkState(MediaPlayer::NetworkState::Idle);
+            return;
+        }
+        open();
+        setNetworkState(MediaPlayer::NetworkState::Loading);
+    }
+
+    void open()
+    {
+        auto* core = m_core;
+        auto& url = m_url;
+        m_waiting = false;
         m_id = ++last_id;
-        entries().add(m_id, Entry { core, WeakPtr<YozoraMediaPlayer>(*this) });
+        RefPtr player = m_player.get();
+        bool video = player && player->isVideoPlayer();
+        entries().add(m_id, Entry { core, WeakPtr<YozoraMediaPlayer>(*this), video });
         yozora_media_request request;
         std::memset(&request, 0, sizeof(request));
         request.command = YOZORA_MEDIA_OPEN;
         request.id = m_id;
         std::snprintf(request.url, sizeof(request.url), "%s", url.string().utf8().data());
         std::snprintf(request.title, sizeof(request.title), "%s", core->title.data() ? core->title.data() : "");
-        RefPtr player = m_player.get();
-        request.video = player && player->isVideoPlayer();
+        request.video = video;
         request.value = 0;
         fillPageIdentity(url, request);
         push_request(*core, request);
         sendVolume();
-        setNetworkState(MediaPlayer::NetworkState::Loading);
         core->media_dirty = true;
+    }
+
+    bool waits() const { return m_waiting; }
+    bool isMediaSource() const { return m_mse; }
+    bool quiet() const { return m_muted || m_paused || !m_volume; }
+
+    // gives its place to another one and keeps where it was
+    void sleep()
+    {
+        freezeTime();
+        m_seekPromise.reset();
+        release();
+        m_waiting = true;
+        m_hasFrame = false;
+        m_readyState = std::min(m_readyState, MediaPlayer::ReadyState::HaveMetadata);
+        if (RefPtr player = m_player.get())
+            player->readyStateChanged();
+    }
+
+    void wake()
+    {
+        bool first = m_readyState == MediaPlayer::ReadyState::HaveNothing;
+        open();
+        if (first)
+            setNetworkState(MediaPlayer::NetworkState::Loading);
+        else if (m_time > 0)
+            send(YOZORA_MEDIA_SEEK, m_time);
+        if (!m_paused)
+            send(YOZORA_MEDIA_PLAY, m_rate);
     }
 
     // a MediaSource: what the page appends becomes a system player stream (core/core/YozoraMediaSource.cpp).
@@ -240,6 +305,11 @@ public:
     {
         if (m_mse)
             return seekMse(target);
+        if (m_waiting && m_readyState != MediaPlayer::ReadyState::HaveNothing) {
+            m_ended = false;
+            m_time = target.time.toDouble();
+            return MediaTimePromise::createAndResolve(target.time);
+        }
         if (!m_id)
             return MediaTimePromise::createAndReject(PlatformMediaError::Cancelled);
         m_seekPromise.emplace(PlatformMediaError::Cancelled);
@@ -807,6 +877,7 @@ private:
     void release()
     {
         stopPoll();
+        m_waiting = false;
         if (m_mse) {
             releaseStream();
             if (m_mediaSource) {
@@ -830,6 +901,8 @@ private:
     ThreadSafeWeakPtr<MediaPlayer> m_player;
     yozora_core* m_core { nullptr };
     unsigned m_id { 0 };
+    URL m_url;
+    bool m_waiting { false };
     MediaPlayer::NetworkState m_networkState { MediaPlayer::NetworkState::Empty };
     MediaPlayer::ReadyState m_readyState { MediaPlayer::ReadyState::HaveNothing };
     PlatformTimeRanges m_buffered;
@@ -1013,8 +1086,68 @@ void yozora_media_install()
     MediaPlayerFactorySupport::callRegisterMediaEngine(register_engine);
 }
 
+// who of the videos that wait may play now: first the ones on screen that want to, in place of one nobody sees
+static void share_places(yozora_core& core)
+{
+    if (core.unseen || core.suspended)
+        return;
+    struct Place {
+        RefPtr<HTMLMediaElement> element;
+        YozoraMediaPlayer* player;
+        bool seen;
+    };
+    Vector<Place> waiting, open;
+    IntRect screen(0, 0, core.width, core.height);
+    for (auto& weak : HTMLMediaElement::allMediaElements()) {
+        RefPtr element = weak.ptr();
+        auto* player = element && element->document().page() == core.page.get() ? player_of(*element) : nullptr;
+        if (!player || !element->isVideo() || player->isMediaSource() || (!player->waits() && !player->id()))
+            continue;
+        bool seen = false;
+        if (RefPtr video = dynamicDowncast<HTMLVideoElement>(element.get())) {
+            CheckedPtr renderer = video->renderer();
+            seen = renderer && renderer->style().usedVisibility() == Visibility::Visible && renderer->videoBoxInRootView().intersects(screen);
+            for (const RenderElement* above = renderer.get(); above && seen; above = above->parent())
+                seen = !above->style().opacity().isTransparent();
+        }
+        (player->waits() ? waiting : open).append({ WTF::move(element), player, seen });
+    }
+    if (waiting.isEmpty())
+        return;
+    auto rank = [](const Place& place) {
+        auto& element = *place.element;
+        if (element.isFullscreen())
+            return 6;
+        // one with sound was asked for by the person
+        if (!element.paused() && !element.muted() && element.volume() > 0)
+            return 5;
+        if (!element.paused())
+            return place.seen ? 4 : 1;
+        // one that plays by itself counts as paused until its data is there, and that never comes while it waits
+        if (place.seen && element.autoplay() && element.isAutoplaying())
+            return 3;
+        return place.seen ? 2 : 0;
+    };
+    std::stable_sort(waiting.begin(), waiting.end(), [&](auto& a, auto& b) { return rank(a) > rank(b); });
+    std::stable_sort(open.begin(), open.end(), [&](auto& a, auto& b) { return rank(a) < rank(b); });
+    for (auto& next : waiting) {
+        if (has_place(core)) {
+            next.player->wake();
+            continue;
+        }
+        auto found = std::find_if(open.begin(), open.end(), [&](auto& place) {
+            return place.player->id() && place.player->quiet() && !place.element->isFullscreen() && rank(place) < rank(next);
+        });
+        if (found == open.end())
+            continue;
+        found->player->sleep();
+        next.player->wake();
+    }
+}
+
 void yozora_media_publish(yozora_core& core, LocalFrameView&)
 {
+    share_places(core);
     std::vector<yozora_video> found;
     for (auto& weak : HTMLMediaElement::allMediaElements()) {
         if (found.size() >= YOZORA_MAX_VIDEOS)
@@ -1028,6 +1161,12 @@ void yozora_media_publish(yozora_core& core, LocalFrameView&)
             continue;
         IntRect box = renderer->videoBoxInRootView();
         if (box.isEmpty())
+            continue;
+        // one that is faded out would be a black box under the page, mega.io
+        bool faded = false;
+        for (const RenderElement* above = renderer.get(); above && !faded; above = above->parent())
+            faded = above->style().opacity().isTransparent();
+        if (faded)
             continue;
         // the layer that the video is painted into: its own when it has one, else the one of the closest ancestor that has
         uint64_t layer_id = 0;

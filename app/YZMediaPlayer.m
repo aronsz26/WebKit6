@@ -40,6 +40,7 @@ static NSUInteger YZSessionHolders;
     BOOL _sentFrame;
     BOOL _displayEvents;
     BOOL _failed;
+    BOOL _waitsForTracks;
     NSUInteger _seekToken;
     // a seek that came before the item was ready
     double _pendingSeek;
@@ -204,7 +205,7 @@ static NSUInteger YZSessionHolders;
     if (_shut || !isfinite(rate) || rate <= 0)
         return;
     _rate = rate;
-    if (_wantPlaying)
+    if (_wantPlaying && !(_waitsForTracks && (_muted || _volume < 1)))
         _player.rate = (float)_rate;
 }
 
@@ -257,7 +258,7 @@ static NSUInteger YZSessionHolders;
     case YOZORA_MEDIA_RATE:
         if (request->value > 0)
             _rate = request->value;
-        if (_wantPlaying)
+        if (_wantPlaying && !(_waitsForTracks && (_muted || _volume < 1)))
             _player.rate = (float)_rate;
         break;
     case YOZORA_MEDIA_CLOSE:
@@ -277,6 +278,9 @@ static NSUInteger YZSessionHolders;
     // a session kept through a pause may have been deactivated by the system while the app was away
     if (held)
         [self appBecameActive:nil];
+    // a silent one starts when its sound can be turned off
+    if (_waitsForTracks && (_muted || _volume < 1))
+        return;
     _player.rate = (float)_rate;
 }
 
@@ -326,8 +330,33 @@ static NSUInteger YZSessionHolders;
         [_player setValue:[NSNumber numberWithBool:_muted] forKey:@"muted"];
         return;
     }
+    AVAsset *asset = _item.asset;
+    // asking for tracks that are not there yet stops the whole interface until they are
+    if (asset && [asset statusOfValueForKey:@"tracks" error:NULL] != AVKeyValueStatusLoaded) {
+        if (_waitsForTracks)
+            return;
+        _waitsForTracks = YES;
+        YZMediaPlayer *player = self;
+        [asset loadValuesAsynchronouslyForKeys:[NSArray arrayWithObject:@"tracks"] completionHandler:^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                player->_waitsForTracks = NO;
+                if (player->_shut)
+                    return;
+                NSError *error = nil;
+                if (player->_item.asset != asset || [asset statusOfValueForKey:@"tracks" error:&error] == AVKeyValueStatusLoaded)
+                    [player applyVolume];
+                else if (player->_muted || player->_volume < 1) {
+                    [player failWithError:error];
+                    return;
+                }
+                if (player->_wantPlaying && !player->_ended && !player->_waitsForTracks && player->_player.rate == 0)
+                    player->_player.rate = (float)player->_rate;
+            });
+        }];
+        return;
+    }
     float volume = _muted ? 0 : (float)_volume;
-    NSArray *tracks = [_item.asset tracksWithMediaType:AVMediaTypeAudio];
+    NSArray *tracks = [asset tracksWithMediaType:AVMediaTypeAudio];
     if (![tracks count])
         return;
     NSMutableArray *parameters = [NSMutableArray array];
@@ -494,7 +523,7 @@ static NSUInteger YZSessionHolders;
     } else if (_item.playbackLikelyToKeepUp || _item.playbackBufferFull) {
         [self send:YOZORA_MEDIA_READY value:1 extra:0];
         // before ios 10 a player that ran dry stays stopped when data comes back
-        if (_wantPlaying && _player.rate == 0 && !_ended)
+        if (_wantPlaying && _player.rate == 0 && !_ended && !(_waitsForTracks && (_muted || _volume < 1)))
             _player.rate = (float)_rate;
     }
 }
