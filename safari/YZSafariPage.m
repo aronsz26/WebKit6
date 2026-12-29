@@ -414,6 +414,7 @@ static void YZStartEngine(void) {
     yozora_downloads_set_directory([files fileSystemRepresentation]);
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
     [center addObserver:[YZSafariLink class] selector:@selector(keyboardShown:) name:UIKeyboardWillShowNotification object:nil];
+    [center addObserver:[YZSafariLink class] selector:@selector(keyboardShown:) name:UIKeyboardWillChangeFrameNotification object:nil];
     [center addObserver:[YZSafariLink class] selector:@selector(keyboardHidden:) name:UIKeyboardWillHideNotification object:nil];
     YZLink = [[CADisplayLink displayLinkWithTarget:[YZSafariLink class] selector:@selector(fire:)] retain];
     [YZLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
@@ -2120,9 +2121,16 @@ static void YZStartEngine(void) {
 #pragma mark the page view
 
 - (void)pageView:(YZPageView *)view tappedAtPoint:(CGPoint)point {
-    (void)view;
-    if (_core)
-        yozora_core_tap(_core, (int)point.x, (int)point.y);
+    if (!_core)
+        return;
+    CGFloat reach = 24;
+    if (view.zoomScale > 1) {
+        // the core does not know what the enlargement leaves outside of the screen
+        CGPoint p = [view screenPointForViewportPoint:point];
+        CGSize size = view.bounds.size;
+        reach = MAX(0, MIN(reach, MIN(MIN(p.x, p.y), MIN(size.width - p.x, size.height - p.y) - 1)));
+    }
+    yozora_core_tap_near(_core, (int)point.x, (int)point.y, (int)(reach / view.zoomScale));
 }
 - (void)pageViewTouched:(YZPageView *)view {
     (void)view;

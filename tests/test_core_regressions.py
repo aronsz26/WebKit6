@@ -146,6 +146,18 @@ def main():
             document.title = document.cookie.split('; ').filter(c => /=new/.test(c)).length + ' new'; }, 1500)</script>"""
         run("/expiring", "title:2 new")
 
+        # a finger next to a link means the link, but not over something else that takes the tap or far away
+        s.pages["/near"] = """<body style='margin:0;font:16px sans-serif'><script>var log='';
+            addEventListener('click', e => { e.preventDefault(); log += e.target.id || '-'; document.title = log; });</script>
+            <a id=a href=#x style="position:absolute;left:20px;top:100px;width:60px;height:16px;display:block">a</a>
+            <div id=b onclick="1" style="position:absolute;left:0;top:200px;width:100px;height:40px"></div>
+            <a id=c href=#x style="position:absolute;left:20px;top:242px;width:60px;height:16px;display:block">c</a>"""
+        run("/near", "near:50,88;title:a;near:50,128;title:aa;tap:50,128;title:aa-;near:50,170;title:aa--;near:50,236;title:aa--b;near:50,264;title:aa--bc")
+        s.pages["/low"] = """<body style='margin:0;height:3000px'><a id=a href="javascript:document.title='hit'"
+            style="position:absolute;left:20px;top:900px;width:60px;height:16px;display:block">a</a>
+            <script>onload=()=>{scrollTo(0,800);setTimeout(()=>document.title='low',300)}</script>"""
+        run("/low", "title:low;near:50,128;title:hit")
+
         # a long paste goes in at once, with its lines
         s.pages["/paste"] = """<body style='margin:0'><textarea style="width:300px;height:80px" onkeydown="window.k=1"
             oninput="document.title=this.value.length+' '+this.value.split('\\n').length+' '+!window.k"></textarea>"""
@@ -156,7 +168,7 @@ def main():
         log = run("/long", "wait:100", YOZORA_RENDER_SELECT="all;clear")
         assert "selection bytes 6000" in log and "selection bytes 0" in log, log[-2000:]
         s.shutdown()
-    print("core regressions: cache policy, private responses, websocket cookies, recovery, edits, expired cookies, pasting, stop, reload and long selections")
+    print("core regressions: cache policy, private responses, websocket cookies, recovery, edits, wide fingers, expired cookies, pasting, stop, reload and long selections")
 
 
 if __name__ == "__main__":

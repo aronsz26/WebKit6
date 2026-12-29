@@ -452,6 +452,12 @@ int main(int argc, char** argv)
                     return 2;
                 }
                 yozora_core_tap(core, x, y);
+            } else if (action.rfind("near:", 0) == 0) {
+                // a tap of a finger, which is wide
+                int x = 0, y = 0;
+                if (std::sscanf(action.c_str() + 5, "%d,%d", &x, &y) != 2)
+                    return 2;
+                yozora_core_tap_near(core, x, y, 24);
             } else if (action.compare(0, 5, "hold:") == 0) {
                 // a finger held at the point until the long press fires, then lifted: what the long press recognizer of the interface does
                 int x = 0, y = 0;

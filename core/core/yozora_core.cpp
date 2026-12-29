@@ -30,7 +30,12 @@
 #include "Element.h"
 #include "FocusController.h"
 #include "FrameSelection.h"
+#include "HTMLCanvasElement.h"
+#include "HTMLFieldSetElement.h"
 #include "HTMLFormControlElement.h"
+#include "HTMLFrameOwnerElement.h"
+#include "HTMLLabelElement.h"
+#include "HTMLMediaElement.h"
 #include "NodeInlines.h"
 #include "HTMLInputElement.h"
 #include "HTMLTextAreaElement.h"
@@ -3402,14 +3407,75 @@ static void find_touch_action(yozora_core& core, LocalFrame& frame, const IntPoi
     }
 }
 
-extern "C" void yozora_core_tap(yozora_core* core, int x, int y)
+enum class TapTarget { Nothing, Something, Closed };
+
+// what a tap at this point of the document would reach. a box that takes clicks for half of the screen or more takes them for its children and is nothing itself
+static TapTarget tap_target(LocalFrame& frame, const IntPoint& point)
+{
+    if (!frame.view()->visibleContentRect().contains(point))
+        return TapTarget::Nothing;
+    auto hit = frame.eventHandler().hitTestResultAtPoint(point, { HitTestRequest::Type::ReadOnly, HitTestRequest::Type::DisallowUserAgentShadowContent, HitTestRequest::Type::AllowChildFrameContent });
+    RefPtr node = hit.innerNode();
+    if (!node || !node->renderer())
+        return TapTarget::Nothing;
+    // these look at the place themselves
+    if (&node->document() != frame.document() || is<HTMLFrameOwnerElement>(*node) || is<HTMLCanvasElement>(*node) || is<HTMLMediaElement>(*node))
+        return TapTarget::Closed;
+    float most = static_cast<float>(frame.view()->visibleWidth()) * frame.view()->visibleHeight() / 2;
+    auto small = [&](Element& element) {
+        auto box = element.renderer() ? element.renderer()->absoluteBoundingBoxRect() : IntRect();
+        return static_cast<float>(box.width()) * box.height() < most;
+    };
+    RefPtr first = dynamicDowncast<Element>(*node);
+    if (!first)
+        first = node->parentElementInComposedTree();
+    // games and maps
+    if (first && first->renderer() && first->renderer()->style().usedTouchAction().isNone())
+        return TapTarget::Closed;
+    for (RefPtr element = first; element && element != frame.document()->bodyOrFrameset() && element != frame.document()->documentElement(); element = element->parentElementInComposedTree()) {
+        if (element->isLink() || is<HTMLLabelElement>(*element) || (is<HTMLFormControlElement>(*element) && !is<HTMLFieldSetElement>(*element)))
+            return TapTarget::Something;
+        if (element->willRespondToMouseClickEvents() || element->willRespondToTouchEvents()) {
+            if (small(*element))
+                return TapTarget::Something;
+            // the dark back of a menu, a tap on it closes the menu
+            if (element == first)
+                return TapTarget::Closed;
+        }
+    }
+    return first && first->renderer() && first->renderer()->style().cursorType() == CursorType::Pointer ? TapTarget::Closed : TapTarget::Nothing;
+}
+
+// a finger is wide and a link is thin: next to one it means the link, as in the Safari of ios 6
+static IntPoint near_target(LocalFrame& frame, const IntPoint& point, int reach)
+{
+    // a heavy page takes long to look at, the tap must not wait for it
+    auto until = steady_ms() + 80;
+    if (reach < 4 || tap_target(frame, point) != TapTarget::Nothing)
+        return point;
+    static constexpr int ways[][2] = { { 0, -10 }, { 0, 10 }, { -10, 0 }, { 10, 0 }, { -7, -7 }, { 7, -7 }, { -7, 7 }, { 7, 7 } };
+    for (int step = 4; step <= reach; step += 4) {
+        for (auto& way : ways) {
+            if (steady_ms() >= until)
+                return point;
+            IntPoint other(point.x() + way[0] * step / 10, point.y() + way[1] * step / 10);
+            if (tap_target(frame, other) == TapTarget::Something)
+                return other;
+        }
+    }
+    return point;
+}
+
+extern "C" void yozora_core_tap(yozora_core* core, int x, int y) { yozora_core_tap_near(core, x, y, 0); }
+
+extern "C" void yozora_core_tap_near(yozora_core* core, int x, int y, int reach)
 {
     if (core)
         core->last_input_ms = steady_ms();
     if (!core)
         return;
     int document_y = yozora_core_scroll_y(core) + y;
-    YozoraCoreThread::post([core, x, document_y] {
+    YozoraCoreThread::post([core, x, document_y, reach] {
         RefPtr frame = core->page->localMainFrame();
         if (!frame || !frame->view())
             return;
@@ -3424,8 +3490,10 @@ extern "C" void yozora_core_tap(yozora_core* core, int x, int y)
             return;
         // a player that cancels either touch already handled the tap, a click would toggle it back
         bool endPrevented = send_touch(*frame, PlatformEvent::Type::TouchEnd, PlatformTouchPoint::TouchReleased, point);
-        if (!startPrevented && !endPrevented && frame->document() == document.get() && core->page->localMainFrame() == frame.get())
-            click_at(*core, x, document_y);
+        if (startPrevented || endPrevented || frame->document() != document.get() || core->page->localMainFrame() != frame.get())
+            return;
+        auto target = near_target(*frame, IntPoint(x, document_y), reach);
+        click_at(*core, target.x(), target.y());
     });
 }
 

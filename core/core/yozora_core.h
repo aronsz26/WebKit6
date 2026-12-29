@@ -193,6 +193,8 @@ int yozora_core_scroll(yozora_core *core, int delta_y);
 void yozora_core_scroll_range(yozora_core *core, int *minimum, int *maximum);
 /* a finger tap in view points: touchstart and touchend, followed by a click unless the page cancels the tap */
 void yozora_core_tap(yozora_core *core, int x, int y);
+/* the same with a finger that reaches this far: when nothing at the point takes a tap, the closest thing that does gets it */
+void yozora_core_tap_near(yozora_core *core, int x, int y, int reach);
 /* a finger in view points as page touch and pointer events: phase 0 begins, 1 moves, 2 ends, 3 cancels. no
    mouse events, so a drag selects nothing. carousels such as the YouTube Shorts feed move by them. phase 0
    belongs to the moment the finger comes down, yozora_core_tap and yozora_core_long_press_release end it too */
