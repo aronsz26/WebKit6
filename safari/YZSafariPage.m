@@ -1859,7 +1859,7 @@ static void YZStartEngine(void) {
             if (!_loading)
                 [self showProgress:MAX(0.1f, MIN(0.95f, part))];
         }
-        if (list[i].state == YOZORA_DOWNLOAD_FAILED) {
+        if (list[i].state == YOZORA_DOWNLOAD_FAILED && !_alert) {
             yozora_download_forget(list[i].id);
             [self tell:YZTCore([NSString stringWithUTF8String:list[i].error])];
         }
