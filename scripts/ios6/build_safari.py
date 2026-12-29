@@ -20,6 +20,10 @@ class Here:
             if '--files-from' in a or src.endswith('/'): return subprocess.CompletedProcess(a, 0)
             return subprocess.run(['cp', src, str(W/dst.split(R+'/', 1)[1])], **k)
         return subprocess.run(['cp', str(W/src.split(R+'/', 1)[1]), dst], **k)
+def hide(f):
+    data = f.read_bytes()
+    for here in (str(S).encode(), str(W).encode()): data = data.replace(here, b'/build'.ljust(len(here), b'/'))
+    f.write_bytes(data)
 far = Here(); host = os.environ['WEBKIT6_LD_HOST']; R = 'webkit6-link'; LD = os.environ.get('WEBKIT6_LD', '~/theos/toolchain/linux/iphone/bin/ld'); rel = lambda p: os.path.relpath(p, W); out = W/'out/safari'; res = out/'webkit6'; lib = res/'WebKit6Safari.dylib'
 # with the word loader only the small loader is built
 if 'loader' not in sys.argv:
@@ -66,7 +70,7 @@ if 'loader' not in sys.argv:
     subprocess.run(['cp', 'build/armv7/WebKit6Safari.unstripped', str(lib)], check=True)
     subprocess.run([TC+'/strip', '-x', '-S', str(lib)], check=True)
     # asserts carry the build folder, nobody needs to know it. same length, so nothing moves
-    here = str(W).encode(); lib.write_bytes(lib.read_bytes().replace(here, b'/build'.ljust(len(here), b'/')))
+    hide(lib)
     subprocess.run([TC+'/ldid', '-S', str(lib)], check=True)
     for p in map(pathlib.Path, app['resources']):
         (shutil.copytree if p.is_dir() else shutil.copy)(p, res/p.name)
@@ -109,7 +113,7 @@ if host != 'local':
 far.run(['ssh', host, 'cd '+R+' && '+LD+' -execute -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -dead_strip -syslibroot '+shlex.quote(rel(SDK))+' -o webkit6-report '+shlex.quote(rel(SDK))+'/usr/lib/crt1.3.1.o report.o '
     +' '.join(shlex.quote(rel(p)) for p in libs)+' -framework Foundation -framework CoreFoundation -framework CFNetwork -framework SystemConfiguration -framework Security -lobjc -lSystem'], check=True)
 far.run(['rsync', '-a', host+':'+R+'/webkit6-report', str(tool)], check=True); subprocess.run([TC+'/strip', str(tool)], check=True)
-here = str(W).encode(); tool.write_bytes(tool.read_bytes().replace(here, b'/build'.ljust(len(here), b'/')))
+hide(tool)
 subprocess.run([TC+'/ldid', '-S', str(tool)], check=True)
 shutil.copy('report/com.aronsz26.webkit6.diagnostics.plist', relay)
 print(res, sum(p.stat().st_size for p in res.rglob('*') if p.is_file())//1024//1024, 'MB, library', lib.stat().st_size//1024//1024, 'MB')
