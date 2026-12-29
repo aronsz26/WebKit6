@@ -211,7 +211,8 @@ static UILabel *YZToastLabel(void) {
     _seek.enabled = NO;
     _seek.accessibilityLabel = YZT(@"Перемотка");
     [_seek addTarget:self action:@selector(scrubMoved) forControlEvents:UIControlEventValueChanged];
-    [_seek addTarget:self action:@selector(scrubEnded) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+    [_seek addTarget:self action:@selector(scrubEnded) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
+    [_seek addTarget:self action:@selector(scrubCancelled) forControlEvents:UIControlEventTouchCancel];
     _elapsed = [[self labelWithSize:13 alignment:YZTextAlignmentLeft] retain];
     _remaining = [[self labelWithSize:13 alignment:YZTextAlignmentRight] retain];
     _mute = [YZRoundButton(YZPlayerSpeakerImage(NO, 24, [UIColor whiteColor]), 44) retain];
@@ -532,6 +533,14 @@ static UILabel *YZToastLabel(void) {
     [self showChromeAndArmTimer];
 }
 
+- (void)scrubCancelled {
+    if (!_scrubbing || _shut)
+        return;
+    _scrubbing = NO;
+    [self updateControls];
+    [self showChromeAndArmTimer];
+}
+
 #pragma mark speed
 
 - (void)placeMenu {
@@ -777,6 +786,8 @@ static UILabel *YZToastLabel(void) {
     // a stall of a playing video must not bring the controls back in the middle of their way out
     if (!playing && !_mediaPlayer.buffering && !_chromeShown)
         [self setChromeShown:YES animated:YES];
+    if (playing && _appeared && _video && _chromeShown && !_hideTimer && !_scrubbing && !_menu)
+        [self armHideTimer];
 }
 
 @end

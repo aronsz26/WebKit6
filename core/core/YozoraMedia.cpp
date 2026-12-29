@@ -553,6 +553,8 @@ public:
             break;
         case YOZORA_MEDIA_ENDED:
             m_playing = false;
+            m_systemPlaying = false;
+            m_paused = true;
             m_ended = true;
             if (m_mse)
                 m_time = duration().toDouble();
