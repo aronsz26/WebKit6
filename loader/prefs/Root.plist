@@ -28,7 +28,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Websites inside other apps. All Apps is the default for all of them, Choose Apps changes it for each one. Close an app in the app switcher and open it again after a change. If sign-in with Google or Facebook fails in an app, turn the new engine off for it.</string>
+			<string>All Apps is the default for apps from the App Store and Cydia, Choose Apps changes it for each one. Close an app in the app switcher and open it again after a change. If sign-in with Google or Facebook fails in an app, turn it off there.</string>
 			<key>label</key>
 			<string>Apps</string>
 		</dict>
@@ -98,7 +98,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Share Diagnostics is on by default. About once a day it sends the iPhone model, versions, free space, whether the engine runs and how often Safari crashed or ended, with a random number. A report adds your message, crash reports of Safari, your WebKit6 settings and the list of installed packages. Your history is not collected.</string>
+			<string>Share Diagnostics is on by default. About once a day it sends the iPhone model, versions, free space, engine status and how often Safari crashed or ended, always with the same random number. A report adds your message, Safari crash reports, your WebKit6 settings and the installed packages. Your history is not collected.</string>
 			<key>label</key>
 			<string>Help</string>
 		</dict>

@@ -147,7 +147,7 @@ static NSString *Ask(const char *command) {
             } else if ([answer isEqualToString:@"error 429"])
                 [self tell:@"Report Not Sent" message:@"Too many reports from this network. Try again later."];
             else if ([answer isEqualToString:@"error note"])
-                [self tell:@"Report Not Sent" message:@"Your message could not be saved. Check the free space on your iPhone."];
+                [self tell:@"Report Not Sent" message:@"Your message could not be saved or read."];
             else
                 [self tell:@"Report Not Sent" message:@"The developer could not be reached. Check the internet connection."];
             [answer release];

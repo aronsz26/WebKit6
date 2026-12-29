@@ -135,7 +135,7 @@ static NSString *Replace(NSString *text, NSString *pattern, NSString *with) {
 
 // the reports of ios carry a key that is the same for ever on one iphone, that would undo the number by chance. addresses do not belong in here either
 static NSString *Clean(NSString *text) {
-    text = Replace(text, @"(CrashReporter Key|Incident Identifier):[^\r\n]*(\r?\n|$)", @"");
+    text = Replace(text, @"(CrashReporter Key|Incident Identifier):[^\r\n]*(\r\n|[\r\n]|$)", @"");
     text = Replace(text, @"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", @"<id>");
     text = Replace(text, @"\\b(https?|ftp|file)://[^\\s\"'<>]+", @"<address>");
     text = Replace(text, @"[A-Z0-9._%+-]+@[A-Z0-9-]+\\.[A-Z0-9.-]+", @"<mail>");

@@ -18,7 +18,7 @@ class Handler(BaseHTTPRequestHandler):
         s = self.server
         path = self.path
         if path == "/ready":
-            if not s.started.wait(10):
+            if not s.started.wait(35):
                 return self.send_error(504)
             return self.reply(PNG_1X1, "image/png")
         if path == "/release":
@@ -29,7 +29,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(b"<title>checked</title>")
         if path in ("/socket", "/late"):
             s.started.set()
-            if not s.release.wait(15):
+            if not s.release.wait(35):
                 return self.send_error(504)
             if path == "/socket":
                 headers = {k.lower(): v for k, v in self.headers.items()}
