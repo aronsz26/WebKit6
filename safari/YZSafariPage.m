@@ -205,6 +205,7 @@ static NSTimer *YZPulse;
 - (void)handleMedia:(const yozora_media_request *)request;
 - (CGFloat)barsHidden:(BOOL)hidden;
 - (BOOL)busy;
+@property(nonatomic, retain) NSURL *firstURL;
 @end
 
 enum { YZAlertAuth = 1, YZAlertPlace, YZAlertScripts, YZAlertFailure, YZAlertScript, YZAlertCertificate };
@@ -366,8 +367,10 @@ static void YZApplySettings(void) {
     [YZSettings applyToCore];
     BOOL private = [YZBrowser() privateBrowsingEnabled];
     if ((yozora_private_session() != 0) != private) {
-        for (YZSafariPage *page in [YZSafariPage pages])
+        for (YZSafariPage *page in [YZSafariPage pages]) {
             [page drop];
+            page.firstURL = nil;
+        }
         yozora_set_private_session(private);
         if (!private)
             yozora_clear_private_session();
@@ -381,7 +384,7 @@ static BOOL YZClearAsked(void) {
 
 // before the engine opens its files. later it holds them and clears them itself
 static void YZClearFiles(void) {
-    for (NSString *name in [NSArray arrayWithObjects:@"cookies.db", @"cookies.db-shm", @"cookies.db-wal", @"local-storage.txt", @"IndexedDB", @"Library", @"Pages", @"Scripts", @"script-pages.plist", nil])
+    for (NSString *name in [NSArray arrayWithObjects:@"cookies.db", @"cookies.db-shm", @"cookies.db-wal", @"local-storage.txt", @"local-storage.txt.tmp", @"IndexedDB", @"Library", @"Pages", @"Scripts", @"script-pages.plist", nil])
         [[NSFileManager defaultManager] removeItemAtPath:[YZSafariData stringByAppendingPathComponent:name] error:NULL];
 }
 
@@ -417,6 +420,8 @@ static void YZStartEngine(void) {
 }
 
 @implementation YZSafariPage
+// a tab that gives its page back before anything came has only this to load
+@synthesize firstURL = _firstURL;
 
 + (NSArray *)pages {
     NSMutableArray *pages = [NSMutableArray array];
@@ -625,6 +630,7 @@ static void YZStartEngine(void) {
         CFArrayRemoveValueAtIndex(YZPages, index);
     _view.delegate = nil;
     [_view release];
+    [_firstURL release];
     [_url release];
     [_title release];
     [_entryURL release];
@@ -882,6 +888,8 @@ static void YZStartEngine(void) {
 }
 
 - (void)finishLoadingFailed:(BOOL)failed {
+    if (!_dropped)
+        self.firstURL = nil;
     _loading = NO;
     YZSetFlag(_controller, "_loading", NO);
     YZSetFlag(_controller, "_loadEndedWithError", failed);
@@ -906,6 +914,7 @@ static void YZStartEngine(void) {
 - (void)loadURL:(NSURL *)url {
     _restoreScroll = 0;
     _goingTo = -1;
+    self.firstURL = _entries ? nil : url;
     [self tellLoading:url];
     [self withCore:^{
         [self wake];
@@ -923,6 +932,8 @@ static void YZStartEngine(void) {
     NSUInteger index = [items indexOfObjectIdenticalTo:item];
     if (index == NSNotFound)
         return;
+    // a flick of this page would count as one of the next and lose the place there
+    [_view stopFling];
     int entry = (int)index - _base;
     BOOL reachable = _core && entry >= 0 && entry < _entries;
     if (!reachable) {
@@ -949,6 +960,8 @@ static void YZStartEngine(void) {
         NSArray *items = [self itemsOfListWithCurrent:&current];
         if (current >= 0)
             [self goToItem:[items objectAtIndex:current]];
+        else if (_firstURL)
+            [self loadURL:[[_firstURL retain] autorelease]];
         return;
     }
     [self wake];
@@ -957,6 +970,7 @@ static void YZStartEngine(void) {
 }
 
 - (void)stop {
+    self.firstURL = nil;
     if (_core)
         yozora_core_stop(_core);
     else
@@ -1038,6 +1052,8 @@ static void YZStartEngine(void) {
         BOOL known = entry < _current || _goingTo == _base + entry;
         _restoreScroll = known ? [self rowAt:_base + entry url:[urls objectAtIndex:entry]] : 0;
     }
+    // the core knows only a part of a long list, its end is not the end of the list
+    BOOL arrived = _goingTo == _base + entry;
     if (committed)
         _goingTo = -1;
     [_entryURL release];
@@ -1058,7 +1074,7 @@ static void YZStartEngine(void) {
     if (same == count) {
         target = [items objectAtIndex:_base + entry];
         // a new page ends the way forward, also when it is the one that was there
-        if (committed && !yozora_core_can_go_forward(_core)) {
+        if (committed && !arrived && !yozora_core_can_go_forward(_core)) {
             for (NSUInteger i = _base + count; i < [items count]; ++i)
                 [list removeItem:[items objectAtIndex:i]];
         }
@@ -1193,6 +1209,8 @@ static void YZStartEngine(void) {
     UIView *old = [_document browserView];
     if (!_shown || _view.superview != scroll) {
         _shown = _wasShown = YES;
+        // another tab may have turned the phone since
+        _held = 0;
         [self wake];
         if (_unseen) {
             _unseen = NO;
@@ -1305,8 +1323,13 @@ static void YZStartEngine(void) {
     }
 }
 
+- (BOOL)canScrollToTop {
+    return yozora_core_scroll_y(_core) > 0 || [_view screenPointForViewportPoint:CGPointZero].y < 0;
+}
+
 - (void)scrollToTop {
     [_view stopFling];
+    [_view alignZoomToTop];
     // the way back to an old place ends here too
     _restoreScroll = 0;
     if (_core)

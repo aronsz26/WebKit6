@@ -213,7 +213,7 @@ static void (*old_statusTap)(id, SEL, CGPoint, void (^)(BOOL));
 static void new_statusTap(id self, SEL _cmd, CGPoint point, void (^done)(BOOL)) {
     UIScrollView *scroll = self;
     YZSafariPage *page = scroll == YZIvar([NSClassFromString(@"BrowserController") sharedBrowserController], "_scrollView") ? [YZSafariPage activePage] : nil;
-    if (![page isShown] || !scroll.scrollsToTop || fabs(scroll.contentOffset.y + scroll.contentInset.top) >= 0.5f || yozora_core_scroll_y([page core]) <= 0) {
+    if (![page isShown] || !scroll.scrollsToTop || fabs(scroll.contentOffset.y + scroll.contentInset.top) >= 0.5f || ![page canScrollToTop]) {
         old_statusTap(self, _cmd, point, done);
         return;
     }

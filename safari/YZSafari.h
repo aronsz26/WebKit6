@@ -90,6 +90,7 @@ NSString *YZSafariText(NSString *english);
 - (void)goToItem:(id)item;
 - (void)reload;
 - (void)stop;
+- (BOOL)canScrollToTop;
 - (void)scrollToTop;
 - (void)runBookmarklet:(NSString *)source;
 - (UIImage *)pictureOfSize:(CGSize)size;
