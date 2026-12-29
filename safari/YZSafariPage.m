@@ -166,7 +166,6 @@ static NSTimer *YZPulse;
     YZVideoController *_video;
     unsigned _leavingVideo;
     YZLocation *_location;
-    NSMutableSet *_photos;
     UIDocumentInteractionController *_opener;
     BOOL _popup;
     // only compared with the open tabs, it may be gone
@@ -198,7 +197,7 @@ static NSTimer *YZPulse;
 - (void)watchQuestions;
 - (void)watchControls;
 - (void)watchDownloads;
-- (void)openFile:(NSString *)path;
+- (void)openFile:(NSString *)path photo:(BOOL)photo;
 - (void)updateFind;
 - (void)followState;
 - (void)openPopup:(yozora_core *)popup;
@@ -637,7 +636,6 @@ static void YZStartEngine(void) {
     [_sheetLink release];
     [_sheetImage release];
     [_giveUpInput release];
-    [_photos release];
     _opener.delegate = nil;
     [_opener release];
     [super dealloc];
@@ -1820,9 +1818,6 @@ static void YZStartEngine(void) {
         else
             [UIPasteboard generalPasteboard].string = _sheetImage;
     } else if ([pressed isEqualToString:YZSafariText(@"Save Image")] && _core) {
-        if (!_photos)
-            _photos = [[NSMutableSet alloc] init];
-        [_photos addObject:_sheetImage];
         yozora_core_download(_core, [_sheetImage UTF8String]);
     }
 }
@@ -1842,13 +1837,11 @@ static void YZStartEngine(void) {
         }
         if (list[i].state == YOZORA_DOWNLOAD_FAILED) {
             yozora_download_forget(list[i].id);
-            if ([_photos count])
-                [_photos removeObject:[_photos anyObject]];
             [self tell:YZTCore([NSString stringWithUTF8String:list[i].error])];
         }
         if (list[i].state == YOZORA_DOWNLOAD_DONE && !_opener && !_alert && !_sheet && !_control && !_picker && ![self root].presentedViewController) {
             yozora_download_forget(list[i].id);
-            [self openFile:[NSString stringWithUTF8String:list[i].path]];
+            [self openFile:[NSString stringWithUTF8String:list[i].path] photo:list[i].from_hit];
         }
     }
     if (_fetching && !running && !_loading)
@@ -1856,10 +1849,9 @@ static void YZStartEngine(void) {
     _fetching = running;
 }
 
-- (void)openFile:(NSString *)path {
-    UIImage *image = [_photos count] ? [UIImage imageWithContentsOfFile:path] : nil;
+- (void)openFile:(NSString *)path photo:(BOOL)photo {
+    UIImage *image = photo ? [UIImage imageWithContentsOfFile:path] : nil;
     if (image) {
-        [_photos removeObject:[_photos anyObject]];
         UIImageWriteToSavedPhotosAlbum(image, nil, NULL, NULL);
         [[NSFileManager defaultManager] removeItemAtPath:path error:NULL];
         return;

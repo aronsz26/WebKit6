@@ -952,7 +952,7 @@ static void core_destroy(yozora_core* core)
 // leaving a page that holds the core thread (new address, back, reload, stop, closing the tab) ends its
 // script before the time limit of YozoraScriptLimits.cpp does: the request would wait behind the script for ever and a blocked call would
 // hold the interface until the system ends the app
-static void end_dialog(yozora_core*, unsigned id, bool accepted, const char* text);
+static bool end_dialog(yozora_core*, unsigned id, bool accepted, const char* text, bool dropping = false);
 static void free_stuck_script()
 {
     end_dialog(nullptr, 0, false, nullptr);
@@ -974,7 +974,9 @@ extern "C" void yozora_core_destroy_async(yozora_core* core)
     if (!core)
         return;
     core->closing = true;
-    free_stuck_script();
+    // the question of another tab that somebody reads right now stays, this one goes once it is answered
+    if (end_dialog(core, 0, false, nullptr, true) && yozora_core_stalled_ms() > 2000)
+        yozora_stop_scripts();
     YozoraCoreThread::post([core] { core_destroy(core); });
 }
 
@@ -3040,7 +3042,7 @@ extern "C" void yozora_core_download(yozora_core* core, const char* url)
             request.setFirstPartyForCookies(document->url());
         }
         request.setHTTPUserAgent(frame->loader().userAgent(target));
-        bool started = YozoraDownloads::start(request, String());
+        bool started = YozoraDownloads::start(request, String(), true);
         core_download_event(*core, started);
         if (started)
             yozora_core_message(*core, "Загрузка файла началась");
@@ -3202,16 +3204,18 @@ extern "C" int yozora_core_take_dialog(yozora_core* core, yozora_dialog* out)
     return take ? 1 : 0;
 }
 
-static void end_dialog(yozora_core* core, unsigned id, bool accepted, const char* text)
+static bool end_dialog(yozora_core* core, unsigned id, bool accepted, const char* text, bool dropping)
 {
     pthread_mutex_lock(&dialog_lock);
-    if (dialog_core && (!core || dialog_core == core) && (!id || dialog.id == id)) {
+    if (dialog_core && (!core || dialog_core == core || (dropping && !dialog_taken)) && (!id || dialog.id == id)) {
         dialog_accepted = accepted;
         dialog_text = text ? text : "";
         dialog_core = nullptr;
         pthread_cond_signal(&dialog_answered);
     }
+    bool idle = !dialog_core;
     pthread_mutex_unlock(&dialog_lock);
+    return idle;
 }
 
 extern "C" void yozora_core_answer_dialog(yozora_core* core, unsigned id, int accepted, const char* text)

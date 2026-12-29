@@ -401,7 +401,8 @@ private:
             restart_from_zero();
             return send();
         }
-        if (status < 200 || status >= 300)
+        // no content, or a part nobody asked for, is no file
+        if (status < 200 || status >= 300 || status == 204 || status == 205 || (status == 206 && !m_ranged))
             return fail("The server did not give the file");
         bool partial = status == 206 && m_ranged;
         long long total = 0;
@@ -539,7 +540,7 @@ void pump()
 
 namespace YozoraDownloads {
 
-bool start(const ResourceRequest& original, const String& suggestedName)
+bool start(const ResourceRequest& original, const String& suggestedName, bool fromHit)
 {
     ResourceRequest request { URL(original.url()) };
     std::optional<Vector<uint8_t>> local;
@@ -572,6 +573,7 @@ bool start(const ResourceRequest& original, const String& suggestedName)
     id = next_id++;
     yozora_download item { };
     item.id = id;
+    item.from_hit = fromHit;
     item.state = YOZORA_DOWNLOAD_QUEUED;
     auto text = (local ? suggestedName : request.url().string()).utf8();
     yozora_transfer_copy_text(item.name, sizeof(item.name), text.data());

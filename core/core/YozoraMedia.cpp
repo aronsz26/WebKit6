@@ -1042,10 +1042,12 @@ HTMLVideoElement* fullscreen_video(const Element& request)
 {
     // the traversals and player() want a mutable element, nothing here changes it
     Element& element = const_cast<Element&>(request);
-    if (auto* video = dynamicDowncast<HTMLVideoElement>(element))
-        return player_of(*video) ? video : nullptr;
+    if (auto* video = dynamicDowncast<HTMLVideoElement>(element)) {
+        auto* player = player_of(*video);
+        return player && player->id() ? video : nullptr;
+    }
     for (auto& video : descendantsOfType<HTMLVideoElement>(element)) {
-        if (player_of(video))
+        if (auto* player = player_of(video); player && player->id())
             return &video;
     }
     return nullptr;

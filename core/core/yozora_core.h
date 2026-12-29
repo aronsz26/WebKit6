@@ -538,7 +538,9 @@ typedef struct {
     /* the file name, the address while it is not known yet */
     char name[256];
     char path[1024];
-    char error[160];
+    char error[159];
+    /* asked for in the sheet of a picture, not by a link */
+    unsigned char from_hit;
 } yozora_download;
 /* the folder the files go to, set before the first page. it is made when the first file comes */
 void yozora_downloads_set_directory(const char *path);
