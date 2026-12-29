@@ -332,6 +332,13 @@ static void initialize_javascript_on_core()
         // without memory and every script in the interpreter
         bool jit = !std::getenv("YOZORA_NO_JIT") && jit_requested.load();
         JSC::Options::useJIT() = jit;
+#if CPU(ARM_THUMB2)
+        // 32 mb of the 760 mb of addresses were set aside and an hour of browsing on a 4S filled one of them
+        yozora_device device;
+        yozora_device_info(&device);
+        if (device.memory_mb && device.memory_mb < 900 && !JSC::Options::jitMemoryReservationSize())
+            JSC::Options::jitMemoryReservationSize() = 12 * 1024 * 1024;
+#endif
 #if ENABLE(WEBASSEMBLY)
         // the first call from a script into a webassembly function aborted the core on an iPad mini 2 (ios 12.5.7, A7, no jit) 1 s after the
         // launch of economist.com and ebay.com, every launch: operationJSToWasmEntryWrapperBuildReturnFrame read the signature of the callee
