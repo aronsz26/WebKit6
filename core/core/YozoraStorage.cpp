@@ -157,8 +157,10 @@ public:
         // one that is being written must not come back after this
         writer().dispatchSync([] { });
         m_dirty = false;
-        if (!m_path.empty())
+        if (!m_path.empty()) {
             unlink(m_path.c_str());
+            unlink((m_path + ".tmp").c_str());
+        }
     }
 
 private:

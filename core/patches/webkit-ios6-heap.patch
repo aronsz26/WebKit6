@@ -1064,6 +1064,18 @@
  String encodeDataURL(const RefPtr<NativeImage>& image, const String& mimeType, std::optional<double> quality)
 --- a/Source/WebCore/platform/network/curl/CookieJarDB.cpp
 +++ b/Source/WebCore/platform/network/curl/CookieJarDB.cpp
+@@ -69,9 +69,9 @@
+ #define SELECT_ALL_DOMAINS_SQL \
+     "SELECT DISTINCT domain FROM Cookie;"_s
+ #define CHECK_EXISTS_COOKIE_SQL \
+-    "SELECT domain FROM Cookie WHERE ((domain = ?) OR (domain GLOB ?));"_s
++    "SELECT domain FROM Cookie WHERE ((domain = ?) OR (domain GLOB ?)) AND (session = 1 OR expires > ?);"_s
+ #define CHECK_EXISTS_HTTPONLY_COOKIE_SQL \
+-    "SELECT name FROM Cookie WHERE (name = ?) AND (domain = ?) AND (path = ?) AND (httponly = 1);"_s
++    "SELECT name FROM Cookie WHERE (name = ?) AND (domain = ?) AND (path = ?) AND (httponly = 1) AND (session = 1 OR expires > ?);"_s
+ #define SET_COOKIE_SQL \
+     "INSERT OR REPLACE INTO Cookie (name, value, domain, path, expires, size, session, httponly, secure) "\
+     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);"_s
 @@ -114,6 +114,27 @@
      }
  }
@@ -1116,6 +1128,31 @@
              LOG_ERROR("Failed to open cookie database: %s, attempting to recreate the database", m_databasePath.utf8().data());
              deleteAllDatabaseFiles();
              existsDatabaseFile = false;
+@@ -371,6 +402,7 @@
+ 
+     RegistrableDomain registrableDomain { url };
+     auto& statement = preparedStatement(CHECK_EXISTS_COOKIE_SQL);
++    statement.bindInt64(3, WallTime::now().secondsSinceEpoch().milliseconds());
+ 
+     if (CookieUtil::isIPAddress(host) || !host.contains('.') || registrableDomain.isEmpty()) {
+         statement.bindText(1, host);
+@@ -504,6 +536,7 @@
+     statement.bindText(1, name);
+     statement.bindText(2, domain);
+     statement.bindText(3, path);
++    statement.bindInt64(4, WallTime::now().secondsSinceEpoch().milliseconds());
+ 
+     return statement.step() == SQLITE_ROW;
+ }
+@@ -542,7 +575,7 @@
+ {
+     m_rowsOfHost.clear();
+     auto expires = cookie.expires.value_or(0.0);
+-    if (!cookie.session && MonotonicTime::fromRawSeconds(expires / msPerSecond) <= MonotonicTime::now())
++    if (!cookie.session && WallTime::fromRawSeconds(expires / msPerSecond) <= WallTime::now())
+         return deleteCookieInternal(cookie.name, cookie.domain, cookie.path);
+ 
+     auto& statement = preparedStatement(SET_COOKIE_SQL);
 --- a/Source/WebCore/loader/cache/CachedScript.cpp
 +++ b/Source/WebCore/loader/cache/CachedScript.cpp
 @@ -57,6 +57,58 @@
