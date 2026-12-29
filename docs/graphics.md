@@ -36,7 +36,7 @@ the constrained tier (400 to 512 MB) also takes smaller caches elsewhere, see [p
 
 the process-wide metal pool counts the allocated size of each iosurface, including row alignment. three quarters of the raster budget go to surfaces, one quarter to the ganesh resource cache. a memory warning drops idle surfaces and releases ganesh scratch resources in the foreground.
 
-the limit only decides how far beyond the screen tiles are made. every tile on screen is made whatever the budget: no page fails for its size or its number of layers, and a layer whose transform leaves no area for a tile grid goes without pixels while the rest of the page is shown.
+visible tiles take priority over tiles beyond the screen. Safari and the engine share one address space. a page can still run out of memory or exceed the layer geometry limit.
 
 - a tile with no pixel drawn and a layer at zero opacity without an animation cost nothing against the limit
 - a tile entirely under opaque pixels of layers above is not made. this holds for layers drawn at full strength, scaled and moved only: what scrolls with the page hides only what scrolls with it, and opaque layers that fill the screen and stay on it hide the whole page

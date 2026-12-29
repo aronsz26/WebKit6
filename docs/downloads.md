@@ -20,7 +20,9 @@ the start banner appears once the download is queued. a refused download shows a
 
 ## pause and resume
 
-a paused download keeps its part file and counts as unfinished. a resume sends `Range` with `If-Range` and takes the answer only when it is a 206 that starts where the file ends. a server that sends no strong validator or no `Accept-Ranges: bytes`, or ignores the range, makes the download start again from the first byte. the downloads end with the app, a part file of an earlier run is not picked up.
+a paused download keeps its part file until the app quits. to resume, WebKit6 needs a strong ETag or Last-Modified date and support for byte ranges. downloads compressed in transit start over.
+
+a 206 response must start where the file ends and have no content encoding other than identity. the final size must match the reported total or, if unknown, the end of the range plus one byte. a full response starts the download over.
 
 ## the app is hidden
 

@@ -1,5 +1,9 @@
 # tests
 
+## Safari on iOS 6
+
+We tested Safari with 1,000 websites on each device (iPhone 4S and iPhone 5) across several development builds. The test looked for text and images and tried scrolling and selected controls. It did not check every feature or test sign-in. A timeout means the test got no response before its deadline. A page dialog can cause one.
+
 ## host
 
 `meow test` builds and runs the c tests and the python tests that need nothing from webkit. every c test builds with `-Wall -Wextra -Werror -pedantic`.

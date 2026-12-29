@@ -2,21 +2,22 @@
 
 A current WebKit inside the real Safari of iOS 6, for the iPhone 4S and iPhone 5.
 
-Safari on iOS 6 still runs Apple's engine from 2012. Many sites refuse to connect, the others fall apart. WebKit6 swaps the engine under Safari for WebKit 2.54.3 (the 2026 WebKitGTK release). Everything around the page is still Apple's Safari: the bars, tabs, bookmarks, history and search. There is no extra browser app and no server in between, pages load and run on the phone itself.
+Safari on iOS 6 still runs Apple's engine from 2012, and most of today's websites fall apart in it or do not open at all. WebKit6 swaps the engine under Safari for WebKit 2.54.3 (the 2026 WebKitGTK release). Everything around the page is still Apple's Safari: the bars, tabs, bookmarks, history and search. There is no extra browser app and no server in between, pages load and run on the phone itself.
 
-**Before**, stock Safari on an iPhone 4S (Wikipedia, GitHub, MDN):
+**Before**, Safari with Apple's engine on an iPhone 5 (apple.com, GitHub, YouTube, Google):
 
-![stock Safari: two sites cannot connect, GitHub has no layout](docs/ios6/before.png)
+![Apple's engine: apple.com and GitHub without their layout, YouTube says the browser is outdated, Google in its simplest form](docs/ios6/before.png)
 
 **After**, same phone, same Safari, same pages:
 
-![Safari with WebKit6: all three pages load and look right](docs/ios6/after.png)
+![WebKit6: all four pages look right, a YouTube video plays and Google says that the iPhone 5 has no modern WebKit](docs/ios6/after.png)
 
 ## What works
 
 - Modern HTTPS, CSS and JavaScript in Safari
 - Tabs, back and forward, bookmarks, history, sharing, find on page, restoring tabs after a restart
 - Private Browsing keeps cookies and site data apart from the rest and forgets them when you leave it
+- Safari Reader on articles
 - YouTube: search, playing, seeking and full screen
 - Sign-in pages of GitHub, Microsoft, Facebook and others open, and the checks of Cloudflare, hCaptcha and reCAPTCHA show up
 - Pop-ups, `alert()` and `confirm()`, select lists, long press menus, PDF and MP4 files
@@ -39,40 +40,60 @@ If Safari or another app does not get through its start three times in a row, it
 
 ## Diagnostics
 
-Diagnostics are on by default. The switch in Settings > WebKit6 turns them off.
+**Share Diagnostics is on by default.** If you update from 1.1 beta 6 without a saved answer, sharing turns on. If you chose No, it stays off. To turn it off, go to **Settings > WebKit6 > Share Diagnostics**.
 
-- **Share Diagnostics** sends about once a day: a random number, the iPhone model, the iOS and WebKit6 version, free space, whether the engine runs, how often Safari crashed and how often iOS ended it
-- **Send Report to Developer** only sends when you tap it. It adds what you wrote, up to three crash reports of Safari from the last 30 days, when iOS ended Safari, an error of the engine at the start, your WebKit6 switches and the list of installed packages. Web addresses, mail addresses and the device key Apple puts into crash reports are looked for and taken out first. Your own text goes as you wrote it
-- Websites you visit, history, cookies and what you type into websites are never sent
-- The number is made up on your iPhone and is not the UDID or serial number. Removing WebKit6 deletes it
-- Everything is deleted after 90 days. IP addresses are not stored
+About once a day, WebKit6 sends a random installation ID, phone model, iOS and WebKit6 versions, free disk space, engine status and seven-day counts of Safari crashes and likely unexpected exits. Automatic diagnostics exclude browsing history, cookies and page contents.
+
+**Send Report to Developer…** works even with diagnostics off. Tap Send to share the same data plus selected settings, installed package names and versions, any engine startup error, up to three Safari crash reports and records of unexpected exits from the last 30 days. WebKit6 tries to remove web and email addresses and some IDs from error text. Your optional message is sent unfiltered, up to 2,000 characters. Leave out personal details.
+
+Removing WebKit6 deletes the installation ID from the phone.
+
+## Tested with 1,000 websites
+
+1,000 well-known websites were opened one after the other on both phones, scrolled and tapped by a program, with development builds of 1.1. It checks whether a site shows its content, not whether everything on it works, and it never signs in.
+
+| | iPhone 5 | iPhone 4S |
+|---|---|---|
+| shows its content | 932 | 920 |
+| shows it on the second try or with its large scripts | 12 | 21 |
+| asks for a robot check or refuses access | 29 | 27 |
+| Safari closed | 3 | 4 |
+| first text or picture, half of the sites are faster | 2.1 s | 2.7 s |
+| scrolling | 60 fps | 60 fps |
+
+All results: [docs/websites.md](docs/websites.md)
 
 ## Compatibility
 
-- iPhone 4S on iOS 6.1.3, Safari tested with 1.1 beta 6
-- iPhone 5 on iOS 6.1.4, tested with 1.1 beta 6
+- iPhone 5 on iOS 6.1.4 and iPhone 4S on iOS 6.1.3, both tested
+- iPads on iOS 6: it installs, but it is **not tested on any iPad yet** and there may be bugs. Proper iPad support is planned for 1.2
+- iPhone 4: not supported yet, planned for 1.2. The iPhone 3GS, iPod touch 4 and first iPad are not supported, they are too slow or have too little memory
 - Jailbreak with MobileSubstrate and PreferenceLoader
 - About 120 MB on the iPhone, keep 250 MB free for the installation
-- Other iOS 6 devices are untested. The iPhone 3GS is not supported, it is too slow
 
 ## Known limitations
 
-- Apps that reach deep into Apple's web view may not work with the new engine, leave those off. Pages an app brings along itself keep Apple's WebKit, and so does Cydia
-- A Wi-Fi login page with a broken certificate is shown by Apple's engine
+- Double tap to zoom is missing, use two fingers. Planned for 1.2
+- Large pages can use up the memory, then iOS closes Safari. This is rare but happens more on the 4S, mostly after a long time with many sites
+- On the 4S some menus and buttons do nothing because their script was too large and left out. **Allow Large Scripts** in the share menu brings them back
 - Some pages still stay blank or show placeholders. When the memory runs out while a page tries its large scripts, Safari goes back and asks you
 - Some sites need more memory than the iPhone 4S has, TikTok and Roblox for example
 - Tabs in the background may load again when you return to them, mostly on the 4S
+- Simple pages load faster with Apple's engine, and it needs less memory. [Measurements](docs/websites.md)
 - A YouTube video needs about 20 seconds to start on the 4S. After about a minute YouTube holds it back, it stands for up to half a minute and then goes on. YouTube players inside other sites are too much for these phones, you see a picture of the video there and a tap opens it on YouTube
 - Google refuses to sign you in: "This browser or app may not be secure"
+- Apps that reach deep into Apple's web view may not work with the new engine, leave those off. Pages an app brings along itself keep Apple's WebKit, and so does Cydia
+- A Wi-Fi login page with a broken certificate is shown by Apple's engine
 - "Clear Cookies and Data" in Apple's Safari settings clears the new engine in Safari the next time you open it. Other apps and websites on the home screen keep their own data
 - After a fast scroll the page can stay white for a moment
-- Not tested yet: signing in inside other apps, a real hotspot login, file uploads, chats behind a sign-in, long everyday use
+- No AVIF pictures
+- Not tested yet: signing in inside other apps, a real hotspot login, file uploads, chats behind a sign-in
 
 ## Installation
 
-1.1 is a beta and only on the releases page, marked as pre-release. The stable version is 1.0.1, it changes Safari only and has none of the settings for other apps.
+In Cydia add the source `http://cydia.classicproject.app/` and install **WebKit6**. Or take the `.deb` from the [releases](https://github.com/aronsz26/WebKit6/releases) and install it with iFile, or over ssh with `dpkg -i`.
 
-Get the `.deb` from the [releases](https://github.com/aronsz26/WebKit6/releases) and install it with iFile, or over ssh with `dpkg -i`. Then close Safari, Settings and the apps you turned it on for in the app switcher and open them again. No respring needed. An update goes on top of the old version, your settings and data stay.
+Then close Safari, Settings and the apps you turned it on for in the app switcher and open them again. No respring needed. An update goes on top of 1.0.1 or a beta, your settings and data stay.
 
 Removing the package in Cydia deletes the cookies and data of the new engine, and Safari is the stock one again after you closed it once. Bookmarks and history stay.
 
