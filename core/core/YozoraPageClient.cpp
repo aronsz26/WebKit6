@@ -66,11 +66,14 @@
 #include "HistoryItem.h"
 #include "ExceptionOr.h"
 #include "HTMLFrameOwnerElement.h"
+#include "HTMLScriptElement.h"
 #include "HTMLVideoElement.h"
+#include "Event.h"
 #include "EventNames.h"
 #include "KeyboardEvent.h"
 #include "LocalFrame.h"
 #include "PolicyChecker.h"
+#include "JSDOMWindow.h"
 #include "LocalFrameInlines.h"
 #include "LocalFrameView.h"
 #include "MIMETypeRegistry.h"
@@ -422,6 +425,12 @@ public:
     }
     void runJavaScriptAlert(LocalFrame& frame, const String& message) final
     {
+        // codeberg.org says its files can not be loaded when we leave out a large script
+        auto* window = toJSDOMWindow(frame, mainThreadNormalWorldSingleton());
+        if (RefPtr event = window ? window->currentEvent() : nullptr; event && event->type() == eventNames().errorEvent) {
+            if (RefPtr script = dynamicDowncast<HTMLScriptElement>(event->target()); script && m_core.refused_scripts.contains(script->src()))
+                return;
+        }
         String unused;
         core_ask(m_core, frame, YOZORA_DIALOG_ALERT, message, { }, unused);
     }
