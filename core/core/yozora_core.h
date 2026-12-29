@@ -670,6 +670,8 @@ void yozora_core_select_all(yozora_core *core);
 void yozora_core_select_clear(yozora_core *core);
 /* the selection as of the last pass of the core thread, 0 when nothing is selected */
 int yozora_core_selection(yozora_core *core, yozora_selection *out);
+/* all of its text, for free(). NULL when nothing is selected */
+char *yozora_core_selection_text(yozora_core *core);
 
 /* what lies under a finger that stays down. a link, an image or a video is reported instead of a selection, other text
    is selected as before. places are in view points. addresses are absolute http or https: an inline data

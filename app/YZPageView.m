@@ -6,6 +6,7 @@
 #import "YZStrings.h"
 #import <QuartzCore/QuartzCore.h>
 #include "yozora_zoom.h"
+#include <stdlib.h>
 
 // how much of its speed a flick keeps per millisecond. the Safari of ios 6 stops a page early, a flick takes it 500 points, and lets a block that
 // scrolls in itself go on as other scroll views do, 1000 points and more. with 0.998 for both a page went 1500, and all of that had to be painted.
@@ -814,6 +815,12 @@ typedef struct {
     [self notifyRasterFactor];
 }
 
+- (void)alignZoomToTop {
+    _zoom.y = 0;
+    _zoomScrollRemainder = 0;
+    [self applyZoom];
+}
+
 - (CGPoint)screenPointForViewportPoint:(CGPoint)point {
     float x, y;
     yozora_view_zoom_to_screen(&_zoom, point.x, point.y, &x, &y);
@@ -1067,14 +1074,31 @@ typedef struct {
 - (void)paste:(id)sender {
     (void)sender;
     NSString *text = [UIPasteboard generalPasteboard].string;
+    // a line break is the return key, in a field of one line it would send the form
+    if (_core && yozora_core_input_kind(_core) != YOZORA_INPUT_MULTILINE) {
+        NSCharacterSet *breaks = [NSCharacterSet characterSetWithCharactersInString:@"\r\n"];
+        text = [text stringByTrimmingCharactersInSet:breaks];
+        text = [text stringByReplacingOccurrencesOfString:@"\r\n" withString:@" "];
+        text = [[text componentsSeparatedByCharactersInSet:breaks] componentsJoinedByString:@" "];
+    }
+    if (![text length])
+        return;
     [self hideSelection];
     [self insertText:text];
 }
+// the text in yozora_selection is cut short, this is all of it
+- (NSString *)selectedText {
+    char *bytes = _core ? yozora_core_selection_text(_core) : NULL;
+    NSString *text = bytes ? [NSString stringWithUTF8String:bytes] : nil;
+    free(bytes);
+    return text;
+}
 - (void)cut:(id)sender {
     (void)sender;
-    if (!_core || !_selectionText[0])
+    NSString *text = [self selectedText];
+    if (![text length])
         return;
-    [UIPasteboard generalPasteboard].string = [NSString stringWithUTF8String:_selectionText];
+    [UIPasteboard generalPasteboard].string = text;
     [self hideSelection];
     yozora_core_delete_backward(_core);
 }
@@ -1092,16 +1116,17 @@ typedef struct {
 }
 
 - (void)copySelection {
-    if (_selectionText[0])
-        [UIPasteboard generalPasteboard].string = [NSString stringWithUTF8String:_selectionText];
+    NSString *text = [self selectedText];
+    if ([text length])
+        [UIPasteboard generalPasteboard].string = text;
     [self clearSelection];
 }
 
 // the page of the share sheet is the controller's, the text and the place of the selection are all it needs
 - (void)shareSelection {
-    if (!_selectionText[0])
+    NSString *text = [self selectedText];
+    if (![text length])
         return;
-    NSString *text = [NSString stringWithUTF8String:_selectionText];
     CGRect place = CGRectMake(_selectionTarget.origin.x, _selectionTarget.origin.y, MAX((CGFloat)1, _selectionTarget.size.width), MAX((CGFloat)1, _selectionTarget.size.height));
     [self clearSelection];
     if (text)
@@ -1135,7 +1160,6 @@ typedef struct {
         [self addSubview:_menuTarget];
     }
     _selectionActive = YES;
-    snprintf(_selectionText, sizeof(_selectionText), "%s", selection.text);
     CGFloat scroll = (CGFloat)yozora_core_scroll_y(_core);
     CGFloat startTop = selection.start_y - scroll;
     CGFloat endTop = selection.end_y - scroll;

@@ -269,6 +269,7 @@ struct yozora_core {
         int finds_pending { 0 };
         // what the user has selected as of the last pass
         yozora_selection selection { };
+        WTF::CString selection_text;
         // blocks that scroll on their own as of the last layout, in document points. the movement the
         // interface sent and the core thread has not applied is kept per block so a gesture sees how much
         // room is left

@@ -21,6 +21,13 @@ class Handler(BaseHTTPRequestHandler):
             if not s.started.wait(35):
                 return self.send_error(504)
             return self.reply(PNG_1X1, "image/png")
+        if path == "/slow":
+            s.release.wait(20)
+            return self.reply(b"slow")
+        if path == "/flaky" and path not in s.hits:
+            s.hits.append(path)
+            self.close_connection = True
+            return
         if path == "/release":
             s.release.set()
             return self.reply(b"<title>released</title>")
@@ -49,6 +56,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Cache-Control", policy)
+        if self.path == "/expiring":
+            self.send_header("Set-Cookie", "gone=old; HttpOnly; Path=/; Max-Age=3600")
+            self.send_header("Set-Cookie", "short=old; HttpOnly; Path=/; Max-Age=1")
+            self.send_header("Set-Cookie", "gone=; HttpOnly; Path=/; Max-Age=0")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -63,13 +74,13 @@ def main():
         s.pages, s.hits = {}, []
         threading.Thread(target=s.serve_forever, daemon=True).start()
 
-        def run(path, actions, private=False):
+        def run(path, actions, private=False, **more):
             env = dict(os.environ, YOZORA_RENDER_CACHE=str(cache),
                        YOZORA_RENDER_ACTIONS=actions, YOZORA_RENDER_SETTLE_MS="100",
-                       YOZORA_RENDER_WAIT_MS="0", YOZORA_RENDER_START_PRIVATE=str(int(private)))
+                       YOZORA_RENDER_WAIT_MS="0", YOZORA_RENDER_START_PRIVATE=str(int(private)), **more)
             result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                                      base + path, str(Path(tmp) / "out.png"), "320", "400"],
-                                    env=env, capture_output=True, text=True, timeout=40)
+                                    env=env, capture_output=True, text=True, errors="replace", timeout=40)
             assert result.returncode == 0, result.stderr[-2500:]
             return result.stderr
 
@@ -116,8 +127,36 @@ def main():
         log = run("/edit", "tap:50,25;type:x;title:typedx;wait:4800")
         assert s.hits.count("/edit") == 1 and "the page gave up" not in log, log[-2000:]
         assert "after wait:4800 title typedx" in log, log[-2000:]
+
+        # a link given up on leaves the address of the page that is still there
+        s.release = threading.Event()
+        s.pages["/stay"] = "<title>stay</title><body style='margin:0'><a href=/slow style='display:block;height:100px'>slow</a>"
+        log = run("/stay", "stop:50,50")
+        assert "before stop state 1 " + base + "/slow" in log, log[-2000:]
+        assert "after stop state 2 " + base + "/stay" in log, log[-2000:]
+        s.release.set()
+
+        # reload works for a first page that never came
+        s.pages["/flaky"] = "<title>came</title><body>here"
+        run("/flaky", "reload;title:came")
+
+        # an http-only cookie that is over makes room for one of a script
+        s.pages["/expiring"] = """<body><script>setTimeout(() => {
+            document.cookie = 'gone=new; path=/'; document.cookie = 'short=new; path=/';
+            document.title = document.cookie.split('; ').filter(c => /=new/.test(c)).length + ' new'; }, 1500)</script>"""
+        run("/expiring", "title:2 new")
+
+        # a long paste goes in at once, with its lines
+        s.pages["/paste"] = """<body style='margin:0'><textarea style="width:300px;height:80px" onkeydown="window.k=1"
+            oninput="document.title=this.value.length+' '+this.value.split('\\n').length+' '+!window.k"></textarea>"""
+        run("/paste", "tap:50,40;type:" + "word word word\\n" * 40 + ";title:600 41 true")
+
+        # the clipboard gets all of a long text
+        s.pages["/long"] = "<meta charset=utf-8><body>" + "\u044f" * 3000
+        log = run("/long", "wait:100", YOZORA_RENDER_SELECT="all;clear")
+        assert "selection bytes 6000" in log and "selection bytes 0" in log, log[-2000:]
         s.shutdown()
-    print("core regressions: cache policy, private responses, websocket cookies, recovery and edits")
+    print("core regressions: cache policy, private responses, websocket cookies, recovery, edits, expired cookies, pasting, stop, reload and long selections")
 
 
 if __name__ == "__main__":

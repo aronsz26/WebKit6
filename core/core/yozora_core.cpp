@@ -1472,7 +1472,11 @@ static int reload_as(yozora_core* core, LoadKind kind)
                     MemoryCache::singleton().remove(resource);
             });
         }
-        if (yozora_navigation_reload(core->navigation, &core->token) != YOZORA_OK)
+        auto status = yozora_navigation_reload(core->navigation, &core->token);
+        // a first load that failed left no history entry
+        if (status == YOZORA_NOT_FOUND && core->state == YOZORA_LOAD_FAILED && core->url.length())
+            status = yozora_navigation_begin(core->navigation, core->url.data(), &core->token);
+        if (status != YOZORA_OK)
             return;
         yozora_navigation_snapshot snapshot;
         if (yozora_navigation_read(core->navigation, &snapshot) != YOZORA_OK)
@@ -1500,8 +1504,15 @@ extern "C" void yozora_core_stop(yozora_core* core)
     YozoraCoreThread::post([core] {
         core_resolve_external(*core, PolicyAction::Ignore);
         core->page->localMainFrame()->loader().stopAllLoaders();
-        if (core->state == YOZORA_LOAD_LOADING)
-            core->state = core->committed ? YOZORA_LOAD_COMPLETE : YOZORA_LOAD_IDLE;
+        if (core->state == YOZORA_LOAD_LOADING) {
+            // the old page is still there, so is its address
+            if (core->document_shown) {
+                if (auto* document = core->page->localMainFrame()->document())
+                    core->url = document->url().string().utf8();
+            }
+            core->state = core->document_shown ? YOZORA_LOAD_COMPLETE : YOZORA_LOAD_IDLE;
+        }
+        setYozoraHistoryLoad(*core->page, false);
         core->progress = 0;
     });
 }
@@ -2012,6 +2023,7 @@ static void publish_selection(yozora_core& core)
         core.published_selection.reset();
         pthread_mutex_lock(&core.lock);
         core.shared.selection = { };
+        core.shared.selection_text = { };
         pthread_mutex_unlock(&core.lock);
         return;
     }
@@ -2032,12 +2044,12 @@ static void publish_selection(yozora_core& core)
         core.published_selection = selection;
         auto text = frame->editor().selectedText().utf8();
         std::snprintf(result.text, sizeof(result.text), "%s", text.data() ? text.data() : "");
+        pthread_mutex_lock(&core.lock);
+        core.shared.selection_text = WTF::move(text);
     } else {
         pthread_mutex_lock(&core.lock);
         std::memcpy(result.text, core.shared.selection.text, sizeof(result.text));
-        pthread_mutex_unlock(&core.lock);
     }
-    pthread_mutex_lock(&core.lock);
     core.shared.selection = result;
     pthread_mutex_unlock(&core.lock);
 }
@@ -3274,6 +3286,16 @@ extern "C" int yozora_core_selection(yozora_core* core, yozora_selection* out)
     return out->active;
 }
 
+extern "C" char* yozora_core_selection_text(yozora_core* core)
+{
+    if (!core)
+        return nullptr;
+    pthread_mutex_lock(&core->lock);
+    char* text = core->shared.selection_text.length() ? strdup(core->shared.selection_text.data()) : nullptr;
+    pthread_mutex_unlock(&core->lock);
+    return text;
+}
+
 // the mouse sequence of a tap at a point of the document, on the core thread
 static void click_at(yozora_core& core, int x, int document_y)
 {
@@ -3645,7 +3667,14 @@ extern "C" int yozora_core_insert_text(yozora_core* core, const char* text)
         if (compute_input_kind(*core) == YOZORA_INPUT_NONE)
             return;
         RefPtr frame = core->page->focusController().focusedOrMainFrame();
-        for (auto character : StringView(String::fromUTF8(copy.c_str())).codePoints())
+        auto string = String::fromUTF8(copy.c_str());
+        // nobody types this much at once. key by key a long paste takes the old phones half a minute
+        if (string.length() > 100) {
+            frame->editor().insertText(string, nullptr);
+            core->rendering = true;
+            return;
+        }
+        for (auto character : StringView(string).codePoints())
             type_character(*frame, character);
         core->rendering = true;
     });

@@ -478,6 +478,25 @@ int main(int argc, char** argv)
                 }
             } else if (action == "back") {
                 yozora_core_back(core);
+            } else if (action == "reload") {
+                yozora_core_reload(core);
+            } else if (action.rfind("stop:", 0) == 0) {
+                // a link tapped and given up before its page came
+                int x = 0, y = 0;
+                if (std::sscanf(action.c_str() + 5, "%d,%d", &x, &y) != 2)
+                    return 2;
+                yozora_core_tap(core, x, y);
+                for (int wait = 0; wait < 80; ++wait) {
+                    take_frame();
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+                std::fprintf(stderr, "yozora-render: before stop state %d %s\n", static_cast<int>(yozora_core_state(core)), yozora_core_url(core));
+                yozora_core_stop(core);
+                for (int wait = 0; wait < 30; ++wait) {
+                    take_frame();
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+                std::fprintf(stderr, "yozora-render: after stop state %d %s\n", static_cast<int>(yozora_core_state(core)), yozora_core_url(core));
             } else if (action.compare(0, 9, "download:") == 0) {
                 // the download of a link, image or video from the sheet of a long press
                 yozora_core_download(core, action.c_str() + 9);
@@ -680,6 +699,9 @@ int main(int argc, char** argv)
                 shown += *at == '\n' ? std::string("|") : std::string(1, *at);
             std::fprintf(stderr, "yozora-render: selection %s active %d start %d,%d,%d end %d,%d,%d text %s\n", step.c_str(), active,
                          selection.start_x, selection.start_y, selection.start_height, selection.end_x, selection.end_y, selection.end_height, shown.c_str());
+            char* whole = yozora_core_selection_text(core);
+            std::fprintf(stderr, "yozora-render: selection bytes %zu\n", whole ? std::strlen(whole) : 0);
+            std::free(whole);
         }
     }
     // "X,Y,DX,DY" drags at a point of the view, separated by semicolons: a block under the point takes what

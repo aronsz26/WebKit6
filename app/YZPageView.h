@@ -66,7 +66,6 @@ typedef struct {
     BOOL _selectionActive;
     BOOL _selectionMenuWanted;
     CGPoint _selectionAnchor;
-    char _selectionText[2048];
     BOOL _selectionHidden;
     // where the menu of the selection stands, which is where the share sheet of an ipad points
     CGRect _selectionTarget;
@@ -94,6 +93,7 @@ typedef struct {
 @property(nonatomic, readonly) float zoomScale;
 /* takes the enlargement away, a new page starts at scale 1 */
 - (void)resetZoom;
+- (void)alignZoomToTop;
 /* a point of the page area of the core (the viewport) as it stands on the screen of this view */
 - (CGPoint)screenPointForViewportPoint:(CGPoint)point;
 /* puts every tile at its place for the scroll position asked last, so scrolling follows the finger while the
