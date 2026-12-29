@@ -137,6 +137,7 @@ static NSTimer *W6Pulse;
     BOOL _loading;
     BOOL _secure;
     int _state;
+    unsigned _navigations;
     NSString *_url;
     NSString *_title;
     // where the list of the core lies in the list of the tab
@@ -846,6 +847,7 @@ static void W6StartEngine(void) {
     _passedPage = 0;
     ++_readerTurn;
     _extracting = _reading = _article = NO;
+    _navigations = 0;
     _finding = 0;
     _view.selectionHidden = NO;
     _placeWaits = NO;
@@ -1420,7 +1422,6 @@ static void W6StartEngine(void) {
     }
 }
 
-// the reader calls this itself: its page can be done before a resting page is looked at again
 - (void)loadBegins:(BOOL)reader {
     _state = WEBSIX_LOAD_LOADING;
     [_view resetZoom];
@@ -1457,6 +1458,11 @@ static void W6StartEngine(void) {
             [_controller setTitle:text];
         }
     }
+    // a resting page is looked at six times a second, a quick load can begin and end in between
+    unsigned navigations = websix_core_navigations(_core);
+    if (navigations != _navigations && _state != WEBSIX_LOAD_LOADING && state != WEBSIX_LOAD_LOADING)
+        [self loadBegins:NO];
+    _navigations = navigations;
     int before = _state;
     _state = state;
     [self syncHistory];
