@@ -1,3 +1,0 @@
-#!/bin/sh
-echo "Close the Google app in the app switcher and open it again."
-exit 0

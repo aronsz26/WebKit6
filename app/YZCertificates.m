@@ -7,7 +7,6 @@
 
 // the core refuses a roots file over 1 MB and the bundle takes 200 KB of it
 static const NSUInteger YZCertificateMaxSize = 32 * 1024;
-static const NSUInteger YZCertificateMaxCount = 100;
 static const NSUInteger YZCertificateMaxFile = 512 * 1024;
 
 // the folder the profile uses: Library/Yozora refuses writes on some installs (Cocoa error 513) and the profile then moves to Documents/Yozora
@@ -30,33 +29,6 @@ static NSString *YZSHA1Hex(NSData *data) {
     unsigned char digest[CC_SHA1_DIGEST_LENGTH];
     CC_SHA1([data bytes], (CC_LONG)[data length], digest);
     return YZHex(digest, CC_SHA1_DIGEST_LENGTH);
-}
-
-static const char YZBase64Alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-static NSString *YZBase64Lines(NSData *data) {
-    const unsigned char *in = [data bytes];
-    NSUInteger length = [data length];
-    NSMutableString *text = [NSMutableString string];
-    NSUInteger column = 0;
-    for (NSUInteger i = 0; i < length; i += 3) {
-        unsigned value = (unsigned)in[i] << 16;
-        if (i + 1 < length)
-            value |= (unsigned)in[i + 1] << 8;
-        if (i + 2 < length)
-            value |= in[i + 2];
-        char quad[4] = { YZBase64Alphabet[(value >> 18) & 63], YZBase64Alphabet[(value >> 12) & 63],
-                         i + 1 < length ? YZBase64Alphabet[(value >> 6) & 63] : '=', i + 2 < length ? YZBase64Alphabet[value & 63] : '=' };
-        [text appendString:[[[NSString alloc] initWithBytes:quad length:4 encoding:NSASCIIStringEncoding] autorelease]];
-        column += 4;
-        if (column == 64) {
-            [text appendString:@"\n"];
-            column = 0;
-        }
-    }
-    if (column)
-        [text appendString:@"\n"];
-    return text;
 }
 
 // nil when the text is not base64
@@ -256,46 +228,6 @@ static NSDictionary *YZCertificateInfo(NSData *der) {
     if (roots)
         yozora_core_set_roots([roots fileSystemRepresentation]);
     [[YZStreamProxy shared] rootsChanged];
-}
-
-+ (NSUInteger)add:(NSArray *)parsed error:(NSString **)error {
-    NSFileManager *manager = [NSFileManager defaultManager];
-    NSString *folder = YZCertificatesFolder();
-    if (![manager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:NULL]) {
-        if (error)
-            *error = YZT(@"Не удалось сохранить сертификат");
-        return 0;
-    }
-    NSUInteger have = [[self entries] count], added = 0;
-    for (NSDictionary *info in parsed) {
-        NSString *path = [folder stringByAppendingPathComponent:[[info objectForKey:@"sha"] stringByAppendingString:@".pem"]];
-        if ([manager fileExistsAtPath:path])
-            continue;
-        if (have + added >= YZCertificateMaxCount) {
-            if (error)
-                *error = YZT(@"Сертификатов слишком много");
-            break;
-        }
-        NSString *pem = [NSString stringWithFormat:@"-----BEGIN CERTIFICATE-----\n%@-----END CERTIFICATE-----\n", YZBase64Lines([info objectForKey:@"der"])];
-        if (![pem writeToFile:path atomically:YES encoding:NSASCIIStringEncoding error:NULL]) {
-            if (error)
-                *error = YZT(@"Не удалось сохранить сертификат");
-            break;
-        }
-        ++added;
-    }
-    if (added)
-        [self apply];
-    return added;
-}
-
-+ (BOOL)removeEntryNamed:(NSString *)file {
-    if (![file hasSuffix:@".pem"] || [file rangeOfString:@"/"].location != NSNotFound)
-        return NO;
-    BOOL ok = [[NSFileManager defaultManager] removeItemAtPath:[YZCertificatesFolder() stringByAppendingPathComponent:file] error:NULL];
-    if (ok)
-        [self apply];
-    return ok;
 }
 
 @end

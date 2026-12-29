@@ -12,7 +12,6 @@
 + (UIColor *)barMidColor;
 /* what stands on a bar: white, with a dark stamp under it */
 + (UIColor *)inkColor;
-+ (UIColor *)subtleInkColor;
 + (UIColor *)stampColor;
 /* a glyph with the stamp under it, white on a bar */
 + (UIImage *)stampedImage:(UIImage *)glyph;
@@ -23,11 +22,6 @@
 + (void)lightView:(UIView *)view color:(UIColor *)color radius:(CGFloat)radius;
 /* takes the lit surface away, the modern design draws flat fills */
 + (void)unlightView:(UIView *)view;
-/* a button that is a lit key in the classic design and a flat rounded fill of `color` in the modern one (modernRadius is its corner there).
-   the title is white with a stamp on a key */
-+ (void)styleKey:(UIButton *)button color:(UIColor *)color radius:(CGFloat)radius modernRadius:(CGFloat)modernRadius;
-/* the round tonal button of a glyph in the modern design (the accent glyph on a tint of it), a glossy key with a white stamped glyph in the classic one */
-+ (void)styleGlyphKey:(UIButton *)button icon:(YZIcon)icon size:(CGFloat)size modernRadius:(CGFloat)modernRadius;
 @end
 
 /* a view whose layer is a gradient, which follows its bounds and carries its own corners, outline and shadow */

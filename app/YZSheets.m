@@ -3,7 +3,6 @@
 #import "YZCompat.h"
 #import "YZColorPicker.h"
 #import "YZControls.h"
-#import "YZDownloadsController.h"
 #import "YZMotion.h"
 #import "YZStrings.h"
 #import "YZTheme.h"
@@ -804,8 +803,14 @@ static BOOL YZStorageReadable(void) {
 }
 
 // a folder of downloads without a file in it is no source: its sheet would close the picker without a word
+static NSString *YZDownloadsFolder(void) {
+    NSArray *roots = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+    NSString *documents = [roots count] ? [roots objectAtIndex:0] : NSTemporaryDirectory();
+    return [documents stringByAppendingPathComponent:@"Downloads"];
+}
+
 static BOOL YZDownloadsHaveFiles(void) {
-    NSString *directory = [YZDownloadsController directory];
+    NSString *directory = YZDownloadsFolder();
     for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:directory error:NULL]) {
         if (![name hasPrefix:@"."] && ![name hasSuffix:@".part"])
             return YES;
@@ -865,12 +870,6 @@ static BOOL YZDocumentPickerRefused;
     Class pickerClass = NSClassFromString(@"UIDocumentPickerViewController");
     BOOL files = [pickerClass instancesRespondToSelector:NSSelectorFromString(@"setAllowsMultipleSelection:")];
     return files ? YZT(@"Файлы") : @"iCloud Drive";
-}
-
-+ (BOOL)hasSourceForAccept:(NSString *)accept {
-    if (YZAcceptsPhotos(accept) && [UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypePhotoLibrary])
-        return YES;
-    return YZDownloadsHaveFiles() || YZStorageReadable() || (!YZDocumentPickerRefused && NSClassFromString(@"UIDocumentPickerViewController") != nil);
 }
 
 - (void)present {
@@ -1065,7 +1064,7 @@ static BOOL YZDocumentPickerRefused;
 #pragma mark downloads folder
 
 - (void)openDownloads {
-    NSString *directory = [YZDownloadsController directory];
+    NSString *directory = YZDownloadsFolder();
     NSFileManager *files = [NSFileManager defaultManager];
     NSMutableArray *entries = [NSMutableArray array];
     for (NSString *name in [files contentsOfDirectoryAtPath:directory error:NULL]) {

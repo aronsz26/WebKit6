@@ -29,10 +29,8 @@
     NSInteger _selected;
 }
 @property(nonatomic, assign) NSInteger selectedSegment;
-- (id)initWithTitles:(NSArray *)titles icons:(NSArray *)icons;
 /* the colors and texts of the chosen theme and language */
 - (void)applyTheme;
-- (void)setTitles:(NSArray *)titles;
 /* the segment is chosen without the control event, the indicator moves with a wobble when animated */
 - (void)setSelectedSegment:(NSInteger)index animated:(BOOL)animated;
 @end
@@ -84,8 +82,4 @@ void YZInstallBarTitle(UIViewController *controller, NSString *title, id target,
     BOOL _blurred;
 }
 - (void)applyTheme;
-/* places the fill over the top of the scroll view under the bar of the controller and picks its look from the offset */
-- (void)attachToScrollView:(UIScrollView *)scroll controller:(UIViewController *)controller;
-/* a screen that does not scroll keeps the solid ground */
-- (void)placeInView:(UIView *)view controller:(UIViewController *)controller;
 @end

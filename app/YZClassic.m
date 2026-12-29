@@ -63,7 +63,6 @@ static const NSInteger YZLightTag = 90417;
 }
 
 + (UIColor *)inkColor { return [UIColor whiteColor]; }
-+ (UIColor *)subtleInkColor { return [UIColor colorWithWhite:1 alpha:0.72f]; }
 + (UIColor *)stampColor { return [UIColor colorWithWhite:0 alpha:0.45f]; }
 
 + (UIImage *)stampedImage:(UIImage *)glyph {
@@ -118,40 +117,6 @@ static const NSInteger YZLightTag = 90417;
 
 + (void)unlightView:(UIView *)view {
     [[view viewWithTag:YZLightTag] removeFromSuperview];
-}
-
-+ (void)styleKey:(UIButton *)button color:(UIColor *)color radius:(CGFloat)radius modernRadius:(CGFloat)modernRadius {
-    if ([YZTheme isClassic]) {
-        button.backgroundColor = [UIColor clearColor];
-        button.layer.cornerRadius = 0;
-        [button setBackgroundImage:nil forState:UIControlStateNormal];
-        [button setBackgroundImage:nil forState:UIControlStateHighlighted];
-        [self lightView:button color:color radius:radius];
-        [button setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-        button.titleLabel.shadowColor = [self stampColor];
-        button.titleLabel.shadowOffset = CGSizeMake(0, -1);
-        // the system glow of a pressed button
-        button.showsTouchWhenHighlighted = YES;
-        return;
-    }
-    [self unlightView:button];
-    button.showsTouchWhenHighlighted = NO;
-    [button setBackgroundImage:nil forState:UIControlStateNormal];
-    [button setBackgroundImage:nil forState:UIControlStateHighlighted];
-    button.backgroundColor = color;
-    button.layer.cornerRadius = [YZTheme isFlat] ? MIN(modernRadius, (CGFloat)10) : modernRadius;
-    button.titleLabel.shadowColor = nil;
-}
-
-+ (void)styleGlyphKey:(UIButton *)button icon:(YZIcon)icon size:(CGFloat)size modernRadius:(CGFloat)modernRadius {
-    BOOL classic = [YZTheme isClassic];
-    [self styleKey:button color:classic ? [self barMidColor] : [YZTheme stateColor] radius:9 modernRadius:modernRadius];
-    UIImage *glyph = classic ? [self stampedImage:[YZTheme icon:icon size:size color:[UIColor whiteColor]]] : [YZTheme icon:icon size:size color:[YZTheme accentColor]];
-    [button setImage:glyph forState:UIControlStateNormal];
-    // the glyph stands over the lit surface
-    if (button.imageView.superview == button)
-        [button bringSubviewToFront:button.imageView];
-    [button setNeedsLayout];
 }
 
 @end

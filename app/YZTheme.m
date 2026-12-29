@@ -81,53 +81,6 @@ static UIColor *YZTint(UIColor *color, BOOL dim) {
 + (BOOL)isClassic { return [YZSettings design] == YZDesignClassic; }
 + (BOOL)isFlat { return [YZSettings design] == YZDesignFlat; }
 + (BOOL)isFloatingBar { return [YZSettings design] == YZDesignModern; }
-+ (BOOL)barAtBottom { return [self isFloatingBar] && [YZSettings barLayout] == YZBarLayoutBottom; }
-+ (BOOL)barAtTop { return [self isFloatingBar] && [YZSettings barLayout] == YZBarLayoutTop; }
-+ (BOOL)barKeepsStarInMenu { return [self isFlat] || [self isFloatingBar]; }
-
-+ (UIColor *)fieldInkColor {
-    if (![self isClassic])
-        return [self textColor];
-    return [self isDark] ? [UIColor colorWithWhite:0.96f alpha:1] : [UIColor colorWithWhite:0.1f alpha:1];
-}
-
-+ (UIColor *)fieldAccentColor {
-    // the classic field is pale on the light theme, where the accent of the bars reads, and charcoal on the dark ones, where the lighter accent does
-    return [self isClassic] && ![self isDark] ? [YZClassic barMidColor] : [self accentColor];
-}
-
-+ (UIColor *)fieldHintColor {
-    if (![self isClassic])
-        return [[self textColor] colorWithAlphaComponent:0.7f];
-    return [self isDark] ? [UIColor colorWithWhite:0.66f alpha:1] : [UIColor colorWithWhite:0.42f alpha:1];
-}
-
-+ (UIImage *)glowImageWithColor:(UIColor *)accent {
-    static UIImage *cached;
-    static NSString *cachedKey;
-    CGFloat c[4] = { 0, 0, 0, 1 };
-    [accent getRed:&c[0] green:&c[1] blue:&c[2] alpha:&c[3]];
-    NSString *key = [NSString stringWithFormat:@"%.3f:%.3f:%.3f", c[0], c[1], c[2]];
-    if (cached && [cachedKey isEqualToString:key])
-        return cached;
-    const CGFloat side = 128;
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(side, side), NO, 0);
-    CGContextRef context = UIGraphicsGetCurrentContext();
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGFloat colors[12] = { c[0], c[1], c[2], 0.55f, c[0], c[1], c[2], 0.22f, c[0], c[1], c[2], 0 };
-    CGFloat at[3] = { 0, 0.55f, 1 };
-    CGGradientRef gradient = CGGradientCreateWithColorComponents(space, colors, at, 3);
-    CGContextDrawRadialGradient(context, gradient, CGPointMake(side / 2, side / 2), 0, CGPointMake(side / 2, side / 2), side / 2, 0);
-    CGGradientRelease(gradient);
-    CGColorSpaceRelease(space);
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    [cached release];
-    [cachedKey release];
-    cached = [image retain];
-    cachedKey = [key retain];
-    return cached;
-}
 
 static UIColor *YZGrey(UIColor *light, UIColor *dark, UIColor *black, UIColor *incognito, BOOL dim);
 
@@ -141,10 +94,6 @@ static UIColor *YZGrey(UIColor *light, UIColor *dark, UIColor *black, UIColor *i
     UIImage *tile = [UIImage imageNamed:[self isDark] ? @"linen-dark" : @"linen-light"];
     // a missing tile would leave the page without a ground, the flat color takes its place
     return tile ? [UIColor colorWithPatternImage:tile] : [self surfaceColor];
-}
-
-+ (CGFloat)barOverlap:(UINavigationBar *)bar {
-    return [self isClassic] || !bar ? 0 : CGRectGetMaxY(bar.frame);
 }
 
 // the classic design keeps the greys of the old system for its grounds, lists and fields, and the accent only on bars and
@@ -200,7 +149,6 @@ static UIColor *YZGrey(UIColor *light, UIColor *dark, UIColor *black, UIColor *i
     return YZTint(YZPick(YZRGB(0x65, 0x5a, 0x7a), YZRGB(0xb0, 0xaa, 0xc4), YZRGB(152, 152, 157), YZRGB(0xc9, 0xb4, 0xea)), NO);
 }
 + (UIColor *)barInkColor { return [self isClassic] ? [YZClassic inkColor] : [self textColor]; }
-+ (UIColor *)barSubtleInkColor { return [self isClassic] ? [YZClassic subtleInkColor] : [self subtleTextColor]; }
 // the light theme shows the chosen color as it is, the dark ones turn their lighter accent to its hue and
 // saturation to keep contrast
 + (UIColor *)accentColor {
@@ -219,13 +167,6 @@ static UIColor *YZGrey(UIColor *light, UIColor *dark, UIColor *black, UIColor *i
         return YZGrey(YZRGB(0xc6, 0xc9, 0xd0), YZRGB(0x14, 0x15, 0x18), YZRGB(0x2c, 0x2c, 0x2e), YZRGB(0x4a, 0x28, 0x73), YES);
     return YZTint(YZPick(YZRGB(0xde, 0xd8, 0xe8), YZRGB(0x3a, 0x34, 0x4c), YZRGB(44, 44, 46), YZRGB(0x4a, 0x28, 0x73)), YES);
 }
-+ (UIColor *)backdropColor {
-    if ([self isFlat])
-        return YZGrey(YZRGB(0xe6, 0xe6, 0xee), YZRGB(0x10, 0x10, 0x14), YZRGB(0, 0, 0), YZRGB(0x16, 0x07, 0x29), YES);
-    if ([self isClassic])
-        return YZGrey(YZRGB(0xd5, 0xd8, 0xde), YZRGB(0x10, 0x11, 0x13), YZRGB(0, 0, 0), YZRGB(0x16, 0x07, 0x29), YES);
-    return YZTint(YZPick(YZRGB(0xf0, 0xea, 0xf8), YZRGB(0x11, 0x0e, 0x19), YZRGB(0, 0, 0), YZRGB(0x16, 0x07, 0x29)), YES);
-}
 + (UIColor *)surfaceColor {
     if ([self isFlat])
         return YZGrey(YZRGB(0xff, 0xff, 0xff), YZRGB(0x16, 0x16, 0x1a), YZRGB(0, 0, 0), YZRGB(0x1f, 0x0b, 0x38), YES);
@@ -240,29 +181,11 @@ static UIColor *YZGrey(UIColor *light, UIColor *dark, UIColor *black, UIColor *i
         return YZGrey(YZRGB(0xff, 0xff, 0xff), YZRGB(0x2b, 0x2c, 0x31), YZRGB(0x1c, 0x1c, 0x1e), YZRGB(0x33, 0x16, 0x52), YES);
     return YZTint(YZPick(YZRGB(0xf1, 0xec, 0xf8), YZRGB(0x23, 0x1f, 0x32), YZRGB(0x1c, 0x1c, 0x1e), YZRGB(0x33, 0x16, 0x52)), YES);
 }
-+ (UIColor *)errorColor { return YZRGB(0xc5, 0x2d, 0x4f); }
 // the pill behind a pressed or selected control: the accent over the surface at a fifth
 + (UIColor *)stateColor { return [[self accentColor] colorWithAlphaComponent:0.2f]; }
-+ (UIColor *)errorContainerColor { return YZPick(YZRGB(0xf9, 0xde, 0xdc), YZRGB(0x8c, 0x1d, 0x18), YZRGB(0x8c, 0x1d, 0x18), YZRGB(0x8c, 0x1d, 0x4a)); }
-+ (UIColor *)onErrorContainerColor { return YZPick(YZRGB(0x41, 0x0e, 0x0b), YZRGB(0xf9, 0xde, 0xdc), YZRGB(0xf9, 0xde, 0xdc), YZRGB(0xff, 0xe0, 0xec)); }
-// the strip under the status bar is black, deepest purple in private. from iOS 7 it is the toolbar color as
-// in Chrome and Safari and the status text follows the theme, older systems draw their own black status bar
-// which the strip continues
-static BOOL YZModernStatusBar(void) {
-    return [[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0f;
-}
-+ (UIColor *)statusStripColor {
-    // the classic bar starts at the top of the screen and its toolbar draws under the status bar, so the strip adds nothing
-    if ([self isClassic])
-        return [UIColor clearColor];
-    if (YZModernStatusBar())
-        return [self toolbarColor];
-    return YZPaletteIsPrivate() ? YZRGB(0x10, 0x04, 0x20) : [UIColor blackColor];
-}
 + (UIColor *)scrimColor { return [UIColor colorWithWhite:0 alpha:0.4f]; }
 
 + (CGFloat)cardRadius { return [self isFlat] ? 12 : [self isClassic] ? 10 : 20; }
-+ (CGFloat)tileRadius { return [self isFlat] ? 10 : [self isClassic] ? 9 : 16; }
 + (CGFloat)sheetRadius { return [self isFlat] ? 14 : [self isClassic] ? 10 : 28; }
 
 + (CGFloat)textScale {
@@ -275,146 +198,6 @@ static BOOL YZModernStatusBar(void) {
 + (UIFont *)boldSystemFontOfSize:(CGFloat)size { return [UIFont boldSystemFontOfSize:round(size * [self textScale] * 2) / 2]; }
 
 + (BOOL)isDark { return YZPaletteIsPrivate() || [YZSettings theme] != YZThemeLight; }
-+ (void)setPrivatePalettePreview:(BOOL)on { YZPreviewsPrivate = on; }
-+ (BOOL)isIncognito { return [YZSettings incognito]; }
-
-static UIImage *YZSolidImage(UIColor *color) {
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, 1), YES, 0);
-    [color setFill];
-    UIRectFill(CGRectMake(0, 0, 1, 1));
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    return [image stretchableImageWithLeftCapWidth:0 topCapHeight:0];
-}
-
-// a flat bar of the screen color with no line below, the system gradient and glossy buttons do not follow the
-// theme
-+ (void)styleNavigationBar:(UINavigationBar *)bar {
-    if ([self isClassic]) {
-        [self styleClassicNavigationBar:bar];
-        return;
-    }
-    [bar setBackgroundImage:YZSolidImage([self surfaceColor]) forBarMetrics:UIBarMetricsDefault];
-    // an empty image takes the hairline away, the iOS 6 headers do not declare the property
-    if ([bar respondsToSelector:NSSelectorFromString(@"setShadowImage:")])
-        [bar setValue:[[[UIImage alloc] init] autorelease] forKey:@"shadowImage"];
-    if ([bar respondsToSelector:@selector(setTitleTextAttributes:)])
-        bar.titleTextAttributes = [NSDictionary dictionaryWithObject:[self textColor] forKey:YZTextColorAttribute];
-    // ios 15 draws the scroll edge appearance (transparent, no shadow) whenever content sits at the top or is
-    // short and ignores the background image, so every appearance is set to the opaque one
-    Class appearanceClass = NSClassFromString(@"UINavigationBarAppearance");
-    if (appearanceClass) {
-        id appearance = [[[appearanceClass alloc] init] autorelease];
-        [appearance performSelector:NSSelectorFromString(@"configureWithOpaqueBackground")];
-        [appearance setValue:[self surfaceColor] forKey:@"backgroundColor"];
-        [appearance setValue:[UIColor clearColor] forKey:@"shadowColor"];
-        [appearance setValue:[NSDictionary dictionaryWithObject:[self textColor] forKey:YZTextColorAttribute] forKey:@"titleTextAttributes"];
-        for (NSString *key in [NSArray arrayWithObjects:@"standardAppearance", @"scrollEdgeAppearance", @"compactAppearance", @"compactScrollEdgeAppearance", nil]) {
-            NSString *setter = [NSString stringWithFormat:@"set%@%@:", [[key substringToIndex:1] uppercaseString], [key substringFromIndex:1]];
-            if ([bar respondsToSelector:NSSelectorFromString(setter)])
-                [bar setValue:appearance forKey:key];
-        }
-    }
-}
-
-+ (void)styleTransparentNavigationBar:(UINavigationBar *)bar {
-    // the classic bar is opaque, lit and glossy, there is no content to show through it
-    if ([self isClassic]) {
-        [self styleClassicNavigationBar:bar];
-        return;
-    }
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, 1), NO, 0);
-    UIImage *clear = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    [bar setBackgroundImage:[clear stretchableImageWithLeftCapWidth:0 topCapHeight:0] forBarMetrics:UIBarMetricsDefault];
-    if ([bar respondsToSelector:NSSelectorFromString(@"setShadowImage:")])
-        [bar setValue:[[[UIImage alloc] init] autorelease] forKey:@"shadowImage"];
-    if ([bar respondsToSelector:@selector(setTitleTextAttributes:)])
-        bar.titleTextAttributes = [NSDictionary dictionaryWithObject:[self textColor] forKey:YZTextColorAttribute];
-    // ios 5 and 6 let the content run under a translucent bar only
-    bar.translucent = YES;
-    Class appearanceClass = NSClassFromString(@"UINavigationBarAppearance");
-    if (appearanceClass) {
-        id appearance = [[[appearanceClass alloc] init] autorelease];
-        [appearance performSelector:NSSelectorFromString(@"configureWithTransparentBackground")];
-        [appearance setValue:[UIColor clearColor] forKey:@"shadowColor"];
-        [appearance setValue:[NSDictionary dictionaryWithObject:[self textColor] forKey:YZTextColorAttribute] forKey:@"titleTextAttributes"];
-        for (NSString *key in [NSArray arrayWithObjects:@"standardAppearance", @"scrollEdgeAppearance", @"compactAppearance", @"compactScrollEdgeAppearance", nil]) {
-            NSString *setter = [NSString stringWithFormat:@"set%@%@:", [[key substringToIndex:1] uppercaseString], [key substringFromIndex:1]];
-            if ([bar respondsToSelector:NSSelectorFromString(setter)])
-                [bar setValue:appearance forKey:key];
-        }
-    }
-}
-
-// the classic bar is the navigation bar of the system with the accent as its tint: ios 5 and 6 light the gradient from tintColor,
-// ios 7 asks for barTintColor and an opaque bar
-+ (void)styleClassicNavigationBar:(UINavigationBar *)bar {
-    UIColor *tint = [YZClassic barMidColor];
-    // the bar of the modern design may have set a picture and a shadow line on this very bar before
-    [bar setBackgroundImage:nil forBarMetrics:UIBarMetricsDefault];
-    if ([bar respondsToSelector:NSSelectorFromString(@"setShadowImage:")])
-        [bar setValue:nil forKey:@"shadowImage"];
-    if ([bar respondsToSelector:@selector(setBarTintColor:)]) {
-        [bar setValue:tint forKey:@"barTintColor"];
-        bar.tintColor = [YZClassic inkColor];
-    } else {
-        bar.tintColor = tint;
-    }
-    bar.translucent = NO;
-    if ([bar respondsToSelector:@selector(setTitleTextAttributes:)])
-        bar.titleTextAttributes = [NSDictionary dictionaryWithObjectsAndKeys:[YZClassic inkColor], YZTextColorAttribute, nil];
-}
-
-// the system blue selection is dark gray on a light theme, a pressed row takes a rounded pill of the theme a
-// little inside the row
-+ (void)styleSelectionOfCell:(UITableViewCell *)cell {
-    if (![cell.selectedBackgroundView isKindOfClass:[YZSelectionView class]])
-        cell.selectedBackgroundView = [[[YZSelectionView alloc] initWithFrame:CGRectZero] autorelease];
-    [(YZSelectionView *)cell.selectedBackgroundView applyTheme];
-}
-
-+ (UIView *)titleHeaderWithText:(NSString *)text width:(CGFloat)width {
-    UIView *header = [[[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 76)] autorelease];
-    header.backgroundColor = [self surfaceColor];
-    UILabel *label = [[[UILabel alloc] initWithFrame:CGRectMake(28, 12, width - 56, 48)] autorelease];
-    label.text = text;
-    label.font = [self boldSystemFontOfSize:32];
-    label.textColor = [self textColor];
-    label.backgroundColor = [UIColor clearColor];
-    label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    // a title that does not fit goes whole to a second line, it was cut at the edge or shrunk until it no
-    // longer looked like a title
-    label.numberOfLines = 0;
-    label.lineBreakMode = YZLineBreakWordWrapping;
-    CGSize fitted = [label sizeThatFits:CGSizeMake(MAX((CGFloat)40, width - 56), 400)];
-    CGFloat height = MAX((CGFloat)48, ceil(fitted.height));
-    label.frame = CGRectMake(28, 12, width - 56, height);
-    header.frame = CGRectMake(0, 0, width, MAX((CGFloat)76, height + 28));
-    [header addSubview:label];
-    return header;
-}
-
-+ (UIBarButtonItem *)barButtonItemWithTitle:(NSString *)title bold:(BOOL)bold target:(id)target action:(SEL)action {
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
-    button.titleLabel.font = bold ? [self boldSystemFontOfSize:16] : [self systemFontOfSize:16];
-    [button setTitle:title forState:UIControlStateNormal];
-    [button setTitleColor:[self isClassic] ? [YZClassic inkColor] : [self accentColor] forState:UIControlStateNormal];
-    if ([self isClassic]) {
-        button.titleLabel.shadowColor = [YZClassic stampColor];
-        button.titleLabel.shadowOffset = CGSizeMake(0, -1);
-    }
-    [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
-    CGSize size = YZTextSize(title, button.titleLabel.font);
-    button.frame = CGRectMake(0, 0, size.width + 20, 44);
-    return [[[UIBarButtonItem alloc] initWithCustomView:button] autorelease];
-}
-
-+ (UIImageView *)disclosureView {
-    UIImageView *view = [[[UIImageView alloc] initWithImage:[self icon:YZIconChevron size:20 color:[self subtleTextColor]]] autorelease];
-    return view;
-}
-+ (UIStatusBarStyle)statusBarStyle { return YZStatusBarStyle(YZModernStatusBar() ? [self isDark] : YES); }
 
 + (BOOL)isPad {
     return [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad;
@@ -650,113 +433,6 @@ static BOOL YZDrawFlatGlyph(YZIcon icon, CGFloat s, UIColor *color) {
     return [self icon:icon size:size color:disabled ? [[self subtleTextColor] colorWithAlphaComponent:0.4f] : [self textColor]];
 }
 
-+ (UIImage *)barTabsIconWithCount:(NSUInteger)count size:(CGFloat)size {
-    if ([self isClassic])
-        return [YZClassic stampedImage:[self tabsIconWithCount:count size:size color:[YZClassic inkColor]]];
-    return [self tabsIconWithCount:count size:size color:[self isFlat] ? [self accentColor] : [self textColor]];
-}
-
-+ (UIColor *)barHighlightProgressColor {
-    return [self isClassic] ? [UIColor colorWithWhite:1 alpha:0.92f] : [self accentColor];
-}
-
-+ (UIColor *)pressedColor {
-    if ([self isFlat])
-        return YZGrey(YZRGB(0xdb, 0xdb, 0xe3), YZRGB(0x3a, 0x39, 0x42), YZRGB(0x2c, 0x2c, 0x30), YZRGB(0x4a, 0x28, 0x73), YES);
-    if ([self isClassic])
-        return YZGrey(YZRGB(0xd3, 0xd6, 0xdd), YZRGB(0x3d, 0x3f, 0x46), YZRGB(0x2c, 0x2c, 0x2e), YZRGB(0x4a, 0x28, 0x73), YES);
-    return [self fieldColor];
-}
-
-+ (UIColor *)barHighlightColor {
-    return [self isClassic] ? [UIColor colorWithRed:1 green:0.84f blue:0.25f alpha:1] : [self accentColor];
-}
-
-// the tab counter is a rounded square with the number inside. the tab tray glyph has a bar under the frame and reads as a monitor
-+ (UIImage *)tabsIconWithCount:(NSUInteger)count size:(CGFloat)size color:(UIColor *)color {
-    NSString *text = count >= 100 ? @":D" : [NSString stringWithFormat:@"%lu", (unsigned long)count];
-    UIFont *font = [UIFont boldSystemFontOfSize:size * (count > 9 ? 0.3f : 0.38f)];
-    CGFloat line = size * 2 / 24, edge = size * 4 / 24;
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(size, size), NO, 0);
-    CGRect frame = CGRectInset(CGRectMake(0, 0, size, size), edge, edge);
-    UIBezierPath *outline = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(frame, line / 2, line / 2) cornerRadius:size * 3 / 24];
-    outline.lineWidth = line;
-    [color setStroke];
-    [outline stroke];
-    CGSize textSize = YZTextSize(text, font);
-    YZDrawText(text, CGPointMake((size - textSize.width) / 2, (size - textSize.height) / 2 + size * 0.01f), font, color);
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    return image;
-}
-
-+ (UIImage *)logoNamed:(NSString *)name {
-    static NSMutableDictionary *logos;
-    if (!logos)
-        logos = [[NSMutableDictionary alloc] init];
-    UIImage *logo = [logos objectForKey:name];
-    if (!logo) {
-        logo = [UIImage imageWithContentsOfFile:[[NSBundle mainBundle] pathForResource:[@"yz-logo-" stringByAppendingString:name] ofType:@"png"]];
-        if (!logo) {
-            NSLog(@"yozora: logo %@ is missing from the bundle", name);
-            return nil;
-        }
-        [logos setObject:logo forKey:name];
-    }
-    return logo;
-}
-
-+ (UIImage *)mascotImage:(NSString *)place {
-    return [self mascotImage:place mascot:[YZSettings mascot]];
-}
-
-+ (NSString *)mascotFilePrefix:(YZMascot)mascot {
-    switch (mascot) {
-    case YZMascotFox: return @"fox";
-    case YZMascotSenko: return @"senko";
-    default: return @"yozora";
-    }
-}
-
-+ (UIImage *)mascotImage:(NSString *)place mascot:(YZMascot)mascot {
-    return [UIImage imageNamed:[NSString stringWithFormat:@"%@-%@", [self mascotFilePrefix:mascot], place]];
-}
-
-+ (UIImage *)wordmarkWithHeight:(CGFloat)height color:(UIColor *)color {
-    static UIImage *mask;
-    if (!mask)
-        mask = [[UIImage imageWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"yz-wordmark" ofType:@"png"]] retain];
-    if (!mask.CGImage || mask.size.height < 1) {
-        NSLog(@"yozora: yz-wordmark is missing from the bundle");
-        return nil;
-    }
-    CGSize size = CGSizeMake(ceilf(height * mask.size.width / mask.size.height), height);
-    UIGraphicsBeginImageContextWithOptions(size, NO, 0);
-    CGContextRef context = UIGraphicsGetCurrentContext();
-    CGContextTranslateCTM(context, 0, size.height);
-    CGContextScaleCTM(context, 1, -1);
-    CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
-    CGContextClipToMask(context, CGRectMake(0, 0, size.width, size.height), mask.CGImage);
-    CGContextSetFillColorWithColor(context, color.CGColor);
-    CGContextFillRect(context, CGRectMake(0, 0, size.width, size.height));
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    return image;
-}
-
-+ (UIColor *)tileColorForHost:(NSString *)host {
-    static const int palette[][3] = {
-        {255, 154, 162}, {255, 183, 120}, {255, 218, 120}, {170, 215, 130},
-        {120, 205, 190}, {130, 190, 240}, {170, 160, 235}, {220, 160, 220}
-    };
-    unsigned hash = 5381;
-    const char *bytes = [host UTF8String];
-    for (; bytes && *bytes; ++bytes)
-        hash = hash * 33 + (unsigned char)*bytes;
-    const int *pick = palette[hash % (sizeof palette / sizeof palette[0])];
-    return YZRGB(pick[0], pick[1], pick[2]);
-}
-
 // the reduced motion switch exists from ios 8, older systems have no such setting and keep the animations
 + (BOOL)animationsEnabled {
     static BOOL looked = NO;
@@ -780,20 +456,6 @@ static BOOL YZDrawFlatGlyph(YZIcon icon, CGFloat s, UIColor *color) {
                      animations:animations completion:completion];
 }
 
-+ (void)animateEntranceOfView:(UIView *)view offset:(CGPoint)offset delay:(NSTimeInterval)delay {
-    if (!view)
-        return;
-    YZMotionAnimateEnter(view, CGAffineTransformConcat(view.transform, CGAffineTransformMakeTranslation(offset.x, offset.y)), 0,
-                         YOZORA_MOTION_POPUP_ENTER, MIN((NSTimeInterval)0.12, MAX((NSTimeInterval)0, delay)));
-}
-
-// a pulse that grows back from 0.78 on the wobble curve, which passes the full size and swings back twice
-+ (void)animateFeedbackOfView:(UIView *)view {
-    if (!view)
-        return;
-    YZMotionAnimateEnter(view, CGAffineTransformConcat(view.transform, CGAffineTransformMakeScale(0.78f, 0.78f)), view.alpha, YOZORA_MOTION_WOBBLE, 0);
-}
-
 + (void)stretchImage:(UIImage *)image caps:(CGFloat)caps onView:(UIView *)view {
     CGImageRef picture = image.CGImage;
     if (!picture || view.layer.contents == (id)picture)
@@ -807,30 +469,4 @@ static BOOL YZDrawFlatGlyph(YZIcon icon, CGFloat s, UIColor *color) {
     view.layer.contentsCenter = CGRectMake(caps / side, caps / height, (side - 2 * caps) / side, (height - 2 * caps) / height);
 }
 
-+ (void)setView:(UIView *)view shown:(BOOL)shown scale:(CGFloat)scale {
-    CGAffineTransform away = CGAffineTransformMakeScale(scale, scale);
-    if (shown) {
-        if (!view.hidden && view.alpha == 1 && CGAffineTransformIsIdentity(view.transform))
-            return;
-        if (view.hidden) {
-            view.alpha = 0;
-            view.transform = away;
-            view.hidden = NO;
-        }
-        // a view that grows into place wobbles into it, a plain fade takes the emphasized curve of a sheet
-        YZMotionAnimateView(view, CGAffineTransformIdentity, 1, scale == 1 ? YOZORA_MOTION_POPUP_ENTER : YOZORA_MOTION_WOBBLE, 0, nil);
-        return;
-    }
-    if (view.hidden)
-        return;
-    YZMotionAnimateView(view, away, 0, YOZORA_MOTION_DISMISS, 0, ^(BOOL finished) {
-        (void)finished;
-        // a view that was shown again while it faded stays
-        if (view.alpha == 0) {
-            view.hidden = YES;
-            view.alpha = 1;
-            view.transform = CGAffineTransformIdentity;
-        }
-    });
-}
 @end

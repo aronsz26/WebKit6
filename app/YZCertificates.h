@@ -13,8 +13,4 @@
 + (NSArray *)parseData:(NSData *)data error:(NSString **)error;
 /* the added certificates in the order they were added: "name", "print", "file" */
 + (NSArray *)entries;
-/* keeps the parsed certificates and hands the new roots file to the core, the translator and the stream proxy,
-   returns how many were new */
-+ (NSUInteger)add:(NSArray *)parsed error:(NSString **)error;
-+ (BOOL)removeEntryNamed:(NSString *)file;
 @end

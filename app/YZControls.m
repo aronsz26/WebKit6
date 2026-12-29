@@ -91,39 +91,6 @@ static const CGFloat YZSegmentHeight = 36;
 
 @implementation YZSegmentedPill
 
-- (id)initWithTitles:(NSArray *)titles icons:(NSArray *)icons {
-    self = [super initWithFrame:CGRectZero];
-    if (!self)
-        return nil;
-    _titles = [titles copy];
-    _icons = [icons copy];
-    _buttons = [[NSMutableArray alloc] init];
-    _indicator = [[UIView alloc] initWithFrame:CGRectZero];
-    _indicator.userInteractionEnabled = NO;
-    [self addSubview:_indicator];
-    // built once and shown only by the classic design
-    _system = [[UISegmentedControl alloc] initWithItems:_titles];
-    // only the bar style of ios 5 and 6 takes the tint for its chosen segment, the plain one is always blue. ios 7 has one style
-    if ([_system respondsToSelector:NSSelectorFromString(@"setSegmentedControlStyle:")])
-        [_system setValue:[NSNumber numberWithInt:2] forKey:@"segmentedControlStyle"];
-    [_system addTarget:self action:@selector(systemSegmentChanged:) forControlEvents:UIControlEventValueChanged];
-    [self addSubview:_system];
-    for (NSUInteger i = 0; i < [_titles count]; ++i) {
-        UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
-        button.tag = (NSInteger)i;
-        button.titleLabel.font = [YZTheme boldSystemFontOfSize:13];
-        button.titleEdgeInsets = UIEdgeInsetsMake(0, 6, 0, 0);
-        // a button cuts a long title in the middle ("Уведо…ения") unless told otherwise: it shrinks a little and is cut at the end
-        button.titleLabel.lineBreakMode = YZLineBreakTailTruncation;
-        YZShrinkToFit(button.titleLabel);
-        [button addTarget:self action:@selector(segmentPressed:) forControlEvents:UIControlEventTouchUpInside];
-        [self addSubview:button];
-        [_buttons addObject:button];
-    }
-    [self applyTheme];
-    return self;
-}
-
 - (NSInteger)selectedSegment { return _selected; }
 - (void)setSelectedSegment:(NSInteger)index { [self setSelectedSegment:index animated:NO]; }
 
@@ -147,13 +114,6 @@ static const CGFloat YZSegmentHeight = 36;
         _indicator.bounds = CGRectMake(0, 0, target.size.width, target.size.height);
         _indicator.center = CGPointMake(CGRectGetMidX(target), CGRectGetMidY(target));
     }
-}
-
-- (void)setTitles:(NSArray *)titles {
-    [titles retain];
-    [_titles release];
-    _titles = titles;
-    [self applyTheme];
 }
 
 - (void)applyTheme {
@@ -559,47 +519,4 @@ void YZInstallBarTitle(UIViewController *controller, NSString *title, id target,
     } completion:nil];
 }
 
-// ios 11 and later keep the system inset apart from contentInset
-static CGFloat YZRestingOffset(UIScrollView *scroll) {
-    UIEdgeInsets inset = scroll.contentInset;
-    if ([scroll respondsToSelector:NSSelectorFromString(@"adjustedContentInset")])
-        inset = [[scroll valueForKey:@"adjustedContentInset"] UIEdgeInsetsValue];
-    return -inset.top;
-}
-
-- (void)attachToScrollView:(UIScrollView *)scroll controller:(UIViewController *)controller {
-    // the classic bar is opaque and the content starts below it, so a fill of the ground over the top of the list would only cover its first rows
-    if ([YZTheme isClassic]) {
-        self.hidden = YES;
-        return;
-    }
-    self.hidden = NO;
-    UINavigationBar *bar = controller.navigationController.navigationBar;
-    CGFloat height = bar ? CGRectGetMaxY(bar.frame) : 0;
-    if (self.superview != scroll)
-        [scroll addSubview:self];
-    self.layer.zPosition = 100;
-    CGRect place = CGRectMake(0, scroll.contentOffset.y, scroll.bounds.size.width, height);
-    if (!CGRectEqualToRect(self.frame, place)) {
-        [CATransaction begin];
-        [CATransaction setDisableActions:YES];
-        self.frame = place;
-        [CATransaction commit];
-    }
-    [self setBlurred:scroll.contentOffset.y - YZRestingOffset(scroll) > 8 animated:YES];
-}
-
-- (void)placeInView:(UIView *)view controller:(UIViewController *)controller {
-    if ([YZTheme isClassic]) {
-        self.hidden = YES;
-        return;
-    }
-    self.hidden = NO;
-    UINavigationBar *bar = controller.navigationController.navigationBar;
-    CGFloat height = bar ? CGRectGetMaxY(bar.frame) : 0;
-    if (self.superview != view)
-        [view addSubview:self];
-    self.frame = CGRectMake(0, 0, view.bounds.size.width, height);
-    [view bringSubviewToFront:self];
-}
 @end

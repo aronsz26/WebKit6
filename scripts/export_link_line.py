@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""writes the libraries the cmake tree links into the Yozora target as a response file for meow
+"""writes the libraries cmake links into yozora-render as a response file
 
 cmake stays the owner of the library graph (WebCore, JavaScriptCore, the dependency archives, the frameworks and
-their order). meow compiles the app sources and links them, so it needs that line without running cmake's own
-link of the app. usage: export_link_line.py BUILD_DIR OUTPUT
+their order), the library for safari is linked with the same line. usage: export_link_line.py BUILD_DIR OUTPUT
 """
 
 import re
@@ -15,11 +14,11 @@ from pathlib import Path
 def main():
     build, output = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
     text = (build / "build.ninja").read_text()
-    start = text.index("build bin/Yozora:")
+    start = text.index("build bin/yozora-render:")
     block = text[start:].split("\n\n", 1)[0]
     match = re.search(r"^  LINK_LIBRARIES = (.*)$", block, re.M)
     if not match:
-        sys.exit("export_link_line: no LINK_LIBRARIES for the Yozora target in " + str(build / "build.ninja"))
+        sys.exit("export_link_line: no LINK_LIBRARIES for yozora-render in " + str(build / "build.ninja"))
     # the library directories cmake gives separately (-lbrotlidec and the other -l names are found through them)
     paths = re.search(r"^  LINK_PATH = (.*)$", block, re.M)
     words = shlex.split(paths.group(1)) if paths else []

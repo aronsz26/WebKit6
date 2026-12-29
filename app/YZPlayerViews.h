@@ -1,8 +1,6 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 
-/* the drawn pieces of the full screen player, as in exteria: a play button that turns into pause on a spring,
-   glyphs drawn in code at the screen scale, a speed list that wobbles open */
 
 /* ink that reads on the color: dark on a light one, white on a dark one */
 UIColor *YZPlayerInkOn(UIColor *color);

@@ -23,51 +23,6 @@ typedef struct {
     char *paths[4];
 } YZFileSet;
 
-static int YZFilesRead(void *context, const char *name, uint64_t offset, uint8_t *out, size_t capacity, size_t *got, uint64_t *total, const char **contentType) {
-    YZFileSet *set = (YZFileSet *)context;
-    *got = 0;
-    for (int i = 0; i < set->count; ++i) {
-        if (strcmp(set->names[i], name) != 0)
-            continue;
-        int fd = open(set->paths[i], O_RDONLY);
-        struct stat info;
-        if (fd < 0)
-            return 1;
-        if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
-            close(fd);
-            return 1;
-        }
-        *total = (uint64_t)info.st_size;
-        size_t length = strlen(name);
-        *contentType = length > 6 && strcmp(name + length - 6, ".plist") == 0 ? "text/xml" : "application/octet-stream";
-        int status = 0;
-        if (capacity) {
-            if (offset >= *total && *total) {
-                status = 2;
-            } else {
-                ssize_t n = pread(fd, out, capacity, (off_t)offset);
-                *got = n > 0 ? (size_t)n : 0;
-            }
-        }
-        close(fd);
-        return status;
-    }
-    return 1;
-}
-
-static void YZFilesRetain(void *context) { __sync_add_and_fetch(&((YZFileSet *)context)->references, 1); }
-
-static void YZFilesRelease(void *context) {
-    YZFileSet *set = (YZFileSet *)context;
-    if (__sync_sub_and_fetch(&set->references, 1) != 0)
-        return;
-    for (int i = 0; i < set->count; ++i) {
-        free(set->names[i]);
-        free(set->paths[i]);
-    }
-    free(set);
-}
-
 @implementation YZStreamProxy {
     yozora_proxy *_proxy;
     unsigned _generation;
@@ -163,63 +118,6 @@ static void YZFilesRelease(void *context) {
         if (generation)
             *generation = _generation;
         return [NSURL URLWithString:[[NSString stringWithUTF8String:local] stringByAppendingString:@YOZORA_HLS_NAME_PLAYLIST]];
-    }
-}
-
-- (NSURL *)proxiedURLForAddress:(NSString *)address stream:(unsigned *)stream generation:(unsigned *)generation {
-    @synchronized(self) {
-        if (![self ensureRunning])
-            return nil;
-        char local[8192];
-        unsigned registered = 0;
-        yozora_proxy_status status = yozora_proxy_register(_proxy, [address UTF8String], "", "", local, sizeof local, &registered);
-        if (status != YOZORA_PROXY_OK) {
-            NSLog(@"yozora: the stream proxy refused %@ (%d)", [[NSURL URLWithString:address] host], (int)status);
-            return nil;
-        }
-        if (stream)
-            *stream = registered;
-        if (generation)
-            *generation = _generation;
-        return [NSURL URLWithString:[NSString stringWithUTF8String:local]];
-    }
-}
-
-- (NSURL *)localURLForFiles:(NSDictionary *)files stream:(unsigned *)stream generation:(unsigned *)generation {
-    if (![files count] || [files count] > 4)
-        return nil;
-    YZFileSet *set = calloc(1, sizeof *set);
-    if (!set)
-        return nil;
-    set->references = 1;
-    for (NSString *name in files) {
-        set->names[set->count] = strdup([name UTF8String]);
-        set->paths[set->count] = strdup([[files objectForKey:name] fileSystemRepresentation]);
-        if (!set->names[set->count] || !set->paths[set->count]) {
-            ++set->count;
-            YZFilesRelease(set);
-            return nil;
-        }
-        ++set->count;
-    }
-    @synchronized(self) {
-        if (![self ensureRunning]) {
-            YZFilesRelease(set);
-            return nil;
-        }
-        char local[256];
-        unsigned registered = 0;
-        yozora_proxy_status status = yozora_proxy_register_local(_proxy, YZFilesRead, YZFilesRetain, YZFilesRelease, set, local, sizeof local, &registered);
-        if (status != YOZORA_PROXY_OK) {
-            NSLog(@"yozora: the stream proxy refused a set of files (%d)", (int)status);
-            YZFilesRelease(set);
-            return nil;
-        }
-        if (stream)
-            *stream = registered;
-        if (generation)
-            *generation = _generation;
-        return [NSURL URLWithString:[NSString stringWithUTF8String:local]];
     }
 }
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """builds the engine as a library for safari and the other apps: . env.sh && python3 scripts/ios6/build_safari.py  ->  out/safari/
-same sources and flags as the app (meow.toml) plus safari/*.m and apps/*.m. linked with ld64 on a linux box, apple's current linker makes no branch islands for more than 16 MB of armv7 code"""
+sources, flags and resources are listed in build.toml, safari/*.m and apps/*.m come on top. linked with ld64 on a linux box, apple's current linker makes no branch islands for more than 16 MB of armv7 code"""
 import os, sys, tomllib, subprocess, shutil, shlex, pathlib, concurrent.futures as cf
 S = pathlib.Path(__file__).resolve().parents[2]; os.chdir(S)
 W = pathlib.Path(os.environ['WEBKIT6_ROOT']).resolve()
-T = tomllib.load(open('meow.toml', 'rb'))
+T = tomllib.load(open('build.toml', 'rb'))
 TC, SDK, DEPS = os.environ['YOZORA_TC'], os.environ['YOZORA_SDK_V7'], os.environ['YOZORA_CORE_DEPS']
 base = [TC+'/clang', '-target', 'armv7-apple-ios5.0', '-mcpu=cortex-a9', '-B', TC, '-mlinker-version=253', '-isysroot', SDK]
 exp = lambda a: a.replace('${DEPS}', DEPS).replace('${slice}', 'armv7')
-app = T['target']['app-armv7']; objdir = W/'work/safariobj'; objdir.mkdir(exist_ok=True); (S/'build/armv7').mkdir(parents=True, exist_ok=True)
+app = T['library']; objdir = W/'work/safariobj'; objdir.mkdir(exist_ok=True); (S/'build/armv7').mkdir(parents=True, exist_ok=True)
 subprocess.run([sys.executable, '-B', 'scripts/export_link_line.py', str(pathlib.Path(os.environ['YOZORA_WEBCORE_IOS_BUILD'])/'armv7'), 'build/armv7/link.rsp'], check=True)
 # WEBKIT6_LD_HOST=local links here with an ld64 built from cctools-port (WEBKIT6_LD), nothing travels
 class Here:
@@ -23,7 +23,7 @@ class Here:
 far = Here(); host = os.environ['WEBKIT6_LD_HOST']; R = 'webkit6-link'; LD = os.environ.get('WEBKIT6_LD', '~/theos/toolchain/linux/iphone/bin/ld'); rel = lambda p: os.path.relpath(p, W); out = W/'out/safari'; res = out/'webkit6'; lib = res/'WebKit6Safari.dylib'
 # with the word loader only the small loader is built
 if 'loader' not in sys.argv:
-    files = [f for src in app['src'] for f in src['files'] if not f.endswith('app_main.m')]+['safari/YZSafariEnvironment.m', 'safari/YZSafariPage.m', 'safari/YZSafariHooks.m', 'safari/YZWarm.m', 'apps/YZWebClip.m', 'apps/YZAppsPage.m', 'apps/YZAppsHooks.m']
+    files = app['files']+['safari/YZSafariEnvironment.m', 'safari/YZSafariPage.m', 'safari/YZSafariHooks.m', 'safari/YZWarm.m', 'apps/YZWebClip.m', 'apps/YZAppsPage.m', 'apps/YZAppsHooks.m']
     hdr = max(p.stat().st_mtime for d in ('app', 'core', 'core/core', 'safari', 'apps') for p in pathlib.Path(d).glob('*.h'))
     def cc(f):
         o = objdir/(f.replace('/', '_')+'.o')
@@ -54,7 +54,8 @@ if 'loader' not in sys.argv:
         if w.startswith('-Wl,'): args += w[4:].split(',')
         elif w.startswith('/'): args.append(rel(w))
         else: args.append(w)
-    args += ['-framework', 'CoreLocation', '-framework', 'SystemConfiguration', '-framework', 'Security', '-lSystem']
+    for f in ('UIKit', 'QuartzCore', 'AVFoundation', 'CoreMedia', 'CoreGraphics', 'Foundation', 'CoreLocation', 'SystemConfiguration', 'Security'): args += ['-framework', f]
+    args += ['-lobjc', '-lSystem']
     r = far.run(['ssh', host, 'cd '+R+' && '+LD+' '+shlex.join(args)], capture_output=True, text=True)
     lines = [l for l in r.stderr.splitlines() if 'was built for newer' not in l and 'was built for iOS' not in l]
     print('\n'.join(l[:300] for l in lines[:60]))
@@ -67,16 +68,11 @@ if 'loader' not in sys.argv:
     # asserts carry the build folder, nobody needs to know it. same length, so nothing moves
     here = str(W).encode(); lib.write_bytes(lib.read_bytes().replace(here, b'/build'.ljust(len(here), b'/')))
     subprocess.run([TC+'/ldid', '-S', str(lib)], check=True)
-    for key in ('file', 'tree'):
-        for e in T['ipa']['ipa-armv7'].get(key, []):
-            p, to = pathlib.Path(e['from']), e['to']
-            if to in ('Yozora', 'WebKit6', 'Info.plist') or to.startswith(('Default', 'Icon', 'AppIcon', 'LaunchScreen')) or p.name == 'Yozora': continue
-            # safari needs no launch images, mascots or start page logos
-            if to.startswith(('LaunchImage', 'Fox', 'fox', 'senko', 'yozora', 'yz-logo', 'yz-wordmark', 'zh-Hans')): continue
-            (shutil.copytree if p.is_dir() else shutil.copy)(p, res/to) if '/' not in to else ((res/to).parent.mkdir(parents=True, exist_ok=True), shutil.copy(p, res/to) if p.is_file() else shutil.copytree(p, res/to, dirs_exist_ok=True))
+    for p in map(pathlib.Path, app['resources']):
+        (shutil.copytree if p.is_dir() else shutil.copy)(p, res/p.name)
     shutil.copy('LICENSE', res/'LICENSE')
     # apple's emoji may not be passed on, NotoColorEmoji.ttf takes their place
-    for n in ('fonts/AppleColorEmoji.ttf', 'NOTICE-Emoji.txt'): (res/n).unlink(missing_ok=True)
+    (res/'fonts/AppleColorEmoji.ttf').unlink(missing_ok=True)
 # the small loader for substrate
 sub = out/'DynamicLibraries'; sub.mkdir(exist_ok=True); small = sub/'WebKit6Safari.dylib'
 o = objdir/'loader.o'
