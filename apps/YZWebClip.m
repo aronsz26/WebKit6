@@ -19,7 +19,7 @@ static BOOL YZClipFetches;
 static NSDictionary *YZReadHead(yozora_core *core) {
     static const char script[] = "(function(){var m={},i=[],s=[];"
         "[].forEach.call(document.querySelectorAll('meta[name][content]'),function(e){var n=e.name.toLowerCase();if(!(n in m))m[n]=e.content});"
-        "[].forEach.call(document.querySelectorAll('link[rel][href]'),function(e){var r=' '+e.rel.toLowerCase()+' ',x={href:e.href,sizes:e.getAttribute('sizes')||'',precomposed:/ apple-touch-icon-precomposed /.test(r)};"
+        "[].forEach.call(document.querySelectorAll('link[rel][href]'),function(e){var r=' '+e.rel.toLowerCase().replace(/[\\t\\n\\f\\r ]+/g,' ')+' ',x={href:e.href,sizes:e.getAttribute('sizes')||'',precomposed:/ apple-touch-icon-precomposed /.test(r)};"
         "if(!/^https?:/.test(e.href))return;if(/ apple-touch-icon(-precomposed)? /.test(r))i.push(x);"
         "else if(/ apple-touch-startup-image /.test(r)&&(!e.media||matchMedia(e.media).matches))s.push(x)});"
         "return JSON.stringify({meta:m,icons:i,starts:s})})()";
