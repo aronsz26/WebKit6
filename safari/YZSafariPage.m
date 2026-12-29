@@ -174,7 +174,6 @@ static NSTimer *YZPulse;
     // the page holds an article, the page is the article alone, or is about to be that
     BOOL _article;
     BOOL _reading;
-    BOOL _readerComes;
     // an answer about the page before must not count for this one
     BOOL _extracting;
     unsigned _readerTurn;
@@ -200,6 +199,7 @@ static NSTimer *YZPulse;
 - (void)openFile:(NSString *)path photo:(BOOL)photo;
 - (void)updateFind;
 - (void)followState;
+- (void)loadBegins:(BOOL)reader;
 - (void)openPopup:(yozora_core *)popup;
 - (void)offerHit:(const yozora_hit *)hit;
 - (void)handleMedia:(const yozora_media_request *)request;
@@ -845,7 +845,7 @@ static void YZStartEngine(void) {
     _hasScene = NO;
     _passedPage = 0;
     ++_readerTurn;
-    _extracting = _readerComes = _reading = _article = NO;
+    _extracting = _reading = _article = NO;
     _finding = 0;
     _view.selectionHidden = NO;
     _placeWaits = NO;
@@ -950,6 +950,7 @@ static void YZStartEngine(void) {
     [self withCore:^{
         [self wake];
         yozora_core_go(_core, reachable ? entry - _current : 0);
+        [self loadBegins:NO];
     }];
 }
 
@@ -1419,6 +1420,15 @@ static void YZStartEngine(void) {
     }
 }
 
+// the reader calls this itself: its page can be done before a resting page is looked at again
+- (void)loadBegins:(BOOL)reader {
+    _state = YOZORA_LOAD_LOADING;
+    [_view resetZoom];
+    ++_readerTurn;
+    _reading = reader;
+    _extracting = _article = NO;
+}
+
 - (void)followState {
     yozora_load_state state = yozora_core_state(_core);
     const char *url = yozora_core_url(_core), *title = yozora_core_title(_core);
@@ -1452,13 +1462,8 @@ static void YZStartEngine(void) {
     [self syncHistory];
     if (state == YOZORA_LOAD_LOADING) {
         [self tellLoading:nil];
-        if (before != YOZORA_LOAD_LOADING) {
-            [_view resetZoom];
-            ++_readerTurn;
-            _extracting = NO;
-            _reading = _readerComes;
-            _readerComes = _article = NO;
-        }
+        if (before != YOZORA_LOAD_LOADING)
+            [self loadBegins:NO];
         float progress = yozora_core_progress(_core);
         [_controller setEstimatedProgress:progress];
         [self showProgress:progress];
@@ -1531,11 +1536,12 @@ static void YZStartEngine(void) {
 - (BOOL)hasArticle { return _article; }
 
 - (void)toggleReader {
-    if (!_core || _extracting || _readerComes || _loading)
+    if (!_core || _extracting || _loading || _state == YOZORA_LOAD_LOADING)
         return;
     if (_reading) {
         // the page itself is the entry before, with the place it stood at
         yozora_core_go(_core, -1);
+        [self loadBegins:NO];
         return;
     }
     yozora_core *core = _core;
@@ -1550,8 +1556,9 @@ static void YZStartEngine(void) {
                 page->_extracting = NO;
                 // the address can change without a load
                 if ([address isEqualToString:page->_url]) {
-                    page->_readerComes = html && yozora_core_load_html(core, html, strlen(html), [address UTF8String]);
-                    if (!page->_readerComes) {
+                    if (html && yozora_core_load_html(core, html, strlen(html), [address UTF8String]))
+                        [page loadBegins:YES];
+                    else {
                         page->_article = NO;
                         [page showReaderButton];
                     }
