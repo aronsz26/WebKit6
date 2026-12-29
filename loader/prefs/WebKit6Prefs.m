@@ -47,7 +47,7 @@ enum { SwitchCell = 6 };
     if (!_specifiers) {
         NSMutableArray *list = [NSMutableArray array];
         id group = [PSSpecifier groupSpecifierWithName:nil];
-        [group setProperty:@"Close an app in the app switcher after you moved its switch." forKey:@"footerText"];
+        [group setProperty:@"After changing a switch, close the app in the app switcher and open it again." forKey:@"footerText"];
         [list addObject:group];
         for (NSArray *app in [self apps]) {
             id row = [PSSpecifier preferenceSpecifierNamed:[app objectAtIndex:0] target:self set:@selector(set:for:) get:@selector(valueFor:) detail:Nil cell:SwitchCell edit:Nil];
@@ -133,8 +133,8 @@ static NSString *Ask(const char *command) {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
         NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"webkit6-note.txt"];
-        [note ? note : @"" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-        NSString *answer = [Ask([[NSString stringWithFormat:@REPORT " report '%@'", file] fileSystemRepresentation]) retain];
+        BOOL saved = [note ? note : @"" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        NSString *answer = [(saved ? Ask([[NSString stringWithFormat:@REPORT " report '%@'", file] fileSystemRepresentation]) : @"error note") retain];
         [[NSFileManager defaultManager] removeItemAtPath:file error:NULL];
         dispatch_async(dispatch_get_main_queue(), ^{
             [_sending dismissWithClickedButtonIndex:0 animated:NO];
@@ -146,6 +146,8 @@ static NSString *Ask(const char *command) {
                 [self tell:@"Report Sent" message:[NSString stringWithFormat:@"Thank you! The number of your report is\n%@\n\nMention it when you ask for help.", answer]];
             } else if ([answer isEqualToString:@"error 429"])
                 [self tell:@"Report Not Sent" message:@"Too many reports from this network. Try again later."];
+            else if ([answer isEqualToString:@"error note"])
+                [self tell:@"Report Not Sent" message:@"Your message could not be saved. Check the free space on your iPhone."];
             else
                 [self tell:@"Report Not Sent" message:@"The developer could not be reached. Check the internet connection."];
             [answer release];

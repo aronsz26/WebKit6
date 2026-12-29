@@ -1,6 +1,6 @@
 #!/bin/sh
 # the engine is built for the A5 and later
 case "$(uname -m)" in
-iPhone2,*|iPhone3,*|iPod4,*|iPad1,*) echo "WebKit6 needs an iPhone 4S or newer, this device is too slow for it."; exit 1;;
+iPhone2,*|iPhone3,*|iPod4,*|iPad1,*) echo "WebKit6 needs an iPhone 4S or newer. This device is not supported."; exit 1;;
 esac
 exit 0

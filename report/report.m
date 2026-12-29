@@ -79,8 +79,11 @@ static NSString *Text(NSString *path) {
 // the reports of ios about that are for root only
 static NSArray *Ended(int days) {
     NSMutableArray *found = [NSMutableArray array];
+    NSArray *ended = [Plist([PREFS stringByAppendingString:@".guard.plist"]) objectForKey:@"ended"];
+    if (![ended isKindOfClass:[NSArray class]] || ![ended count])
+        return found;
     NSArray *crashes = Files(CRASHES, @"MobileSafari_", days);
-    for (NSArray *time in [Plist([PREFS stringByAppendingString:@".guard.plist"]) objectForKey:@"ended"]) {
+    for (NSArray *time in ended) {
         if (![time isKindOfClass:[NSArray class]] || [time count] != 2)
             continue;
         double from = [[time objectAtIndex:0] doubleValue], to = [[time objectAtIndex:1] doubleValue];
@@ -132,7 +135,7 @@ static NSString *Replace(NSString *text, NSString *pattern, NSString *with) {
 
 // the reports of ios carry a key that is the same for ever on one iphone, that would undo the number by chance. addresses do not belong in here either
 static NSString *Clean(NSString *text) {
-    text = Replace(text, @"(CrashReporter Key|Incident Identifier):[^\n]*\n", @"");
+    text = Replace(text, @"(CrashReporter Key|Incident Identifier):[^\r\n]*(\r?\n|$)", @"");
     text = Replace(text, @"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", @"<id>");
     text = Replace(text, @"\\b(https?|ftp|file)://[^\\s\"'<>]+", @"<address>");
     text = Replace(text, @"[A-Z0-9._%+-]+@[A-Z0-9-]+\\.[A-Z0-9.-]+", @"<mail>");
@@ -244,12 +247,19 @@ static int Diagnostics(void) {
 }
 
 static int Report(NSString *file) {
-    NSMutableDictionary *report = Numbers();
     NSString *note = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:NULL];
+    if (!note) {
+        printf("error note\n");
+        return 1;
+    }
+    NSMutableDictionary *report = Numbers();
     NSMutableArray *crashes = [NSMutableArray array];
     for (NSString *path in Files(CRASHES, @"MobileSafari_", 30)) {
-        if ([crashes count] < 3 && [Text(path) length])
-            [crashes addObject:Clean(Text(path))];
+        if ([crashes count] == 3)
+            break;
+        NSString *text = Text(path);
+        if ([text length])
+            [crashes addObject:Clean(text)];
     }
     NSDictionary *settings = Plist([PREFS stringByAppendingString:@".plist"]);
     int apps = 0;
