@@ -233,6 +233,7 @@ private:
         // the rest of a paused file: only the same entity may be continued, so the first answer's validator
         // goes with it, and a part file that is not the size the count says is not continued at all
         m_ranged = false;
+        m_rangeTotal = 0;
         if (m_received > 0 && !m_part.empty()) {
             struct stat info;
             if (m_resumable && m_partIntact && !stat(m_part.c_str(), &info) && static_cast<unsigned long long>(info.st_size) == m_received) {
@@ -414,6 +415,7 @@ private:
                 return fail("The server sent another part of the file");
             if (total <= 0)
                 total = 0;
+            m_rangeTotal = total;
         } else {
             // a server that ignored the range, or an entity that changed, sends the whole file again
             if (m_received > 0)
@@ -450,6 +452,9 @@ private:
             return;
         if (!m_file)
             return fail("The server sent no file");
+        // a server may send less than the rest that was asked for
+        if (m_rangeTotal && m_received < m_rangeTotal)
+            return fail("The server did not send the whole file");
         finish(YOZORA_DOWNLOAD_DONE, nullptr);
     }
 
@@ -482,6 +487,7 @@ private:
     // the request in flight asks for the rest of the file, and a 416 to it has already been tried again once
     bool m_ranged { false };
     bool m_rangeRetried { false };
+    unsigned long long m_rangeTotal { 0 };
     std::optional<Vector<uint8_t>> m_local;
     String m_localType;
 };
