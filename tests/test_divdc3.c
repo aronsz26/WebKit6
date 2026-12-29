@@ -4,7 +4,7 @@
 #include <stdio.h>
 
 /* the copy under test is built under another name, the compiler's own __divdc3 answers a / b below */
-double _Complex yozora_test_divdc3(double a, double b, double c, double d);
+double _Complex websix_test_divdc3(double a, double b, double c, double d);
 
 static int failures;
 
@@ -26,7 +26,7 @@ static int close_to(double got, double want)
 
 static void compare(double a, double b, double c, double d)
 {
-    double _Complex got = yozora_test_divdc3(a, b, c, d);
+    double _Complex got = websix_test_divdc3(a, b, c, d);
     volatile double _Complex x = a + b * I, y = c + d * I;
     double _Complex want = x / y;
     if (!close_to(creal(got), creal(want)) || !close_to(cimag(got), cimag(want))) {
@@ -39,7 +39,7 @@ static void compare(double a, double b, double c, double d)
    on 528561 inputs, all of the nan, infinity and zero combinations among them). the host's libgcc answers some of them differently */
 static void expect(double a, double b, double c, double d, double real, double imag)
 {
-    double _Complex got = yozora_test_divdc3(a, b, c, d);
+    double _Complex got = websix_test_divdc3(a, b, c, d);
     int real_ok = isnan(real) ? isnan(creal(got)) : (creal(got) == real && signbit(creal(got)) == signbit(real));
     int imag_ok = isnan(imag) ? isnan(cimag(got)) : (cimag(got) == imag && signbit(cimag(got)) == signbit(imag));
     if (!real_ok || !imag_ok) {
@@ -51,10 +51,10 @@ static void expect(double a, double b, double c, double d, double real, double i
 int main(void)
 {
     /* plain values, a unit, a division by a real, by an imaginary */
-    CHECK(creal(yozora_test_divdc3(1, 0, 1, 0)) == 1 && cimag(yozora_test_divdc3(1, 0, 1, 0)) == 0);
-    CHECK(creal(yozora_test_divdc3(6, 4, 2, 0)) == 3 && cimag(yozora_test_divdc3(6, 4, 2, 0)) == 2);
-    CHECK(creal(yozora_test_divdc3(0, 1, 0, 1)) == 1 && cimag(yozora_test_divdc3(0, 1, 0, 1)) == 0);
-    CHECK(close_to(creal(yozora_test_divdc3(1, 2, 3, 4)), 0.44) && close_to(cimag(yozora_test_divdc3(1, 2, 3, 4)), 0.08));
+    CHECK(creal(websix_test_divdc3(1, 0, 1, 0)) == 1 && cimag(websix_test_divdc3(1, 0, 1, 0)) == 0);
+    CHECK(creal(websix_test_divdc3(6, 4, 2, 0)) == 3 && cimag(websix_test_divdc3(6, 4, 2, 0)) == 2);
+    CHECK(creal(websix_test_divdc3(0, 1, 0, 1)) == 1 && cimag(websix_test_divdc3(0, 1, 0, 1)) == 0);
+    CHECK(close_to(creal(websix_test_divdc3(1, 2, 3, 4)), 0.44) && close_to(cimag(websix_test_divdc3(1, 2, 3, 4)), 0.08));
 
     /* division by zero, infinite and nan operands, a denominator that overflows when squared or underflows, a quotient past the range */
     expect(1, 0, 0, 0, INFINITY, NAN);

@@ -56,14 +56,14 @@
  #ifndef NDEBUG
          RenderTreeNeedsLayoutChecker checker(*renderView());
 +#endif
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +        auto layoutStart = WTF::MonotonicTime::now();
  #endif
          layoutRoot->layout();
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +        auto layoutMs = (WTF::MonotonicTime::now() - layoutStart).milliseconds();
 +        if (layoutMs > 1000)
-+            std::fprintf(stderr, "yozora: layout took %.0f ms\n", layoutMs);
++            std::fprintf(stderr, "webkit6: layout took %.0f ms\n", layoutMs);
 +#endif
  #if ENABLE(TEXT_AUTOSIZING)
          {
@@ -74,7 +74,7 @@
              // table cells using percentage heights.
              // FIXME: This needs to be made block-flow-aware. If the cell and image are perpendicular block-flows, this isn't right.
              // https://bugs.webkit.org/show_bug.cgi?id=46997
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +            bool independent = false;
 +            auto isInsideCell = [](const RenderElement& box) {
 +                for (auto* parent = box.containingBlock(); parent && (parent->style().logicalHeight().isAuto() || parent->style().logicalHeight().isPercentOrCalculated()); parent = parent->containingBlock()) {
@@ -91,8 +91,8 @@
                      else
                          return Style::evaluate<LayoutUnit>(logicalHeight, availableHeight - borderAndPaddingLogicalHeight(), style().usedZoomForLength());
                  }
-+#if PLATFORM(YOZORA)
-+                // yozora: the height of an auto box says nothing about the boxes around it, so they need not be told. told anyway each of them made
++#if PLATFORM(WEBSIX)
++                // websix: the height of an auto box says nothing about the boxes around it, so they need not be told. told anyway each of them made
 +                // the picture and all between new in every layout, in nested flex boxes twice per box: cnn.com stood for half a minute.
 +                // the walk goes on only to see whether there is a cell
 +                if (independent) {

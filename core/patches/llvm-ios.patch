@@ -15,8 +15,8 @@
  
  #include <__thread/timed_backoff_policy.h>
  #include <atomic>
-+#if defined(YOZORA_PTHREAD_WAIT)
-+#include "yozora_wait.h"
++#if defined(WEBSIX_PTHREAD_WAIT)
++#include "websix_wait.h"
 +#include <cerrno>
 +#endif
  #include <climits>
@@ -27,23 +27,23 @@
  struct NoTimeout {};
  
 -#ifdef __linux__
-+#if defined(YOZORA_PTHREAD_WAIT)
++#if defined(WEBSIX_PTHREAD_WAIT)
 +
 +template <std::size_t _Size, class MaybeTimeout>
 +static void __platform_wait_on_address(void const* address, void const* previous, MaybeTimeout timeout_ns) {
 +  uint64_t timeout = 0;
 +  if constexpr (!is_same_v<MaybeTimeout, NoTimeout>)
 +    timeout = std::max<uint64_t>(timeout_ns, 1);
-+  int error = yozora_wait_address(address, previous, _Size, timeout);
++  int error = websix_wait_address(address, previous, _Size, timeout);
 +  if (error && error != ETIMEDOUT)
-+    std::__libcpp_verbose_abort("yozora atomic wait failed (%d)", error);
++    std::__libcpp_verbose_abort("websix atomic wait failed (%d)", error);
 +}
 +
 +template <std::size_t _Size>
 +static void __platform_wake_by_address(void const* address, bool) {
-+  int error = yozora_wake_address(address);
++  int error = websix_wake_address(address);
 +  if (error)
-+    std::__libcpp_verbose_abort("yozora atomic notify failed (%d)", error);
++    std::__libcpp_verbose_abort("websix atomic notify failed (%d)", error);
 +}
 +
 +#elif defined(__linux__)
@@ -57,7 +57,7 @@
  #include <chrono>
  
 +#if defined(__APPLE__)
-+#  include "yozora_darwin.h"
++#  include "websix_darwin.h"
 +#endif
 +
  #if defined(__MVS__)
@@ -81,8 +81,8 @@
 +
 +static system_clock::time_point __libcpp_system_clock_now() {
 +  uint64_t value = 0;
-+  if (yozora_darwin_wall_us(&value) != YOZORA_CLOCK_OK || value > INT64_MAX)
-+    std::__throw_system_error(EIO, "yozora calendar clock failed");
++  if (websix_darwin_wall_us(&value) != WEBSIX_CLOCK_OK || value > INT64_MAX)
++    std::__throw_system_error(EIO, "websix calendar clock failed");
 +  return system_clock::time_point(microseconds(static_cast<int64_t>(value)));
 +}
 +
@@ -107,8 +107,8 @@
 +// ios 5 has mach_absolute_time but no clock_gettime
 +static steady_clock::time_point __libcpp_steady_clock_now() {
 +  uint64_t value = 0;
-+  if (yozora_darwin_uptime_ns(&value) != YOZORA_CLOCK_OK || value > INT64_MAX)
-+    std::__throw_system_error(EIO, "yozora monotonic clock failed");
++  if (websix_darwin_uptime_ns(&value) != WEBSIX_CLOCK_OK || value > INT64_MAX)
++    std::__throw_system_error(EIO, "websix monotonic clock failed");
 +  return steady_clock::time_point(nanoseconds(static_cast<int64_t>(value)));
  }
  
@@ -120,7 +120,7 @@
  #include <cerrno>
  #include <chrono>
 +#if defined(__APPLE__)
-+#  include "yozora_darwin.h"
++#  include "websix_darwin.h"
 +#endif
  #include <filesystem>
  #include <ratio>
@@ -141,8 +141,8 @@
 -#if defined(_LIBCPP_WIN32API)
 +#if defined(__APPLE__)
 +  uint64_t value = 0;
-+  if (yozora_darwin_wall_us(&value) != YOZORA_CLOCK_OK)
-+    std::__throw_system_error(EIO, "yozora filesystem clock failed");
++  if (websix_darwin_wall_us(&value) != WEBSIX_CLOCK_OK)
++    std::__throw_system_error(EIO, "websix filesystem clock failed");
 +  return time_point(__secs(value / 1000000) + chrono::microseconds(value % 1000000));
 +#elif defined(_LIBCPP_WIN32API)
    typedef chrono::duration<rep, nano> __nsecs;

@@ -1,13 +1,13 @@
 // the formats WebKit's own reader cannot take on the phone: AudioToolbox opens a file from memory through
 // callbacks and converts it to 32 bit float with ExtAudioFile, both in the SDK since ios 2
 
-#include "YozoraAudioDecode.h"
+#include "WebSixAudioDecode.h"
 
 #include <AudioToolbox/AudioToolbox.h>
 #include <algorithm>
 #include <cstring>
 
-namespace Yozora {
+namespace WebSix {
 
 namespace {
 

@@ -6,4 +6,4 @@ if __name__ == "__main__":
     try:
         fetch_sources(ROOT / "core/network-sources.json", None)
     except (OSError, RuntimeError, ValueError) as error:
-        raise SystemExit(f"yozora: {error}") from error
+        raise SystemExit(f"webkit6: {error}") from error

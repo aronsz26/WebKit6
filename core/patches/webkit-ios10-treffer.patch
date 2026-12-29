@@ -5,7 +5,7 @@
  #endif
          style.backgroundColor = renderer.theme().textSearchHighlightColor(systemAppearanceOptions);
 +#if CPU(ARM64)
-+        // yozora: black on the yellow of the find bar on ios 10, white words of a dark page could not be read on it
++        // websix: black on the yellow of the find bar on ios 10, white words of a dark page could not be read on it
 +        style.textStyles.fillColor = Color::black;
 +        style.backgroundColor = SRGBA<uint8_t> { 255, 228, 56 };
 +#endif

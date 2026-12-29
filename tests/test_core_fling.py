@@ -44,7 +44,7 @@ class Handler(BaseHTTPRequestHandler):
 def fling(binary, url, directory, frames, step, frame_ms):
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "fling.png"), "320", "480"],
                             capture_output=True, text=True, timeout=180,
-                            env=dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_SCROLL=f"{frames},{step}", YOZORA_RENDER_SCROLL_FRAME_MS=str(frame_ms)))
+                            env=dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_SCROLL=f"{frames},{step}", WEBSIX_RENDER_SCROLL_FRAME_MS=str(frame_ms)))
     assert result.returncode == 0, result
     gaps = re.search(r"scroll gaps (\d+) of (\d+) frames showed untiled rows, worst (\d+) points", result.stderr)
     assert gaps, result.stderr
@@ -55,7 +55,7 @@ def tiles_kept(binary, url, directory, frames, step, frame_ms):
     # the rows the tiles cover once the page came to rest after a drag down, and where the view is
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "kept.png"), "320", "480"],
                             capture_output=True, text=True, timeout=180,
-                            env=dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_SCROLL=f"{frames},{step}", YOZORA_RENDER_SCROLL_FRAME_MS=str(frame_ms)))
+                            env=dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_SCROLL=f"{frames},{step}", WEBSIX_RENDER_SCROLL_FRAME_MS=str(frame_ms)))
     assert result.returncode == 0, result
     span = re.search(r"tiles (\d+) cover rows (\d+) to (\d+), view at (\d+)", result.stderr)
     assert span, result.stderr
@@ -63,9 +63,9 @@ def tiles_kept(binary, url, directory, frames, step, frame_ms):
 
 
 def timer_gap(binary, url, directory, scroll):
-    environment = dict(os.environ, YOZORA_RENDER_SCALE="2")
+    environment = dict(os.environ, WEBSIX_RENDER_SCALE="2")
     if scroll:
-        environment.update(YOZORA_RENDER_SCROLL=scroll, YOZORA_RENDER_SCROLL_FRAME_MS="16")
+        environment.update(WEBSIX_RENDER_SCROLL=scroll, WEBSIX_RENDER_SCROLL_FRAME_MS="16")
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "timers.png"), "320", "480"],
                             capture_output=True, text=True, timeout=180, env=environment)
     assert result.returncode == 0, result
@@ -79,7 +79,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
-    with tempfile.TemporaryDirectory(prefix="yozora-fling-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-fling-") as directory:
         # 120 points every 16 ms is 7500 points a second, faster than a thumb flings
         idle = fling(binary, base + "/idle", directory, 40, 120, 16)
         busy = fling(binary, base + "/busy", directory, 40, 120, 16)
@@ -107,5 +107,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_fling.py yozora-render")
+        sys.exit("usage: test_core_fling.py websix-render")
     main()

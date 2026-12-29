@@ -33,7 +33,7 @@ def main():
     binary = str(Path(sys.argv[1]).resolve())
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(prefix="yozora-paint-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-paint-") as directory:
         output = Path(directory) / "page.png"
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{server.server_address[1]}/", str(output), "320", "400"],
                                 capture_output=True, text=True, timeout=60)
@@ -42,7 +42,7 @@ def main():
     server.shutdown()
     pixel = lambda x, y: bytes(rows[y][x * 4:x * 4 + 4])
     # inside the shadow, below and right of each box, the page is nearly black. the shadow is drawn by the
-    # cached mask blur path of the shadow change in webkit-yozora.patch, which once read a dropped temporary and drew nothing
+    # cached mask blur path of the shadow change in webkit-websix.patch, which once read a dropped temporary and drew nothing
     for top in (40, 200):
         assert max(pixel(160, top + 75)[:3]) < 40, (top, pixel(160, top + 75))
         assert pixel(90, top + 30) == bytes([255, 0, 0, 255]), (top, pixel(90, top + 30))

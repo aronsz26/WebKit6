@@ -18,7 +18,7 @@ def main():
         assert result.returncode == 0 and not result.stderr, result
         return result.stdout.decode()
 
-    with tempfile.TemporaryDirectory(prefix="yozora-fonts-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-fonts-") as directory:
         root = Path(directory)
         fonts = root / "good"
         fonts.mkdir()

@@ -4,8 +4,8 @@
          // we go directly from below HAVE_METADATA to higher than
          // HAVE_METADATA.
          if (m_readyState >= HAVE_METADATA && oldState < HAVE_METADATA) {
-+#if PLATFORM(YOZORA)
-+            // yozora: the player has pictures only once it plays. github.com waited for the ones of two videos and never finished loading
++#if PLATFORM(WEBSIX)
++            // websix: the player has pictures only once it plays. github.com waited for the ones of two videos and never finished loading
 +            setShouldDelayLoadEvent(false);
 +#endif
              prepareMediaFragmentURI();

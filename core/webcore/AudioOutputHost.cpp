@@ -2,7 +2,7 @@
 // and drops what it gets, all the graph tests need (a context clock follows the frames the thread asks for).
 // the phone uses AudioOutputDarwin.cpp
 
-#include "YozoraAudioOutput.h"
+#include "WebSixAudioOutput.h"
 
 #include <atomic>
 #include <cerrno>
@@ -11,7 +11,7 @@
 #include <pthread.h>
 #include <vector>
 
-namespace Yozora {
+namespace WebSix {
 
 namespace {
 
@@ -28,7 +28,7 @@ public:
             return true;
         if (pthread_create(&m_thread, nullptr, run, this)) {
             m_running = false;
-            std::fprintf(stderr, "yozora: audio thread did not start\n");
+            std::fprintf(stderr, "webkit6: audio thread did not start\n");
             return false;
         }
         m_started = true;

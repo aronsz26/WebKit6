@@ -4,7 +4,7 @@
 #include <stdio.h>
 
 #ifdef __APPLE__
-#include "yozora_darwin.h"
+#include "websix_darwin.h"
 #endif
 
 /* JSGarbageCollect only reports abandoned objects, force full cycles in this test */
@@ -72,7 +72,7 @@ int main(void)
         JSGlobalContextRelease(context);
         JSContextGroupRelease(group);
 #ifdef __APPLE__
-        assert(yozora_darwin_memory_bytes(&final_resident) == YOZORA_CLOCK_OK);
+        assert(websix_darwin_memory_bytes(&final_resident) == WEBSIX_CLOCK_OK);
         if (final_resident > peak_resident)
             peak_resident = final_resident;
 #endif

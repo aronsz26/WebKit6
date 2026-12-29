@@ -4,9 +4,9 @@
      });
  }
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +// San Francisco is drawn tighter the larger it is. the steps are the trak table of the font of ios 10, in thousandths of the size
-+float yozoraTracking(const SkFont& font)
++float websixTracking(const SkFont& font)
 +{
 +    static thread_local SkTypefaceID lastFace = 0;
 +    static thread_local bool lastIsSystem = false;
@@ -41,9 +41,9 @@
  
      const auto& font = m_platformData.skFont();
      SkScalar width = font.getWidth(glyph);
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    if (width > 0)
-+        width += yozoraTracking(font);
++        width += websixTracking(font);
 +#endif
  
      if (!font.isSubpixel())
@@ -54,8 +54,8 @@
      return FontCache::forCurrentThread().harfBuzzFontCache().font(typeface);
  }
  
-+#if PLATFORM(YOZORA)
-+float yozoraTracking(const SkFont&);
++#if PLATFORM(WEBSIX)
++float websixTracking(const SkFont&);
 +#endif
 +
  static hb_font_funcs_t* harfBuzzFontFunctions()
@@ -65,9 +65,9 @@
  hb_position_t SkiaHarfBuzzFont::glyphWidth(hb_codepoint_t glyph)
  {
      SkScalar width = m_scaledFont.getWidth(glyph);
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    if (width > 0)
-+        width += yozoraTracking(m_scaledFont);
++        width += websixTracking(m_scaledFont);
 +#endif
      if (!m_scaledFont.isSubpixel())
          width = SkScalarRoundToInt(width);
@@ -76,8 +76,8 @@
  
      Vector<SkScalar, 256> widths(count);
      m_scaledFont.getWidths(skGlyphs.span(), widths.mutableSpan());
-+#if PLATFORM(YOZORA)
-+    if (float tracking = yozoraTracking(m_scaledFont)) {
++#if PLATFORM(WEBSIX)
++    if (float tracking = websixTracking(m_scaledFont)) {
 +        for (auto& width : widths) {
 +            if (width > 0)
 +                width += tracking;

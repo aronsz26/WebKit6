@@ -1,46 +1,46 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-yozora_root="$(cd "$(dirname "$0")/.." && pwd)"
-yozora_deps="${YOZORA_CORE_DEPS:-${yozora_root}/build/core/deps}"
-yozora_tc="${YOZORA_TC:?run through meow, which sets YOZORA_TC}"
-yozora_lipo="${YOZORA_LIPO:-${yozora_tc}/lipo}"
-yozora_otool="${YOZORA_OTOOL:-${yozora_tc}/otool}"
-mkdir -p "${yozora_deps}/universal"
+websix_root="$(cd "$(dirname "$0")/.." && pwd)"
+websix_deps="${WEBSIX_CORE_DEPS:-${websix_root}/build/core/deps}"
+websix_tc="${WEBSIX_TC:?set WEBSIX_TC, see scripts/ios6/env.example.sh}"
+websix_lipo="${WEBSIX_LIPO:-${websix_tc}/lipo}"
+websix_otool="${WEBSIX_OTOOL:-${websix_tc}/otool}"
+mkdir -p "${websix_deps}/universal"
 
-for yozora_slice in armv7 arm64; do
-    yozora_prefix="${yozora_deps}/${yozora_slice}"
-    yozora_libraries=("${yozora_prefix}/runtime/lib/libc++.a"
-        "${yozora_prefix}/runtime/lib/libc++abi.a"
-        "${yozora_prefix}/icu/lib/libicui18n.a"
-        "${yozora_prefix}/icu/lib/libicuuc.a"
-        "${yozora_prefix}/icu/lib/libicudata.a")
-    yozora_link=()
-    for yozora_library in "${yozora_libraries[@]}"; do
-        [[ -f "${yozora_library}" ]] || { echo "yozora: missing ${yozora_library}, run meow build core-deps" >&2; exit 1; }
-        "${yozora_lipo}" "${yozora_library}" -verify_arch "${yozora_slice}"
+for websix_slice in armv7 arm64; do
+    websix_prefix="${websix_deps}/${websix_slice}"
+    websix_libraries=("${websix_prefix}/runtime/lib/libc++.a"
+        "${websix_prefix}/runtime/lib/libc++abi.a"
+        "${websix_prefix}/icu/lib/libicui18n.a"
+        "${websix_prefix}/icu/lib/libicuuc.a"
+        "${websix_prefix}/icu/lib/libicudata.a")
+    websix_link=()
+    for websix_library in "${websix_libraries[@]}"; do
+        [[ -f "${websix_library}" ]] || { echo "webkit6: missing ${websix_library}, run scripts/build_core_deps.sh" >&2; exit 1; }
+        "${websix_lipo}" "${websix_library}" -verify_arch "${websix_slice}"
         # force every object into the probe to expose unused imports of newer ios APIs
-        yozora_link+=(-Xlinker -force_load -Xlinker "${yozora_library}")
+        websix_link+=(-Xlinker -force_load -Xlinker "${websix_library}")
     done
-    "${yozora_prefix}/compiler/cxx" -std=c++23 -O2 -Wall -Wextra -Werror \
-        -DU_STATIC_IMPLEMENTATION -I"${yozora_prefix}/icu/include" -I"${yozora_root}/core/darwin" \
-        "${yozora_root}/tools/yozora_runtime_probe.cpp" "${yozora_link[@]}" \
-        -o "${yozora_prefix}/yozora-runtime-probe"
+    "${websix_prefix}/compiler/cxx" -std=c++23 -O2 -Wall -Wextra -Werror \
+        -DU_STATIC_IMPLEMENTATION -I"${websix_prefix}/icu/include" -I"${websix_root}/core/darwin" \
+        "${websix_root}/tools/websix_runtime_probe.cpp" "${websix_link[@]}" \
+        -o "${websix_prefix}/websix-runtime-probe"
 done
 
-"${yozora_lipo}" -create "${yozora_deps}/armv7/yozora-runtime-probe" \
-    "${yozora_deps}/arm64/yozora-runtime-probe" -output "${yozora_deps}/yozora-runtime-probe"
-"${yozora_lipo}" "${yozora_deps}/yozora-runtime-probe" -verify_arch armv7 arm64
-"${yozora_lipo}" -info "${yozora_deps}/yozora-runtime-probe"
-python3 -B "${yozora_root}/scripts/verify_core_ios.py" "${yozora_otool}" \
-    "${yozora_deps}/yozora-runtime-probe" "${YOZORA_NM:-${yozora_tc}/nm}"
+"${websix_lipo}" -create "${websix_deps}/armv7/websix-runtime-probe" \
+    "${websix_deps}/arm64/websix-runtime-probe" -output "${websix_deps}/websix-runtime-probe"
+"${websix_lipo}" "${websix_deps}/websix-runtime-probe" -verify_arch armv7 arm64
+"${websix_lipo}" -info "${websix_deps}/websix-runtime-probe"
+python3 -B "${websix_root}/scripts/verify_core_ios.py" "${websix_otool}" \
+    "${websix_deps}/websix-runtime-probe" "${WEBSIX_NM:-${websix_tc}/nm}"
 
-for yozora_library in runtime/lib/libc++.a runtime/lib/libc++abi.a \
+for websix_library in runtime/lib/libc++.a runtime/lib/libc++abi.a \
     icu/lib/libicui18n.a icu/lib/libicuuc.a icu/lib/libicudata.a; do
-    yozora_output="${yozora_deps}/universal/$(basename "${yozora_library}")"
-    "${yozora_lipo}" -create "${yozora_deps}/armv7/${yozora_library}" \
-        "${yozora_deps}/arm64/${yozora_library}" -output "${yozora_output}"
-    "${yozora_lipo}" "${yozora_output}" -verify_arch armv7 arm64
-    chmod 644 "${yozora_output}"
-    "${yozora_lipo}" -info "${yozora_output}"
+    websix_output="${websix_deps}/universal/$(basename "${websix_library}")"
+    "${websix_lipo}" -create "${websix_deps}/armv7/${websix_library}" \
+        "${websix_deps}/arm64/${websix_library}" -output "${websix_output}"
+    "${websix_lipo}" "${websix_output}" -verify_arch armv7 arm64
+    chmod 644 "${websix_output}"
+    "${websix_lipo}" -info "${websix_output}"
 done

@@ -4,8 +4,8 @@
 usage: archive_symbols.py SLICE
 
 the system crash report of an app names a build by the uuid of its slice, and the map of the link is the only thing that names the local functions
-`strip -x` takes out of the binary. build/<slice>/Yozora.map is overwritten by the next link, so a report of an older build had nothing to be read
-against. the map is copied to build/symbols/UUID.map (UUID in capitals) and a line is added to build/symbols/index.txt; tools/yozora_ips.py reads them
+`strip -x` takes out of the binary. build/<slice>/WebSix.map is overwritten by the next link, so a report of an older build had nothing to be read
+against. the map is copied to build/symbols/UUID.map (UUID in capitals) and a line is added to build/symbols/index.txt; tools/websix_ips.py reads them
 """
 import shutil
 import struct
@@ -47,8 +47,8 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     slice_name = sys.argv[1]
-    binary = ROOT / "build" / slice_name / "Yozora"
-    link_map = ROOT / "build" / slice_name / "Yozora.map"
+    binary = ROOT / "build" / slice_name / "WebSix"
+    link_map = ROOT / "build" / slice_name / "WebSix.map"
     for path in (binary, link_map):
         if not path.is_file():
             raise SystemExit("archive_symbols: %s is missing, link the %s slice first" % (path, slice_name))
@@ -61,7 +61,7 @@ def main():
         index.write("%s %s %s\n" % (uuid, slice_name, time.strftime("%Y-%m-%d %H:%M:%S")))
     # the file the build graph watches, so the step runs again after the next link
     (folder / (slice_name + "-latest.txt")).write_text(uuid + "\n")
-    print("yozora: map of %s kept as build/symbols/%s.map" % (slice_name, uuid))
+    print("webkit6: map of %s kept as build/symbols/%s.map" % (slice_name, uuid))
 
 
 if __name__ == "__main__":

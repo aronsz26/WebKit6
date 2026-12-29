@@ -60,13 +60,13 @@ setTimeout(()=>{let last=performance.now(),delays=[];function frame(t){
 
 
 def render(binary, url, directory, actions=None, back_via=None, scale=None):
-    environment = dict(os.environ, YOZORA_RENDER_SETTLE_MS='1500')
+    environment = dict(os.environ, WEBSIX_RENDER_SETTLE_MS='1500')
     if scale is not None:
-        environment['YOZORA_RENDER_SCALE'] = str(scale)
+        environment['WEBSIX_RENDER_SCALE'] = str(scale)
     if back_via:
-        environment['YOZORA_RENDER_BACK_VIA'] = back_via
+        environment['WEBSIX_RENDER_BACK_VIA'] = back_via
     if actions:
-        environment.update(YOZORA_RENDER_ACTIONS=actions, YOZORA_RENDER_SETTLE_MS='400')
+        environment.update(WEBSIX_RENDER_ACTIONS=actions, WEBSIX_RENDER_SETTLE_MS='400')
     result = subprocess.run([binary, str(ROOT / 'app/fonts'), str(ROOT / 'app/ca-bundle.crt'),
                              url, str(directory / 'page.png')],
                             capture_output=True, text=True, timeout=45, env=environment)
@@ -81,7 +81,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{server.server_port}'
     try:
-        with tempfile.TemporaryDirectory(prefix='yozora-lifecycle-') as directory:
+        with tempfile.TemporaryDirectory(prefix='websix-lifecycle-') as directory:
             directory = Path(directory)
             quiet = render(binary, base + '/', directory)
             passes = int(re.search(r'core thread passes (\d+)', quiet)[1])
@@ -96,12 +96,12 @@ def main():
             assert 'tile scales 2 to 2' in restored_scale, restored_scale
             form = render(binary, base + '/form', directory,
                           f'tap:30,20;type:kept;suspend;tab:{base}/;suspend;resume;resume', back_via=base + '/')
-            before = re.findall(r'yozora-render: suspend accepted 1 title (kept\|\d+\|false)', form)
-            frozen = re.findall(r'yozora-render: after suspend title (kept\|\d+\|false)', form)
+            before = re.findall(r'websix-render: suspend accepted 1 title (kept\|\d+\|false)', form)
+            frozen = re.findall(r'websix-render: after suspend title (kept\|\d+\|false)', form)
             assert len(before) == 2 and before == frozen and before[0] == before[1], form
             peer = re.search(r'second tab title quiet passes (\d+)', form)
             assert peer and int(peer[1]) > 0, form
-            resumed = re.findall(r'yozora-render: after resume title kept\|(\d+)\|false', form)
+            resumed = re.findall(r'websix-render: after resume title kept\|(\d+)\|false', form)
             assert len(resumed) == 2 and int(resumed[0]) > int(before[0].split('|')[1]), form
             assert int(resumed[1]) > int(resumed[0]), form
             assert not re.search(r'hidden=[1-9]', form), form

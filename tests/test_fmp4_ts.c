@@ -3,9 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "yozora_hls.h"
-#include "yozora_mp4.h"
-#include "yozora_ts.h"
+#include "websix_hls.h"
+#include "websix_mp4.h"
+#include "websix_ts.h"
 
 static int failures;
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "test_fmp4_ts: %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; } } while (0)
@@ -205,17 +205,17 @@ static void build_segment(bytes *b, int64_t video_start, int64_t audio_start, in
 static void count_packets(const uint8_t *data, size_t size, int *pat, int *pmt, int *video, int *audio, int *video_starts, int *keyframes)
 {
     *pat = *pmt = *video = *audio = *video_starts = *keyframes = 0;
-    for (size_t at = 0; at + YOZORA_TS_PACKET <= size; at += YOZORA_TS_PACKET) {
+    for (size_t at = 0; at + WEBSIX_TS_PACKET <= size; at += WEBSIX_TS_PACKET) {
         const uint8_t *p = data + at;
         CHECK(p[0] == 0x47);
         unsigned pid = ((unsigned)(p[1] & 0x1f) << 8) | p[2];
         if (pid == 0) ++*pat;
-        else if (pid == YOZORA_TS_PID_PMT) ++*pmt;
-        else if (pid == YOZORA_TS_PID_VIDEO) {
+        else if (pid == WEBSIX_TS_PID_PMT) ++*pmt;
+        else if (pid == WEBSIX_TS_PID_VIDEO) {
             ++*video;
             if (p[1] & 0x40) ++*video_starts;
             if ((p[3] & 0x20) && p[4] > 0 && (p[5] & 0x40)) ++*keyframes;
-        } else if (pid == YOZORA_TS_PID_AUDIO) ++*audio;
+        } else if (pid == WEBSIX_TS_PID_AUDIO) ++*audio;
     }
 }
 
@@ -245,8 +245,8 @@ int main(int argc, char **argv)
 
     uint8_t *ts = NULL;
     size_t ts_size = 0;
-    CHECK(yozora_fmp4_to_ts(init.data, init.size, segment.data, segment.size, &ts, &ts_size) == YOZORA_FMP4_OK);
-    CHECK(ts && ts_size && ts_size % YOZORA_TS_PACKET == 0);
+    CHECK(websix_fmp4_to_ts(init.data, init.size, segment.data, segment.size, &ts, &ts_size) == WEBSIX_FMP4_OK);
+    CHECK(ts && ts_size && ts_size % WEBSIX_TS_PACKET == 0);
     int pat, pmt, video, audio, starts, keys;
     count_packets(ts, ts_size, &pat, &pmt, &video, &audio, &starts, &keys);
     /* tables once, three video samples, two audio frames, one key frame */
@@ -259,24 +259,24 @@ int main(int argc, char **argv)
     /* same input gives the same segment, a later fragment gives a later one */
     uint8_t *again = NULL, *next = NULL;
     size_t again_size = 0, next_size = 0;
-    CHECK(yozora_fmp4_to_ts(init.data, init.size, segment.data, segment.size, &ts, &ts_size) == YOZORA_FMP4_OK);
-    CHECK(yozora_fmp4_to_ts(init.data, init.size, segment.data, segment.size, &again, &again_size) == YOZORA_FMP4_OK);
+    CHECK(websix_fmp4_to_ts(init.data, init.size, segment.data, segment.size, &ts, &ts_size) == WEBSIX_FMP4_OK);
+    CHECK(websix_fmp4_to_ts(init.data, init.size, segment.data, segment.size, &again, &again_size) == WEBSIX_FMP4_OK);
     CHECK(ts_size == again_size && !memcmp(ts, again, ts_size));
-    CHECK(yozora_fmp4_to_ts(init.data, init.size, second.data, second.size, &next, &next_size) == YOZORA_FMP4_OK);
+    CHECK(websix_fmp4_to_ts(init.data, init.size, second.data, second.size, &next, &next_size) == WEBSIX_FMP4_OK);
     CHECK(next_size && memcmp(ts, next, ts_size < next_size ? ts_size : next_size) != 0);
     free(ts); free(again); free(next);
 
     /* refusals */
     uint8_t *none = (uint8_t *)1;
     size_t none_size = 7;
-    CHECK(yozora_fmp4_to_ts(NULL, 0, segment.data, segment.size, &none, &none_size) == YOZORA_FMP4_BAD_ARGUMENT && !none && !none_size);
-    CHECK(yozora_fmp4_to_ts(init.data, init.size, NULL, 0, &none, &none_size) == YOZORA_FMP4_BAD_ARGUMENT);
-    CHECK(yozora_fmp4_to_ts(init.data, init.size, segment.data, segment.size, NULL, &none_size) == YOZORA_FMP4_BAD_ARGUMENT);
-    CHECK(yozora_fmp4_to_ts(init.data, init.size, segment.data, segment.size - 5, &none, &none_size) == YOZORA_FMP4_MALFORMED && !none);
-    CHECK(yozora_fmp4_to_ts(segment.data, segment.size, segment.data, segment.size, &none, &none_size) != YOZORA_FMP4_OK && !none);
-    CHECK(yozora_fmp4_to_ts(init.data, 8, segment.data, segment.size, &none, &none_size) != YOZORA_FMP4_OK && !none);
-    CHECK(yozora_fmp4_to_ts(init.data, init.size, init.data, init.size, &none, &none_size) == YOZORA_FMP4_MALFORMED && !none);
-    CHECK(yozora_fmp4_to_ts(init.data, YOZORA_FMP4_MAX_INPUT + 1, segment.data, segment.size, &none, &none_size) == YOZORA_FMP4_TOO_LARGE);
+    CHECK(websix_fmp4_to_ts(NULL, 0, segment.data, segment.size, &none, &none_size) == WEBSIX_FMP4_BAD_ARGUMENT && !none && !none_size);
+    CHECK(websix_fmp4_to_ts(init.data, init.size, NULL, 0, &none, &none_size) == WEBSIX_FMP4_BAD_ARGUMENT);
+    CHECK(websix_fmp4_to_ts(init.data, init.size, segment.data, segment.size, NULL, &none_size) == WEBSIX_FMP4_BAD_ARGUMENT);
+    CHECK(websix_fmp4_to_ts(init.data, init.size, segment.data, segment.size - 5, &none, &none_size) == WEBSIX_FMP4_MALFORMED && !none);
+    CHECK(websix_fmp4_to_ts(segment.data, segment.size, segment.data, segment.size, &none, &none_size) != WEBSIX_FMP4_OK && !none);
+    CHECK(websix_fmp4_to_ts(init.data, 8, segment.data, segment.size, &none, &none_size) != WEBSIX_FMP4_OK && !none);
+    CHECK(websix_fmp4_to_ts(init.data, init.size, init.data, init.size, &none, &none_size) == WEBSIX_FMP4_MALFORMED && !none);
+    CHECK(websix_fmp4_to_ts(init.data, WEBSIX_FMP4_MAX_INPUT + 1, segment.data, segment.size, &none, &none_size) == WEBSIX_FMP4_TOO_LARGE);
 
     /* another video codec is refused */
     bytes hevc = { 0 };
@@ -287,7 +287,7 @@ int main(int argc, char **argv)
             break;
         }
     }
-    CHECK(yozora_fmp4_to_ts(hevc.data, hevc.size, segment.data, segment.size, &none, &none_size) != YOZORA_FMP4_OK && !none);
+    CHECK(websix_fmp4_to_ts(hevc.data, hevc.size, segment.data, segment.size, &none, &none_size) != WEBSIX_FMP4_OK && !none);
 
     free(init.data); free(segment.data); free(second.data); free(hevc.data);
     if (failures) {

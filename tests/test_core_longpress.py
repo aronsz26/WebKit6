@@ -76,9 +76,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def hold(binary, url, directory, actions):
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "hold.png"), "320", "440"],
-                            capture_output=True, text=True, timeout=120, env=dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_ACTIONS=actions))
+                            capture_output=True, text=True, timeout=120, env=dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_ACTIONS=actions))
     assert result.returncode == 0, result
-    title = re.search(r"yozora-render: title (.*)", result.stderr)
+    title = re.search(r"websix-render: title (.*)", result.stderr)
     assert title, result.stderr
     return title.group(1), result.stderr
 
@@ -88,7 +88,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}/"
-    with tempfile.TemporaryDirectory(prefix="yozora-longpress-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-longpress-") as directory:
         # held on a control: nothing is selected, so the release clicks it once
         title, _ = hold(binary, base, directory, "hold:40,40;wait:400")
         assert title == "clicks=1 sel=", title
@@ -132,5 +132,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_longpress.py yozora-render")
+        sys.exit("usage: test_core_longpress.py websix-render")
     main()

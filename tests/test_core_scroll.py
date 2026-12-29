@@ -33,7 +33,7 @@ def render(binary, url, directory, name, scroll):
     output = Path(directory) / name
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(output), "320", "400"],
                             capture_output=True, text=True, timeout=120,
-                            env=dict(os.environ, YOZORA_RENDER_OVERSCAN="64", YOZORA_RENDER_SCALE="2", YOZORA_RENDER_SCROLL=scroll))
+                            env=dict(os.environ, WEBSIX_RENDER_OVERSCAN="64", WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_SCROLL=scroll))
     assert result.returncode == 0, result
     paints = int(re.search(r"in (\d+) paints, picture", result.stderr).group(1))
     return output.read_bytes(), paints
@@ -44,7 +44,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    with tempfile.TemporaryDirectory(prefix="yozora-scroll-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-scroll-") as directory:
         # 600 points in 30 drags paint the tiles that come into reach one by one, a single drag of 600 paints them in one pass
         strips, strip_paints = render(binary, url, directory, "strips.png", "30,20")
         whole, _ = render(binary, url, directory, "whole.png", "1,600")

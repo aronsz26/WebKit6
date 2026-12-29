@@ -2,14 +2,14 @@
 // is in AudioToolbox since ios 2 and plays at the context rate whatever the hardware runs at, the system
 // converter resamples
 
-#include "YozoraAudioOutput.h"
+#include "WebSixAudioOutput.h"
 
 #include <AudioToolbox/AudioToolbox.h>
 #include <algorithm>
 #include <cstdio>
 #include <vector>
 
-namespace Yozora {
+namespace WebSix {
 
 namespace {
 
@@ -41,14 +41,14 @@ public:
         // a null run loop makes the queue call back on a thread of its own
         OSStatus status = AudioQueueNewOutput(&format, callback, this, nullptr, nullptr, 0, &m_queue);
         if (status != noErr) {
-            std::fprintf(stderr, "yozora: AudioQueueNewOutput failed: %d\n", static_cast<int>(status));
+            std::fprintf(stderr, "webkit6: AudioQueueNewOutput failed: %d\n", static_cast<int>(status));
             m_queue = nullptr;
             return false;
         }
         for (unsigned i = 0; i < bufferCount; ++i) {
             status = AudioQueueAllocateBuffer(m_queue, format.mBytesPerFrame * audioPeriodFrames, &m_buffers[i]);
             if (status != noErr) {
-                std::fprintf(stderr, "yozora: AudioQueueAllocateBuffer failed: %d\n", static_cast<int>(status));
+                std::fprintf(stderr, "webkit6: AudioQueueAllocateBuffer failed: %d\n", static_cast<int>(status));
                 return false;
             }
         }
@@ -64,7 +64,7 @@ public:
             fillAndEnqueue(m_buffers[i]);
         OSStatus status = AudioQueueStart(m_queue, nullptr);
         if (status != noErr) {
-            std::fprintf(stderr, "yozora: AudioQueueStart failed: %d\n", static_cast<int>(status));
+            std::fprintf(stderr, "webkit6: AudioQueueStart failed: %d\n", static_cast<int>(status));
             AudioQueueStop(m_queue, true);
             return false;
         }
@@ -102,7 +102,7 @@ private:
         buffer->mAudioDataByteSize = static_cast<UInt32>(count * sizeof(int16_t));
         OSStatus status = AudioQueueEnqueueBuffer(m_queue, buffer, 0, nullptr);
         if (status != noErr)
-            std::fprintf(stderr, "yozora: AudioQueueEnqueueBuffer failed: %d\n", static_cast<int>(status));
+            std::fprintf(stderr, "webkit6: AudioQueueEnqueueBuffer failed: %d\n", static_cast<int>(status));
     }
 
     unsigned m_channels;

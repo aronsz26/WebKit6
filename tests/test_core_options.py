@@ -68,9 +68,9 @@ class Main(BaseHTTPRequestHandler):
 
 
 def render(binary, url, options, extra=None):
-    with tempfile.TemporaryDirectory(prefix="yozora-options-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-options-") as directory:
         output = Path(directory) / "page.png"
-        env = dict(os.environ, YOZORA_RENDER_OPTIONS=options, YOZORA_RENDER_WAIT_MS="1500", YOZORA_RENDER_SITE_DATA=directory)
+        env = dict(os.environ, WEBSIX_RENDER_OPTIONS=options, WEBSIX_RENDER_WAIT_MS="1500", WEBSIX_RENDER_SITE_DATA=directory)
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(output)], capture_output=True, text=True, timeout=90, env=env)
         assert result.returncode == 0, result
         return read_png(output)

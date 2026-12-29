@@ -9,8 +9,8 @@ from fetch_core import ROOT, HTTPSRedirectHandler, extract, verify_archive
 
 def fetch_all():
     dependencies = json.loads((ROOT / "core/web-deps.json").read_text())
-    cache = Path(os.environ.get("YOZORA_WEB_CACHE", ROOT / "build/cache/webcore")).resolve()
-    sources = Path(os.environ.get("YOZORA_CORE_SOURCES", ROOT / "build/sources")).resolve()
+    cache = Path(os.environ.get("WEBSIX_WEB_CACHE", ROOT / "build/cache/webcore")).resolve()
+    sources = Path(os.environ.get("WEBSIX_CORE_SOURCES", ROOT / "build/sources")).resolve()
     cache.mkdir(parents=True, exist_ok=True)
     sources.mkdir(parents=True, exist_ok=True)
     opener = urllib.request.build_opener(HTTPSRedirectHandler())
@@ -39,7 +39,7 @@ def fetch_all():
                 temporary.unlink(missing_ok=True)
         verify_archive(archive, item)
         result[name] = extract(archive, item, sources)
-        print(f"yozora: verified {item['archive']}", flush=True)
+        print(f"webkit6: verified {item['archive']}", flush=True)
     return result
 
 
@@ -47,4 +47,4 @@ if __name__ == "__main__":
     try:
         fetch_all()
     except (OSError, RuntimeError, ValueError, tarfile.TarError) as error:
-        raise SystemExit(f"yozora: {error}") from error
+        raise SystemExit(f"webkit6: {error}") from error

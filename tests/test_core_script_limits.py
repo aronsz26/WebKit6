@@ -92,13 +92,13 @@ class Handler(BaseHTTPRequestHandler):
 
 def visit(binary, url, memory, allow=None, wait=1500, actions=None):
     ran.clear()
-    with tempfile.TemporaryDirectory(prefix="yozora-limits-") as directory:
-        environment = dict(os.environ, YOZORA_DEVICE_MEMORY_MB=str(memory), YOZORA_RENDER_WAIT_MS=str(wait))
+    with tempfile.TemporaryDirectory(prefix="websix-limits-") as directory:
+        environment = dict(os.environ, WEBSIX_DEVICE_MEMORY_MB=str(memory), WEBSIX_RENDER_WAIT_MS=str(wait))
         if actions:
-            environment["YOZORA_RENDER_ACTIONS"] = actions
+            environment["WEBSIX_RENDER_ACTIONS"] = actions
         if allow:
             (Path(directory) / "script-sites.txt").write_text(allow)
-            environment["YOZORA_RENDER_SITE_DATA"] = directory
+            environment["WEBSIX_RENDER_SITE_DATA"] = directory
         started = time.monotonic()
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "page.png"), "320", "400"],
                                 capture_output=True, text=True, timeout=60, env=environment)
@@ -114,7 +114,7 @@ def main():
     small = {"small", "inline-small"}
     assert visit(binary, url, 503)[0] == small, ran
     everything = small | {"large", "chunked", "inline-large", "module"}
-    assert visit(binary, url, 503, "yozora-script-sites 1\n127.0.0.1\tgranted\n")[0] == everything, ran
+    assert visit(binary, url, 503, "websix-script-sites 1\n127.0.0.1\tgranted\n")[0] == everything, ran
     parts = visit(binary, url + "many", 503)[0]
     # four of 140 KB fit into the 600 KB of a page, which four depends on what the network brings first
     assert len(parts) == 4, parts
@@ -140,19 +140,19 @@ def main():
     for path in ("news/login-trouble", "chatter"):
         assert visit(binary, url + path, 503)[0] == set(), (path, ran)
     # the person has the last word
-    assert visit(binary, url + "login", 503, "yozora-script-sites 1\n127.0.0.1\tdenied\n")[0] == set(), ran
+    assert visit(binary, url + "login", 503, "websix-script-sites 1\n127.0.0.1\tdenied\n")[0] == set(), ran
     # what is chosen in a private session counts there and only there, whatever the normal one keeps
     page, host = url + "chatter", "127.0.0.1"
-    visit(binary, page, 503, "yozora-script-sites 1\n127.0.0.1\tgranted\n", actions=f"private:1;large:0:{host};tab:{page}")
+    visit(binary, page, 503, "websix-script-sites 1\n127.0.0.1\tgranted\n", actions=f"private:1;large:0:{host};tab:{page}")
     assert ran.count("large") == 1, ran
-    visit(binary, page, 503, "yozora-script-sites 1\n127.0.0.1\tgranted\n", actions=f"private:1;large:0:{host};private:forget;private:0;tab:{page}")
+    visit(binary, page, 503, "websix-script-sites 1\n127.0.0.1\tgranted\n", actions=f"private:1;large:0:{host};private:forget;private:0;tab:{page}")
     assert ran.count("large") == 2, ran
-    visit(binary, page, 503, "yozora-script-sites 1\n127.0.0.1\tdenied\n", actions=f"private:1;large:1:{host};tab:{page}")
+    visit(binary, page, 503, "websix-script-sites 1\n127.0.0.1\tdenied\n", actions=f"private:1;large:1:{host};tab:{page}")
     assert ran.count("large") == 1, ran
     found = visit(binary, url + "moves", 503)[0]
     assert found == {"refused", "large"}, found
     # with the scripts of the site allowed the page is left alone
-    found = visit(binary, url + "pictures", 503, "yozora-script-sites 1\n127.0.0.1\tgranted\n")[0]
+    found = visit(binary, url + "pictures", 503, "websix-script-sites 1\n127.0.0.1\tgranted\n")[0]
     assert found == {"large", "there"}, found
     # the endless script is ended and the page goes on
     loop, seconds = visit(binary, url + "loop", 503)

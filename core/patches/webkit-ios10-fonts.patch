@@ -5,7 +5,7 @@
  using namespace skia_private;
  
 +// the fonts of apple count their weight from 0 to 2 around a regular of 1 (San Francisco of ios 10)
-+static int yozoraAppleWeight(SkScalar value) {
++static int websixAppleWeight(SkScalar value) {
 +    static constexpr struct { float axis; int weight; } steps[] = {
 +        { 0, 100 }, { 0.69f, 300 }, { 1, 400 }, { 1.18f, 500 }, { 1.318f, 600 }, { 1.5f, 700 }, { 1.68f, 800 }, { 1.764f, 900 }, { 2, 950 } };
 +    for (size_t i = 1; i < std::size(steps); ++i) {
@@ -49,7 +49,7 @@
                      weight = SkFixedRoundToInt(coords[*wghtIndex]);
 +                }
 +                if (appleWeight) {
-+                    weight = yozoraAppleWeight(SkFixedToScalar(coords[*appleWeight]));
++                    weight = websixAppleWeight(SkFixedToScalar(coords[*appleWeight]));
                  }
                  if (wdthIndex) {
                      SkASSERT(*wdthIndex < numAxes);
@@ -58,7 +58,7 @@
                  if (wghtRange > 5 && wghtRange <= 1000 && axisMax <= 1000) {
                      weight = SkFixedRoundToInt(axisValues[i]);
 +                } else if (axisMax < 5) {
-+                    weight = yozoraAppleWeight(SkFixedToScalar(axisValues[i]));
++                    weight = websixAppleWeight(SkFixedToScalar(axisValues[i]));
                  }
              }
              if (axisDefinition.tag == wdthTag) {

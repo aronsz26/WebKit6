@@ -1,7 +1,7 @@
 /* what the JavaScript API leans on in the core/wasm engine: the interrupt hook that ends a loop with no
    calls, the observer that hears of a memory growth before the bytes move (and of a growth by nothing), and
    its destroy when the memory goes */
-#include "../core/wasm/yozora_wasm.h"
+#include "../core/wasm/websix_wasm.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,16 +46,16 @@ static void destroy(void *user)
     ++destroyed;
 }
 
-static yozora_wasm_func *export_function(yozora_wasm_module *module, yozora_wasm_instance *instance, const char *wanted)
+static websix_wasm_func *export_function(websix_wasm_module *module, websix_wasm_instance *instance, const char *wanted)
 {
     uint32_t i;
-    for (i = 0; i < yozora_wasm_module_export_count(module); ++i) {
+    for (i = 0; i < websix_wasm_module_export_count(module); ++i) {
         const char *name;
-        yozora_wasm_externtype type;
-        yozora_wasm_extern object;
-        CHECK(yozora_wasm_module_export(module, i, &name, &type));
-        if (type.kind == YOZORA_WASM_KIND_FUNCTION && !strcmp(name, wanted)) {
-            CHECK(yozora_wasm_instance_export(instance, i, &object));
+        websix_wasm_externtype type;
+        websix_wasm_extern object;
+        CHECK(websix_wasm_module_export(module, i, &name, &type));
+        if (type.kind == WEBSIX_WASM_KIND_FUNCTION && !strcmp(name, wanted)) {
+            CHECK(websix_wasm_instance_export(instance, i, &object));
             return object.object.function;
         }
     }
@@ -64,97 +64,97 @@ static yozora_wasm_func *export_function(yozora_wasm_module *module, yozora_wasm
 
 static void test_interrupt(void)
 {
-    yozora_wasm_module *module;
-    yozora_wasm_instance *instance;
-    yozora_wasm_context *context = yozora_wasm_context_create();
-    yozora_wasm_func *spin;
+    websix_wasm_module *module;
+    websix_wasm_instance *instance;
+    websix_wasm_context *context = websix_wasm_context_create();
+    websix_wasm_func *spin;
     char error[128];
-    yozora_wasm_status status;
-    CHECK(yozora_wasm_module_create(spin_module, sizeof(spin_module), &module, error, sizeof(error)) == YOZORA_WASM_OK);
-    CHECK(yozora_wasm_instantiate(context, module, NULL, 0, &instance, error, sizeof(error)) == YOZORA_WASM_OK);
+    websix_wasm_status status;
+    CHECK(websix_wasm_module_create(spin_module, sizeof(spin_module), &module, error, sizeof(error)) == WEBSIX_WASM_OK);
+    CHECK(websix_wasm_instantiate(context, module, NULL, 0, &instance, error, sizeof(error)) == WEBSIX_WASM_OK);
     spin = export_function(module, instance, "spin");
     CHECK(spin);
-    yozora_wasm_context_set_interrupt(context, interrupt_after_three, NULL);
-    status = yozora_wasm_call(context, spin, NULL, NULL, error, sizeof(error));
-    CHECK(status == YOZORA_WASM_INTERRUPTED);
+    websix_wasm_context_set_interrupt(context, interrupt_after_three, NULL);
+    status = websix_wasm_call(context, spin, NULL, NULL, error, sizeof(error));
+    CHECK(status == WEBSIX_WASM_INTERRUPTED);
     CHECK(polls == 3);
     CHECK(strstr(error, "terminated"));
     /* the hook asks every 65536 branches, so three polls took at least 196608 of them */
-    yozora_wasm_context_set_interrupt(context, NULL, NULL);
-    yozora_wasm_func_release(spin);
-    yozora_wasm_instance_release(instance);
-    yozora_wasm_module_release(module);
-    yozora_wasm_context_destroy(context);
+    websix_wasm_context_set_interrupt(context, NULL, NULL);
+    websix_wasm_func_release(spin);
+    websix_wasm_instance_release(instance);
+    websix_wasm_module_release(module);
+    websix_wasm_context_destroy(context);
 }
 
 static void test_memory_observer(void)
 {
-    yozora_wasm_module *module;
-    yozora_wasm_instance *instance;
-    yozora_wasm_context *context = yozora_wasm_context_create();
-    yozora_wasm_func *grow;
-    yozora_wasm_extern memory_export;
-    yozora_wasm_slot argument, result;
+    websix_wasm_module *module;
+    websix_wasm_instance *instance;
+    websix_wasm_context *context = websix_wasm_context_create();
+    websix_wasm_func *grow;
+    websix_wasm_extern memory_export;
+    websix_wasm_slot argument, result;
     char error[128];
     uint32_t i;
-    CHECK(yozora_wasm_module_create(grow_module, sizeof(grow_module), &module, error, sizeof(error)) == YOZORA_WASM_OK);
-    CHECK(yozora_wasm_instantiate(context, module, NULL, 0, &instance, error, sizeof(error)) == YOZORA_WASM_OK);
+    CHECK(websix_wasm_module_create(grow_module, sizeof(grow_module), &module, error, sizeof(error)) == WEBSIX_WASM_OK);
+    CHECK(websix_wasm_instantiate(context, module, NULL, 0, &instance, error, sizeof(error)) == WEBSIX_WASM_OK);
     grow = export_function(module, instance, "grow");
     CHECK(grow);
-    for (i = 0; i < yozora_wasm_module_export_count(module); ++i) {
+    for (i = 0; i < websix_wasm_module_export_count(module); ++i) {
         const char *name;
-        yozora_wasm_externtype type;
-        yozora_wasm_module_export(module, i, &name, &type);
-        if (type.kind == YOZORA_WASM_KIND_MEMORY)
-            CHECK(yozora_wasm_instance_export(instance, i, &memory_export));
+        websix_wasm_externtype type;
+        websix_wasm_module_export(module, i, &name, &type);
+        if (type.kind == WEBSIX_WASM_KIND_MEMORY)
+            CHECK(websix_wasm_instance_export(instance, i, &memory_export));
     }
-    CHECK(memory_export.kind == YOZORA_WASM_KIND_MEMORY);
-    yozora_wasm_memory_set_observer(memory_export.object.memory, before_grow, destroy, &grows);
-    CHECK(yozora_wasm_memory_observer_user(memory_export.object.memory) == &grows);
+    CHECK(memory_export.kind == WEBSIX_WASM_KIND_MEMORY);
+    websix_wasm_memory_set_observer(memory_export.object.memory, before_grow, destroy, &grows);
+    CHECK(websix_wasm_memory_observer_user(memory_export.object.memory) == &grows);
 
     argument = 1;
-    CHECK(yozora_wasm_call(context, grow, &argument, &result, error, sizeof(error)) == YOZORA_WASM_OK);
+    CHECK(websix_wasm_call(context, grow, &argument, &result, error, sizeof(error)) == WEBSIX_WASM_OK);
     CHECK((uint32_t)result == 1 && grows == 1);
-    CHECK(yozora_wasm_memory_pages(memory_export.object.memory) == 2);
+    CHECK(websix_wasm_memory_pages(memory_export.object.memory) == 2);
     /* a growth by nothing still tells the observer: a page sees a new buffer for it */
     argument = 0;
-    CHECK(yozora_wasm_call(context, grow, &argument, &result, error, sizeof(error)) == YOZORA_WASM_OK);
+    CHECK(websix_wasm_call(context, grow, &argument, &result, error, sizeof(error)) == WEBSIX_WASM_OK);
     CHECK((uint32_t)result == 2 && grows == 2);
     /* a growth past the maximum fails before the bytes would move, so the observer is not asked */
     argument = 5;
-    CHECK(yozora_wasm_call(context, grow, &argument, &result, error, sizeof(error)) == YOZORA_WASM_OK);
+    CHECK(websix_wasm_call(context, grow, &argument, &result, error, sizeof(error)) == WEBSIX_WASM_OK);
     CHECK((uint32_t)result == 0xffffffffu && grows == 2);
-    CHECK(yozora_wasm_memory_grow(memory_export.object.memory, 1) == 2 && grows == 3);
+    CHECK(websix_wasm_memory_grow(memory_export.object.memory, 1) == 2 && grows == 3);
 
     CHECK(destroyed == 0);
-    yozora_wasm_func_release(grow);
-    yozora_wasm_instance_release(instance);
+    websix_wasm_func_release(grow);
+    websix_wasm_instance_release(instance);
     CHECK(destroyed == 0);
-    yozora_wasm_memory_release(memory_export.object.memory);
+    websix_wasm_memory_release(memory_export.object.memory);
     CHECK(destroyed == 1);
-    yozora_wasm_module_release(module);
-    yozora_wasm_context_destroy(context);
+    websix_wasm_module_release(module);
+    websix_wasm_context_destroy(context);
 }
 
 /* the engine keeps no cap of its own below the 4 GiB of the specification: a growth past the old 128 MB works when the system has the room */
 static void test_memory_size(void)
 {
-    yozora_wasm_memory *memory = yozora_wasm_memory_create(1, 0, 0);
-    yozora_wasm_memory *bounded = yozora_wasm_memory_create(1, 4, 1);
+    websix_wasm_memory *memory = websix_wasm_memory_create(1, 0, 0);
+    websix_wasm_memory *bounded = websix_wasm_memory_create(1, 4, 1);
     CHECK(memory != NULL && bounded != NULL);
     if (!memory || !bounded)
         return;
-    CHECK(yozora_wasm_memory_grow(memory, 2100) == 1);
-    CHECK(yozora_wasm_memory_pages(memory) == 2101);
-    CHECK(yozora_wasm_memory_data(memory)[(size_t)2100 * 65536] == 0);
+    CHECK(websix_wasm_memory_grow(memory, 2100) == 1);
+    CHECK(websix_wasm_memory_pages(memory) == 2101);
+    CHECK(websix_wasm_memory_data(memory)[(size_t)2100 * 65536] == 0);
     /* the page count of the specification is the one limit, a count that would wrap a 32 bit size is refused as well */
-    CHECK(yozora_wasm_memory_grow(memory, 65536) == -1);
-    CHECK(yozora_wasm_memory_pages(memory) == 2101);
-    CHECK(yozora_wasm_memory_grow(bounded, 4) == -1);
-    CHECK(yozora_wasm_memory_grow(bounded, 3) == 1);
-    CHECK(yozora_wasm_memory_create(YOZORA_WASM_MAX_PAGES + 1, 0, 0) == NULL);
-    yozora_wasm_memory_release(memory);
-    yozora_wasm_memory_release(bounded);
+    CHECK(websix_wasm_memory_grow(memory, 65536) == -1);
+    CHECK(websix_wasm_memory_pages(memory) == 2101);
+    CHECK(websix_wasm_memory_grow(bounded, 4) == -1);
+    CHECK(websix_wasm_memory_grow(bounded, 3) == 1);
+    CHECK(websix_wasm_memory_create(WEBSIX_WASM_MAX_PAGES + 1, 0, 0) == NULL);
+    websix_wasm_memory_release(memory);
+    websix_wasm_memory_release(bounded);
 }
 
 int main(void)

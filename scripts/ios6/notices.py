@@ -5,9 +5,9 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
-src = Path(os.environ["YOZORA_CORE_SOURCES"])
-wk = Path(os.getenv("YOZORA_WEBKIT_SRC", src / "webkitgtk-2.54.3")) / "Source"
-llvm = Path(os.getenv("YOZORA_LLVM_SRC", src / "llvm-project-23.1.1"))
+src = Path(os.environ["WEBSIX_CORE_SOURCES"])
+wk = Path(os.getenv("WEBSIX_WEBKIT_SRC", src / "webkitgtk-2.54.3")) / "Source"
+llvm = Path(os.getenv("WEBSIX_LLVM_SRC", src / "llvm-project-23.1.1"))
 out = sys.stdout.buffer
 
 def add(name, data):

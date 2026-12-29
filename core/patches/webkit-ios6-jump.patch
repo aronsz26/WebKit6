@@ -7,7 +7,7 @@
 -#if OS(LINUX)
 -        if (canBeJumpT4(reinterpret_cast<uint16_t*>(instructionStart), to)) {
 +// the pool of 32 MB is longer than a short jump reaches, a stub further off sent the processor 32 MB beside it
-+#if OS(LINUX) || PLATFORM(YOZORA)
++#if OS(LINUX) || PLATFORM(WEBSIX)
 +        // the reach counts from behind the jump
 +        if (canBeJumpT4(reinterpret_cast<uint16_t*>(instructionStart) + 2, to)) {
              uint16_t* ptr = reinterpret_cast<uint16_t*>(instructionStart) + 2;
@@ -18,7 +18,7 @@
      static constexpr ptrdiff_t maxJumpReplacementSize()
      {
 -#if OS(LINUX)
-+#if OS(LINUX) || PLATFORM(YOZORA)
++#if OS(LINUX) || PLATFORM(WEBSIX)
          return 10;
  #else
          return 4;

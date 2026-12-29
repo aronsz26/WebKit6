@@ -4,8 +4,8 @@
          return false;
      }
  
-+#if PLATFORM(YOZORA)
-+    // yozora: the old deadline looked like a new one below, so a script that was let go on once was never looked at again
++#if PLATFORM(WEBSIX)
++    // websix: the old deadline looked like a new one below, so a script that was let go on once was never looked at again
 +    stopTimer();
 +#endif
 +
@@ -152,7 +152,7 @@
              [[fallthrough]];
  
          case NeedTermination:
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +            // the script it was meant for is over already. it would end whatever makes an object next, with empty values in the callbacks after that
 +            if (!vm.isEntered() && isMainThread())
 +                continue;

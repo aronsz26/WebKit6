@@ -77,9 +77,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def run(binary, url, directory, actions=""):
-    environment = dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_DOWNLOADS=str(Path(directory) / "Downloads"))
+    environment = dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_DOWNLOADS=str(Path(directory) / "Downloads"))
     if actions:
-        environment["YOZORA_RENDER_ACTIONS"] = actions
+        environment["WEBSIX_RENDER_ACTIONS"] = actions
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "page.png"), "320", "480"],
                             capture_output=True, text=True, timeout=120,
                             env=environment)
@@ -92,7 +92,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
-    with tempfile.TemporaryDirectory(prefix="yozora-download-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-download-") as directory:
         folder = Path(directory) / "Downloads"
         # a type that no viewer shows is saved, with the name the address gives it
         listed, log = run(binary, base + "/file.bin", directory)
@@ -138,5 +138,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_download.py yozora-render")
+        sys.exit("usage: test_core_download.py websix-render")
     main()

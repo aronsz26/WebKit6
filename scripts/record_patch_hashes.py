@@ -2,7 +2,7 @@
 
 usage: record_patch_hashes.py SOURCE [GROUP ...]
 SOURCE is a freshly unpacked tree with the files of core/darwin-sources.json and core/network-sources.json fetched into it. the groups default to
-webkit-ios, webkit-yozora, webkit-yozora-ios, webkit-yozora-dns and webkit-yozora-gcm, the order the build applies them in. a group whose dry run
+webkit-ios, webkit-websix, webkit-websix-ios, webkit-websix-dns and webkit-websix-gcm, the order the build applies them in. a group whose dry run
 fails (upstream changed a file under a hunk) stops the run with the output of patch and leaves core/patches/sources.json as it was: rebase the
 hunk, then start again from a new tree. after a good run `apply_core_patches.py` accepts the groups on a new tree, check that with a clean extraction
 """
@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-GROUPS = ["webkit-ios", "webkit-yozora", "webkit-yozora-media", "webkit-yozora-ios", "webkit-yozora-dns", "webkit-yozora-ios-proxy", "webkit-yozora-gcm", "webkit-yozora-jit", "webkit-yozora-jit-writer", "webkit-yozora-metal"]
+GROUPS = ["webkit-ios", "webkit-websix", "webkit-websix-media", "webkit-websix-ios", "webkit-websix-dns", "webkit-websix-ios-proxy", "webkit-websix-gcm", "webkit-websix-jit", "webkit-websix-jit-writer", "webkit-websix-metal"]
 
 
 def digest(path):
@@ -35,7 +35,7 @@ def main():
         dry = subprocess.run(command + ["--dry-run"], capture_output=True, text=True)
         if dry.returncode:
             sys.stderr.write(dry.stdout[-4000:] + dry.stderr[-1000:])
-            raise SystemExit(f"yozora: group {name} does not apply, sources.json is unchanged")
+            raise SystemExit(f"webkit6: group {name} does not apply, sources.json is unchanged")
         subprocess.run(command, check=True, capture_output=True)
         moved = []
         for item in items:

@@ -4,7 +4,7 @@
                      targetEventHandler->m_touchPressElementWasRemoved = false;
                  }
              }
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +            // a new finger, what the one before left behind such as a cancelled gesture is over
 +            if (RefPtr page = doc->page())
 +                page->pointerCaptureController().touchWithIdentifierWasRemoved(PointerEvent::pointerIdForTouchPoint(point));
@@ -19,7 +19,7 @@
          if (!touchTargetNode)
              continue;
          Ref document = touchTargetNode->document();
-+#if !PLATFORM(YOZORA)
++#if !PLATFORM(WEBSIX)
          if (!document->hasTouchEventHandlers())
              continue;
 +#endif
@@ -27,9 +27,9 @@
          if (!targetFrame)
              continue;
 +
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +        // the finger as a pointer. it stays with the element it came down on unless the page lets it go. the part of a gesture that scrolls
-+        // the page has no pointer events, yozora_core_touch cancels the pointer there. a cancelled pointerdown takes the mouse events of
++        // the page has no pointer events, websix_core_touch cancels the pointer there. a cancelled pointerdown takes the mouse events of
 +        // a tap but not its click, see dispatchPointerEventIfNeeded
 +        if (RefPtr page = document->page()) {
 +            auto& controller = page->pointerCaptureController();

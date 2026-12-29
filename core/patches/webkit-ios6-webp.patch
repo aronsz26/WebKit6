@@ -4,7 +4,7 @@
      RepetitionCount repetitionCount() const override;
      size_t decodeIfNeededAndGetFrameCount() const override { return m_frameCount; }
      void clearDecodedPixelDataIfNeeded(size_t) override;
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    IntSize frameSizeAtIndex(size_t, SubsamplingLevel) const override;
 +    PlatformImagePtr createFrameImageAtIndex(size_t, SubsamplingLevel, const DecodingOptions&) override;
 +    bool frameIsCompleteAtIndex(size_t) const override;
@@ -17,7 +17,7 @@
      void applyPostProcessing(size_t, WebPIDecoder*, WebPDecBuffer&, bool);
      size_t findFirstRequiredFrameToDecode(size_t, WebPDemuxer*);
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    PlatformImagePtr createScaledFrameImage(SubsamplingLevel) WTF_REQUIRES_LOCK(m_lock);
 +    bool m_scaledFrameDecoded WTF_GUARDED_BY_LOCK(m_lock) { false };
 +    bool m_scaledFrameHasAlpha WTF_GUARDED_BY_LOCK(m_lock) { true };
@@ -45,7 +45,7 @@
      {
          ASSERT(!size.isEmpty() && !isOverSize(size));
 -        RELEASE_ASSERT(setSize(size));
-+        // yozora: create() tells when there was no memory for it, a page without a picture is better than none
++        // websix: create() tells when there was no memory for it, a page without a picture is better than none
 +        setSize(size);
      }
  
@@ -116,7 +116,7 @@
      decoderBuffer.is_external_memory = 1;
 -    auto p = makeUniqueArray<uint8_t>(decoderBuffer.u.RGBA.size);
 -    decoderBuffer.u.RGBA.rgba = p.get();
-+    // yozora: a picture that is one whole frame, as nearly all are, is unpacked to where it stays. it was unpacked beside that and copied over
++    // websix: a picture that is one whole frame, as nearly all are, is unpacked to where it stays. it was unpacked beside that and copied over
 +    // point by point, with twice the memory for the time. and one there is no memory for is left out, that ended the app
 +    bool direct = !frameIndex && m_premultiplyAlpha && !webpFrame.x_offset && !webpFrame.y_offset && buffer.backingStore() && size() == IntSize(webpFrame.width, webpFrame.height);
 +    MallocPtr<uint8_t> p;
@@ -166,7 +166,7 @@
      WebPDemuxDelete(demuxer);
 +}
 +
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +// a still picture is unpacked at the size it is shown, as jpegs are. wetter.at shows one of 8192 by 4096 in a box of 152 points: that was 128 MB,
 +// and an iphone 4s ended the app
 +IntSize WEBPImageDecoder::frameSizeAtIndex(size_t, SubsamplingLevel level) const

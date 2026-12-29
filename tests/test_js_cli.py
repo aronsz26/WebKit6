@@ -14,7 +14,7 @@ def main():
     features = run(binary, Path(__file__).parent / "js/features.js")
     assert features.returncode == 0, features.stderr.decode(errors="replace")
     assert features.stdout == b"features passed\n", features.stdout
-    with tempfile.TemporaryDirectory(prefix="yozora-js-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-js-") as directory:
         source = Path(directory) / "input.js"
         cases = [
             (b"1 + 2", 0, b"3\n", b""),

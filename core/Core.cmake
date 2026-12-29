@@ -1,148 +1,148 @@
-function(yozora_add_core)
-    get_filename_component(yozora_root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." ABSOLUTE)
-    add_library(YozoraCore STATIC
-        "${yozora_root}/core/core/yozora_core.cpp"
-        "${yozora_root}/core/core/YozoraCoreThread.cpp"
-        "${yozora_root}/core/core/YozoraRaster.cpp"
-        "${yozora_root}/core/core/YozoraSurfacePool.cpp"
-        "${yozora_root}/core/core/yozora_scene_animation.c"
-        "${yozora_root}/core/core/YozoraPageClient.cpp"
-        "${yozora_root}/core/core/YozoraGamepad.cpp"
-        "${yozora_root}/core/core/YozoraLoaderStrategy.cpp"
-        "${yozora_root}/core/core/YozoraHttpCache.cpp"
-        "${yozora_root}/core/core/YozoraCookies.cpp"
-        "${yozora_root}/core/core/YozoraStorage.cpp"
-        "${yozora_root}/core/core/YozoraMedia.cpp"
-        "${yozora_root}/core/core/YozoraMediaSource.cpp"
-        "${yozora_root}/core/core/YozoraWebSocketChannel.cpp"
-        "${yozora_root}/core/core/YozoraDownloads.cpp"
-        "${yozora_root}/core/core/YozoraIDB.cpp"
-        "${yozora_root}/core/core/YozoraCacheStorage.cpp"
-        "${yozora_root}/core/core/YozoraControls.cpp"
-        "${yozora_root}/core/core/YozoraGeolocation.cpp"
-        "${yozora_root}/core/core/YozoraNotifications.cpp"
-        "${yozora_root}/core/core/YozoraSites.cpp"
-        "${yozora_root}/core/core/YozoraAdblock.cpp"
-        "${yozora_root}/core/core/YozoraScriptLimits.cpp"
-        "${yozora_root}/core/core/YozoraTranslate.cpp"
-        "${yozora_root}/core/core/YozoraPageTools.cpp"
-        "${yozora_root}/core/core/YozoraUserscripts.cpp"
-        "${yozora_root}/core/yozora_font_unpack.c"
-        "${yozora_root}/core/yozora_types.c"
-        "${yozora_root}/core/yozora_navigation.c"
+function(websix_add_core)
+    get_filename_component(websix_root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." ABSOLUTE)
+    add_library(WebSixCore STATIC
+        "${websix_root}/core/core/websix_core.cpp"
+        "${websix_root}/core/core/WebSixCoreThread.cpp"
+        "${websix_root}/core/core/WebSixRaster.cpp"
+        "${websix_root}/core/core/WebSixSurfacePool.cpp"
+        "${websix_root}/core/core/websix_scene_animation.c"
+        "${websix_root}/core/core/WebSixPageClient.cpp"
+        "${websix_root}/core/core/WebSixGamepad.cpp"
+        "${websix_root}/core/core/WebSixLoaderStrategy.cpp"
+        "${websix_root}/core/core/WebSixHttpCache.cpp"
+        "${websix_root}/core/core/WebSixCookies.cpp"
+        "${websix_root}/core/core/WebSixStorage.cpp"
+        "${websix_root}/core/core/WebSixMedia.cpp"
+        "${websix_root}/core/core/WebSixMediaSource.cpp"
+        "${websix_root}/core/core/WebSixWebSocketChannel.cpp"
+        "${websix_root}/core/core/WebSixDownloads.cpp"
+        "${websix_root}/core/core/WebSixIDB.cpp"
+        "${websix_root}/core/core/WebSixCacheStorage.cpp"
+        "${websix_root}/core/core/WebSixControls.cpp"
+        "${websix_root}/core/core/WebSixGeolocation.cpp"
+        "${websix_root}/core/core/WebSixNotifications.cpp"
+        "${websix_root}/core/core/WebSixSites.cpp"
+        "${websix_root}/core/core/WebSixAdblock.cpp"
+        "${websix_root}/core/core/WebSixScriptLimits.cpp"
+        "${websix_root}/core/core/WebSixTranslate.cpp"
+        "${websix_root}/core/core/WebSixPageTools.cpp"
+        "${websix_root}/core/core/WebSixUserscripts.cpp"
+        "${websix_root}/core/websix_font_unpack.c"
+        "${websix_root}/core/websix_types.c"
+        "${websix_root}/core/websix_navigation.c"
        
-        "${yozora_root}/core/yozora_address.c"
-        "${yozora_root}/core/yozora_useragent.c"
-        "${yozora_root}/core/yozora_userscript.c"
-        "${yozora_root}/core/yozora_userscripts.c"
-        "${yozora_root}/core/yozora_pagesave.c"
-        "${yozora_root}/core/yozora_dns.c"
-        "${yozora_root}/core/yozora_signin.c"
-        "${yozora_root}/core/yozora_icon_environment.c"
-        "${yozora_root}/core/yozora_accent.c"
-        "${yozora_root}/core/yozora_playlist.c"
-        "${yozora_root}/core/yozora_icons.c"
-        "${yozora_root}/core/yozora_mp4.c"
-        "${yozora_root}/core/yozora_ts.c"
-        "${yozora_root}/core/yozora_hls.c"
-        "${yozora_root}/core/yozora_log.c"
-        "${yozora_root}/core/yozora_stream_proxy.c"
-        "${yozora_root}/core/yozora_blocklist.c"
-        "${yozora_root}/core/yozora_filter.c"
-        "${yozora_root}/core/yozora_sitegrants.c"
-        "${yozora_root}/core/yozora_budget.c"
-        "${yozora_root}/core/yozora_httpcache.c"
-        "${yozora_root}/core/yozora_keys.c"
-        "${yozora_root}/core/yozora_motion.c"
-        "${yozora_root}/core/yozora_zoom.c" "${yozora_root}/core/yozora_debug.c" "${yozora_root}/core/yozora_translate.c" "${yozora_root}/core/yozora_transfer.c" "${yozora_root}/core/yozora_color.c" "${yozora_root}/core/yozora_render_plan.c" "${yozora_root}/core/yozora_signin.c")
-    set_source_files_properties("${yozora_root}/core/yozora_font_unpack.c" PROPERTIES INCLUDE_DIRECTORIES "${FREETYPE_INCLUDE_DIR_ft2build}")
+        "${websix_root}/core/websix_address.c"
+        "${websix_root}/core/websix_useragent.c"
+        "${websix_root}/core/websix_userscript.c"
+        "${websix_root}/core/websix_userscripts.c"
+        "${websix_root}/core/websix_pagesave.c"
+        "${websix_root}/core/websix_dns.c"
+        "${websix_root}/core/websix_signin.c"
+        "${websix_root}/core/websix_icon_environment.c"
+        "${websix_root}/core/websix_accent.c"
+        "${websix_root}/core/websix_playlist.c"
+        "${websix_root}/core/websix_icons.c"
+        "${websix_root}/core/websix_mp4.c"
+        "${websix_root}/core/websix_ts.c"
+        "${websix_root}/core/websix_hls.c"
+        "${websix_root}/core/websix_log.c"
+        "${websix_root}/core/websix_stream_proxy.c"
+        "${websix_root}/core/websix_blocklist.c"
+        "${websix_root}/core/websix_filter.c"
+        "${websix_root}/core/websix_sitegrants.c"
+        "${websix_root}/core/websix_budget.c"
+        "${websix_root}/core/websix_httpcache.c"
+        "${websix_root}/core/websix_keys.c"
+        "${websix_root}/core/websix_motion.c"
+        "${websix_root}/core/websix_zoom.c" "${websix_root}/core/websix_debug.c" "${websix_root}/core/websix_translate.c" "${websix_root}/core/websix_transfer.c" "${websix_root}/core/websix_color.c" "${websix_root}/core/websix_render_plan.c" "${websix_root}/core/websix_signin.c")
+    set_source_files_properties("${websix_root}/core/websix_font_unpack.c" PROPERTIES INCLUDE_DIRECTORIES "${FREETYPE_INCLUDE_DIR_ft2build}")
     if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
-        target_include_directories(YozoraCore PRIVATE "${yozora_root}/core/darwin")
-        target_compile_definitions(YozoraCore PRIVATE $<$<COMPILE_LANGUAGE:C>:YOZORA_DARWIN=1>)
+        target_include_directories(WebSixCore PRIVATE "${websix_root}/core/darwin")
+        target_compile_definitions(WebSixCore PRIVATE $<$<COMPILE_LANGUAGE:C>:WEBSIX_DARWIN=1>)
     endif ()
     if (CMAKE_SYSTEM_NAME STREQUAL "iOS" AND CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
-        target_sources(YozoraCore PRIVATE "${yozora_root}/core/core/YozoraMetal.mm")
-        target_include_directories(YozoraCore PRIVATE "${CMAKE_SOURCE_DIR}/Source/ThirdParty/skia")
-        set_source_files_properties("${yozora_root}/core/core/YozoraMetal.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-        target_link_libraries(YozoraCore PUBLIC "-weak_framework Metal" "-weak_framework IOSurface")
+        target_sources(WebSixCore PRIVATE "${websix_root}/core/core/WebSixMetal.mm")
+        target_include_directories(WebSixCore PRIVATE "${CMAKE_SOURCE_DIR}/Source/ThirdParty/skia")
+        set_source_files_properties("${websix_root}/core/core/WebSixMetal.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+        target_link_libraries(WebSixCore PUBLIC "-weak_framework Metal" "-weak_framework IOSurface")
     endif ()
     # glibc 2.43 declares memchr and strchr with _Generic, which -pedantic reports in C99 mode on the host
-    set_source_files_properties("${yozora_root}/core/yozora_types.c" "${yozora_root}/core/yozora_navigation.c"
-        "${yozora_root}/core/yozora_address.c" "${yozora_root}/core/yozora_useragent.c" "${yozora_root}/core/yozora_userscript.c" "${yozora_root}/core/yozora_userscripts.c" "${yozora_root}/core/yozora_pagesave.c" "${yozora_root}/core/yozora_dns.c" "${yozora_root}/core/yozora_accent.c" "${yozora_root}/core/yozora_playlist.c" "${yozora_root}/core/yozora_icons.c" "${yozora_root}/core/yozora_mp4.c" "${yozora_root}/core/yozora_ts.c" "${yozora_root}/core/yozora_hls.c" "${yozora_root}/core/yozora_log.c" "${yozora_root}/core/yozora_stream_proxy.c" "${yozora_root}/core/yozora_blocklist.c" "${yozora_root}/core/yozora_filter.c" "${yozora_root}/core/yozora_sitegrants.c" "${yozora_root}/core/yozora_budget.c" "${yozora_root}/core/yozora_httpcache.c" "${yozora_root}/core/yozora_keys.c" "${yozora_root}/core/yozora_motion.c" "${yozora_root}/core/yozora_zoom.c" "${yozora_root}/core/yozora_debug.c" "${yozora_root}/core/yozora_translate.c" "${yozora_root}/core/yozora_transfer.c" "${yozora_root}/core/yozora_color.c" "${yozora_root}/core/yozora_render_plan.c" "${yozora_root}/core/yozora_signin.c" "${yozora_root}/core/yozora_icon_environment.c" PROPERTIES COMPILE_OPTIONS "-std=c99;-Wall;-Wextra;-Werror;-pedantic;-Wno-c11-extensions")
+    set_source_files_properties("${websix_root}/core/websix_types.c" "${websix_root}/core/websix_navigation.c"
+        "${websix_root}/core/websix_address.c" "${websix_root}/core/websix_useragent.c" "${websix_root}/core/websix_userscript.c" "${websix_root}/core/websix_userscripts.c" "${websix_root}/core/websix_pagesave.c" "${websix_root}/core/websix_dns.c" "${websix_root}/core/websix_accent.c" "${websix_root}/core/websix_playlist.c" "${websix_root}/core/websix_icons.c" "${websix_root}/core/websix_mp4.c" "${websix_root}/core/websix_ts.c" "${websix_root}/core/websix_hls.c" "${websix_root}/core/websix_log.c" "${websix_root}/core/websix_stream_proxy.c" "${websix_root}/core/websix_blocklist.c" "${websix_root}/core/websix_filter.c" "${websix_root}/core/websix_sitegrants.c" "${websix_root}/core/websix_budget.c" "${websix_root}/core/websix_httpcache.c" "${websix_root}/core/websix_keys.c" "${websix_root}/core/websix_motion.c" "${websix_root}/core/websix_zoom.c" "${websix_root}/core/websix_debug.c" "${websix_root}/core/websix_translate.c" "${websix_root}/core/websix_transfer.c" "${websix_root}/core/websix_color.c" "${websix_root}/core/websix_render_plan.c" "${websix_root}/core/websix_signin.c" "${websix_root}/core/websix_icon_environment.c" PROPERTIES COMPILE_OPTIONS "-std=c99;-Wall;-Wextra;-Werror;-pedantic;-Wno-c11-extensions")
     if (NOT ENABLE_WEBASSEMBLY)
         # JavaScriptCore has no WebAssembly on armv7 (nor in the host trees), core/wasm answers for it and
-        # core/core/yozora_wasm_api.js is the page api. the arm64 slice built with YOZORA_WASM=ON keeps the
+        # core/core/websix_wasm_api.js is the page api. the arm64 slice built with WEBSIX_WASM=ON keeps the
         # one of JavaScriptCore
-        target_sources(YozoraCore PRIVATE
-            "${yozora_root}/core/core/YozoraWasm.cpp"
-            "${yozora_root}/core/wasm/yozora_wasm_module.c"
-            "${yozora_root}/core/wasm/yozora_wasm_run.c")
-        set_source_files_properties("${yozora_root}/core/wasm/yozora_wasm_module.c" "${yozora_root}/core/wasm/yozora_wasm_run.c"
+        target_sources(WebSixCore PRIVATE
+            "${websix_root}/core/core/WebSixWasm.cpp"
+            "${websix_root}/core/wasm/websix_wasm_module.c"
+            "${websix_root}/core/wasm/websix_wasm_run.c")
+        set_source_files_properties("${websix_root}/core/wasm/websix_wasm_module.c" "${websix_root}/core/wasm/websix_wasm_run.c"
             PROPERTIES COMPILE_OPTIONS "-std=c99;-Wall;-Wextra;-Werror;-pedantic;-Wno-c11-extensions")
-        file(READ "${yozora_root}/core/core/yozora_wasm_api.js" yozora_wasm_api_js)
-        file(WRITE "${CMAKE_BINARY_DIR}/yozora_wasm_api_script.inc" "R\"YZJS(${yozora_wasm_api_js})YZJS\"")
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${yozora_root}/core/core/yozora_wasm_api.js")
-        set(yozora_wasm_engine ON)
+        file(READ "${websix_root}/core/core/websix_wasm_api.js" websix_wasm_api_js)
+        file(WRITE "${CMAKE_BINARY_DIR}/websix_wasm_api_script.inc" "R\"W6JS(${websix_wasm_api_js})W6JS\"")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${websix_root}/core/core/websix_wasm_api.js")
+        set(websix_wasm_engine ON)
     endif ()
-    # the translation library is a javascript file, read at configure time into a raw string literal that YozoraTranslate.cpp includes
-    file(READ "${yozora_root}/core/core/yozora_translate.js" yozora_translate_js)
-    file(WRITE "${CMAKE_BINARY_DIR}/yozora_translate_script.inc" "R\"YZJS(${yozora_translate_js})YZJS\"")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${yozora_root}/core/core/yozora_translate.js")
-    # reader mode and saving a page: Readability (Apache 2.0, core/core/yozora_readability.js) and the two scripts that use it, the same way
-    foreach (yozora_tool_script readability reader snapshot gamepad)
-        file(READ "${yozora_root}/core/core/yozora_${yozora_tool_script}.js" yozora_tool_js)
-        file(WRITE "${CMAKE_BINARY_DIR}/yozora_${yozora_tool_script}_script.inc" "R\"YZJS(${yozora_tool_js})YZJS\"")
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${yozora_root}/core/core/yozora_${yozora_tool_script}.js")
+    # the translation library is a javascript file, read at configure time into a raw string literal that WebSixTranslate.cpp includes
+    file(READ "${websix_root}/core/core/websix_translate.js" websix_translate_js)
+    file(WRITE "${CMAKE_BINARY_DIR}/websix_translate_script.inc" "R\"W6JS(${websix_translate_js})W6JS\"")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${websix_root}/core/core/websix_translate.js")
+    # reader mode and saving a page: Readability (Apache 2.0, core/core/websix_readability.js) and the two scripts that use it, the same way
+    foreach (websix_tool_script readability reader snapshot gamepad)
+        file(READ "${websix_root}/core/core/websix_${websix_tool_script}.js" websix_tool_js)
+        file(WRITE "${CMAKE_BINARY_DIR}/websix_${websix_tool_script}_script.inc" "R\"W6JS(${websix_tool_js})W6JS\"")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${websix_root}/core/core/websix_${websix_tool_script}.js")
     endforeach ()
-    get_target_property(yozora_includes WebCore INCLUDE_DIRECTORIES)
-    target_include_directories(YozoraCore PRIVATE ${yozora_includes}
-        "${CMAKE_BINARY_DIR}" "${YOZORA_WEBCORE_ROOT}"
+    get_target_property(websix_includes WebCore INCLUDE_DIRECTORIES)
+    target_include_directories(WebSixCore PRIVATE ${websix_includes}
+        "${CMAKE_BINARY_DIR}" "${WEBSIX_WEBCORE_ROOT}"
         "${JavaScriptCore_FRAMEWORK_HEADERS_DIR}" "${JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS_DIR}"
         "${WebCore_PRIVATE_FRAMEWORK_HEADERS_DIR}"
         "${Skia_FRAMEWORK_HEADERS_DIR}/top" "${Skia_FRAMEWORK_HEADERS_DIR}/mod")
-    target_include_directories(YozoraCore PUBLIC "${yozora_root}/core/core" "${yozora_root}/core")
-    if (yozora_wasm_engine)
-        target_include_directories(YozoraCore PRIVATE "${yozora_root}/core/wasm")
-        target_compile_definitions(YozoraCore PRIVATE YOZORA_WASM_ENGINE=1)
+    target_include_directories(WebSixCore PUBLIC "${websix_root}/core/core" "${websix_root}/core")
+    if (websix_wasm_engine)
+        target_include_directories(WebSixCore PRIVATE "${websix_root}/core/wasm")
+        target_compile_definitions(WebSixCore PRIVATE WEBSIX_WASM_ENGINE=1)
     endif ()
-    target_link_libraries(YozoraCore PUBLIC SQLite3::SQLite3)
-    set(YozoraCore_FRAMEWORKS WebCore JavaScriptCore PAL WTF bmalloc)
-    _WEBKIT_TARGET_LINK_FRAMEWORK(YozoraCore)
-    target_link_libraries(YozoraCore PUBLIC ${YozoraCore_PRIVATE_LIBRARIES})
+    target_link_libraries(WebSixCore PUBLIC SQLite3::SQLite3)
+    set(WebSixCore_FRAMEWORKS WebCore JavaScriptCore PAL WTF bmalloc)
+    _WEBKIT_TARGET_LINK_FRAMEWORK(WebSixCore)
+    target_link_libraries(WebSixCore PUBLIC ${WebSixCore_PRIVATE_LIBRARIES})
     if (NOT APPLE)
-        # WebCore calls the DNS configuration in YozoraCore, which GNU ld otherwise passes before that reference
-        target_link_libraries(YozoraCore INTERFACE "$<TARGET_FILE:YozoraCore>")
+        # WebCore calls the DNS configuration in WebSixCore, which GNU ld otherwise passes before that reference
+        target_link_libraries(WebSixCore INTERFACE "$<TARGET_FILE:WebSixCore>")
     endif ()
     if (APPLE AND ENABLE_WEB_AUDIO)
         # AudioOutputDarwin.cpp plays through an AudioQueue and AudioDecodeDarwin.cpp reads files with
         # ExtAudioFile, every executable that links the core needs them
-        target_link_libraries(YozoraCore PUBLIC "-framework AudioToolbox")
+        target_link_libraries(WebSixCore PUBLIC "-framework AudioToolbox")
     endif ()
-    add_executable(yozora-render "${yozora_root}/tools/yozora_render.cpp")
-    target_link_libraries(yozora-render PRIVATE YozoraCore Skia::Skia)
-    target_include_directories(yozora-render SYSTEM PRIVATE "${Skia_FRAMEWORK_HEADERS_DIR}/top" "${Skia_FRAMEWORK_HEADERS_DIR}/mod")
+    add_executable(websix-render "${websix_root}/tools/websix_render.cpp")
+    target_link_libraries(websix-render PRIVATE WebSixCore Skia::Skia)
+    target_include_directories(websix-render SYSTEM PRIVATE "${Skia_FRAMEWORK_HEADERS_DIR}/top" "${Skia_FRAMEWORK_HEADERS_DIR}/mod")
     if (NOT APPLE)
-        add_executable(yozora-lazy-scene-tests "${yozora_root}/tests/test_lazy_scene.cpp")
-        target_link_libraries(yozora-lazy-scene-tests PRIVATE YozoraCore)
-        add_executable(yozora-scene-tests "${yozora_root}/tests/test_scene_raster.cpp")
-        target_link_libraries(yozora-scene-tests PRIVATE YozoraCore Skia::Skia)
-        target_include_directories(yozora-scene-tests PRIVATE "${YOZORA_WEBCORE_ROOT}"
+        add_executable(websix-lazy-scene-tests "${websix_root}/tests/test_lazy_scene.cpp")
+        target_link_libraries(websix-lazy-scene-tests PRIVATE WebSixCore)
+        add_executable(websix-scene-tests "${websix_root}/tests/test_scene_raster.cpp")
+        target_link_libraries(websix-scene-tests PRIVATE WebSixCore Skia::Skia)
+        target_include_directories(websix-scene-tests PRIVATE "${WEBSIX_WEBCORE_ROOT}"
             "${Skia_FRAMEWORK_HEADERS_DIR}/top" "${Skia_FRAMEWORK_HEADERS_DIR}/mod")
-        target_compile_options(yozora-scene-tests PRIVATE -UNDEBUG)
-        add_executable(yozora-scroll-tests "${yozora_root}/tests/test_core_scroll.cpp")
-        target_link_libraries(yozora-scroll-tests PRIVATE YozoraCore)
-        target_include_directories(yozora-scroll-tests PRIVATE ${yozora_includes}
-            "${CMAKE_BINARY_DIR}" "${YOZORA_WEBCORE_ROOT}")
-        add_executable(yozora-memory-tests "${yozora_root}/tests/test_core_memory.cpp")
-        target_link_libraries(yozora-memory-tests PRIVATE YozoraCore)
-        target_include_directories(yozora-memory-tests PRIVATE ${yozora_includes}
-            "${CMAKE_BINARY_DIR}" "${YOZORA_WEBCORE_ROOT}")
-        target_compile_options(yozora-memory-tests PRIVATE -UNDEBUG)
+        target_compile_options(websix-scene-tests PRIVATE -UNDEBUG)
+        add_executable(websix-scroll-tests "${websix_root}/tests/test_core_scroll.cpp")
+        target_link_libraries(websix-scroll-tests PRIVATE WebSixCore)
+        target_include_directories(websix-scroll-tests PRIVATE ${websix_includes}
+            "${CMAKE_BINARY_DIR}" "${WEBSIX_WEBCORE_ROOT}")
+        add_executable(websix-memory-tests "${websix_root}/tests/test_core_memory.cpp")
+        target_link_libraries(websix-memory-tests PRIVATE WebSixCore)
+        target_include_directories(websix-memory-tests PRIVATE ${websix_includes}
+            "${CMAKE_BINARY_DIR}" "${WEBSIX_WEBCORE_ROOT}")
+        target_compile_options(websix-memory-tests PRIVATE -UNDEBUG)
     endif ()
     if (APPLE)
-        target_link_options(yozora-render PRIVATE "LINKER:-dead_strip")
+        target_link_options(websix-render PRIVATE "LINKER:-dead_strip")
     else ()
-        target_link_options(yozora-render PRIVATE "LINKER:--gc-sections")
+        target_link_options(websix-render PRIVATE "LINKER:--gc-sections")
     endif ()
 endfunction()
-cmake_language(DEFER CALL yozora_add_core)
+cmake_language(DEFER CALL websix_add_core)

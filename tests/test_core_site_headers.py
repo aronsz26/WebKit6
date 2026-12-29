@@ -18,7 +18,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         agent = self.headers.get("User-Agent", "")
         self.server.requests.append((self.path, agent))
-        self.server.custom.append((self.path, self.headers.get("X-Yozora-Test")))
+        self.server.custom.append((self.path, self.headers.get("X-WebSix-Test")))
         self.server.auth.append((self.path, self.headers.get("Authorization")))
         if self.path == "/redirect":
             self.send_response(302)
@@ -83,9 +83,9 @@ with tempfile.TemporaryDirectory() as directory:
         first.other = f"https://localhost:{second.server_port}"
         second.other = origin
         first.destination = first.other + "/landing"
-        agent = "Yozora-Site-Test/1"
-        environment = dict(os.environ, YOZORA_RENDER_HEADER_ORIGIN=origin,
-                           YOZORA_RENDER_HEADER_NAME="User-Agent", YOZORA_RENDER_HEADER_VALUE=agent)
+        agent = "WebSix-Site-Test/1"
+        environment = dict(os.environ, WEBSIX_RENDER_HEADER_ORIGIN=origin,
+                           WEBSIX_RENDER_HEADER_NAME="User-Agent", WEBSIX_RENDER_HEADER_VALUE=agent)
 
         def run(path, **overrides):
             return subprocess.run([sys.argv[1], str(ROOT / "app/fonts"), str(cert), origin + path,
@@ -97,9 +97,9 @@ with tempfile.TemporaryDirectory() as directory:
             assert isolated.returncode == 0 and "title isolated true" in isolated.stderr, isolated.stderr
             locks = run("/locks")
             assert locks.returncode == 0 and "title save lock released" in locks.stderr, locks.stderr
-            pad = run("/pad", YOZORA_RENDER_GAMEPAD="1")
+            pad = run("/pad", WEBSIX_RENDER_GAMEPAD="1")
             assert pad.returncode == 0 and "title pad -0.5 true" in pad.stderr, pad.stderr
-            desktop = run("/desktop", YOZORA_RENDER_DESKTOP="1", YOZORA_RENDER_HEADER_DISABLED="1")
+            desktop = run("/desktop", WEBSIX_RENDER_DESKTOP="1", WEBSIX_RENDER_HEADER_DISABLED="1")
             ua = first.requests[-1][1]
             assert "Macintosh" in ua and "Mobile/" not in ua and "title MacIntel true" in desktop.stderr, desktop.stderr
             direct = run("/")
@@ -108,31 +108,31 @@ with tempfile.TemporaryDirectory() as directory:
             assert redirect.returncode == 0, redirect.stderr
             assert ("/", agent) in first.requests and ("/redirect", agent) in first.requests, first.requests
             assert any(path == "/landing" and value and agent not in value for path, value in second.requests), second.requests
-            custom = run("/custom", YOZORA_RENDER_HEADER_NAME="X-Yozora-Test", YOZORA_RENDER_HEADER_VALUE="scope")
+            custom = run("/custom", WEBSIX_RENDER_HEADER_NAME="X-WebSix-Test", WEBSIX_RENDER_HEADER_VALUE="scope")
             assert custom.returncode == 0 and ("/echo", "scope") in first.custom, (first.custom, custom.stderr)
-            global_agent = "Yozora-Global-Test/1"
-            scoped = run("/redirect", YOZORA_RENDER_GLOBAL_AGENT=global_agent)
+            global_agent = "WebSix-Global-Test/1"
+            scoped = run("/redirect", WEBSIX_RENDER_GLOBAL_AGENT=global_agent)
             assert scoped.returncode == 0 and f"title {global_agent}" in scoped.stderr, scoped.stderr
             assert first.requests[-1] == ("/redirect", agent), first.requests
             assert second.requests[-1] == ("/landing", global_agent), second.requests
-            disabled = run("/", YOZORA_RENDER_GLOBAL_AGENT=global_agent, YOZORA_RENDER_HEADER_DISABLED="1")
+            disabled = run("/", WEBSIX_RENDER_GLOBAL_AGENT=global_agent, WEBSIX_RENDER_HEADER_DISABLED="1")
             assert disabled.returncode == 0 and f"title {global_agent}" in disabled.stderr, disabled.stderr
             assert first.requests[-1] == ("/", global_agent), first.requests
 
-            auth = run("/custom", YOZORA_RENDER_HEADER_NAME="Authorization", YOZORA_RENDER_HEADER_VALUE="Bearer test")
+            auth = run("/custom", WEBSIX_RENDER_HEADER_NAME="Authorization", WEBSIX_RENDER_HEADER_VALUE="Bearer test")
             assert auth.returncode == 0 and ("/echo", "Bearer test") in first.auth, (first.auth, auth.stderr)
-            redirected_auth = run("/redirect", YOZORA_RENDER_HEADER_NAME="Authorization", YOZORA_RENDER_HEADER_VALUE="Bearer test")
+            redirected_auth = run("/redirect", WEBSIX_RENDER_HEADER_NAME="Authorization", WEBSIX_RENDER_HEADER_VALUE="Bearer test")
             assert redirected_auth.returncode == 0 and second.auth[-1] == ("/landing", None), second.auth
 
-            frame = run("/iframe", YOZORA_RENDER_HEADER_NAME="Authorization", YOZORA_RENDER_HEADER_VALUE="Bearer test")
+            frame = run("/iframe", WEBSIX_RENDER_HEADER_NAME="Authorization", WEBSIX_RENDER_HEADER_VALUE="Bearer test")
             assert frame.returncode == 0 and ("/from-frame", None) in first.auth, (first.auth, frame.stderr)
 
-            for overrides in ({"YOZORA_RENDER_HEADER_NAME": "Cookie"},
-                              {"YOZORA_RENDER_HEADER_NAME": "Authorization", "YOZORA_RENDER_HEADER_ORIGIN": ""},
-                              {"YOZORA_RENDER_HEADER_NAME": "user-agent", "YOZORA_RENDER_HEADER_ORIGIN": "",
-                               "YOZORA_RENDER_GLOBAL_AGENT": global_agent},
-                              {"YOZORA_RENDER_HEADER_VALUE": "unsafe\r\nX-Test: injected"},
-                              {"YOZORA_RENDER_HEADER_ORIGIN": origin + "/path"}):
+            for overrides in ({"WEBSIX_RENDER_HEADER_NAME": "Cookie"},
+                              {"WEBSIX_RENDER_HEADER_NAME": "Authorization", "WEBSIX_RENDER_HEADER_ORIGIN": ""},
+                              {"WEBSIX_RENDER_HEADER_NAME": "user-agent", "WEBSIX_RENDER_HEADER_ORIGIN": "",
+                               "WEBSIX_RENDER_GLOBAL_AGENT": global_agent},
+                              {"WEBSIX_RENDER_HEADER_VALUE": "unsafe\r\nX-Test: injected"},
+                              {"WEBSIX_RENDER_HEADER_ORIGIN": origin + "/path"}):
                 result = run("/", **overrides)
                 assert result.returncode == 2 and "site header refused" in result.stderr, result.stderr
         finally:

@@ -12,11 +12,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import archive_symbols  # noqa: E402
 
 UUID = "B06E8A54-E2A5-3980-8C94-C54F9CB62762"
-MAP = """# Path: build/armv7/Yozora
+MAP = """# Path: build/armv7/WebSix
 # Arch: armv7
 # Symbols:
 # Address\tSize    \tFile  Name
-0x00016A40\t0x000002F0\t[  1] -[YZAppDelegate application:didFinishLaunchingWithOptions:]
+0x00016A40\t0x000002F0\t[  1] -[W6AppDelegate application:didFinishLaunchingWithOptions:]
 0x00020000\t0x00000100\t[  2] _first_function
 0x00020100\t0x00000200\t[  2] _second_function
 0x00030000\t0x00000010\t[  3] _far_away
@@ -27,7 +27,7 @@ MAP = """# Path: build/armv7/Yozora
 
 
 def report(frames, uuid=UUID):
-    header = {"bug_type": "109", "os_version": "iPhone OS 10.3.3 (14G60)", "app_name": "Yozora", "app_version": "1.3.0-stable", "slice_uuid": uuid.lower()}
+    header = {"bug_type": "109", "os_version": "iPhone OS 10.3.3 (14G60)", "app_name": "WebSix", "app_version": "1.3.0-stable", "slice_uuid": uuid.lower()}
     lines = [json.dumps(header), "Incident Identifier: x", "Hardware Model:      iPad3,4", "Exception Type:  EXC_BAD_ACCESS (SIGSEGV)",
              "Exception Subtype: KERN_INVALID_ADDRESS at 0x00000064", "", "Thread 0 name:  Dispatch queue: com.apple.main-thread", "Thread 0:",
              "0   libsystem_kernel.dylib        \t0x1b7a8900 0x1b7a8000 + 2304", "", "Thread 1 Crashed:"]
@@ -39,7 +39,7 @@ def report(frames, uuid=UUID):
 def run_tool(directory, text, symbols):
     path = Path(directory) / "report.ips"
     path.write_text(text)
-    return subprocess.run([sys.executable, "-B", str(ROOT / "tools/yozora_ips.py"), str(path), str(symbols)], capture_output=True, text=True)
+    return subprocess.run([sys.executable, "-B", str(ROOT / "tools/websix_ips.py"), str(path), str(symbols)], capture_output=True, text=True)
 
 
 def mach_o(uuid_bytes):
@@ -62,9 +62,9 @@ def main():
         (symbols / (UUID + ".map")).write_text(MAP)
         # offset 0x1C000 from the load address is 0x20000 in the map, a return address is looked up two bytes earlier
         frames = ["0   ???                           \t0x7aad1362 0 + 2058163042",
-                  "1   Yozora                        \t0x02aaa544 0x9c000 + %d" % (0x20010 - 0x4000 + 2),
-                  "2   Yozora                        \t0x02aaa544 0x9c000 + %d" % (0x20120 - 0x4000),
-                  "3   Yozora                        \t0x02aaa544 0x9c000 + %d" % (0x30500 - 0x4000),
+                  "1   WebSix                        \t0x02aaa544 0x9c000 + %d" % (0x20010 - 0x4000 + 2),
+                  "2   WebSix                        \t0x02aaa544 0x9c000 + %d" % (0x20120 - 0x4000),
+                  "3   WebSix                        \t0x02aaa544 0x9c000 + %d" % (0x30500 - 0x4000),
                   "4   libsystem_pthread.dylib       \t0x1b87493a 0x1b871000 + 14650"]
         result = run_tool(directory, report(frames), symbols)
         check(result.returncode == 0, "the reader failed: %s" % result.stderr)
@@ -86,7 +86,7 @@ def main():
         check(bad.returncode != 0, "text that is no report was accepted")
 
         raw = bytes.fromhex("B06E8A54E2A539808C94C54F9CB62762")
-        binary = Path(directory) / "Yozora"
+        binary = Path(directory) / "WebSix"
         binary.write_bytes(mach_o(raw))
         check(archive_symbols.binary_uuid(binary) == UUID, "the uuid of a mach-o file was read wrong")
         binary.write_bytes(b"\xca\xfe\xba\xbe" + b"\0" * 60)

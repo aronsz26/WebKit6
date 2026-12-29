@@ -3,8 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "yozora_mp4.h"
-#include "yozora_ts.h"
+#include "websix_mp4.h"
+#include "websix_ts.h"
 
 static int failures;
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "test_mp4_ts: %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; } } while (0)
@@ -202,7 +202,7 @@ static void build_segment(bytes *b, int64_t video_start, int64_t audio_start, in
 typedef struct {
     int inits;
     unsigned tracks;
-    yozora_mp4_track track[YOZORA_MP4_MAX_TRACKS];
+    websix_mp4_track track[WEBSIX_MP4_MAX_TRACKS];
     int video_count, audio_count;
     int64_t video_dts[8], video_pts[8], audio_dts[8];
     int video_sync[8];
@@ -213,7 +213,7 @@ typedef struct {
     int seen;
 } capture;
 
-static int on_init(void *context, const yozora_mp4_track *tracks, unsigned count)
+static int on_init(void *context, const websix_mp4_track *tracks, unsigned count)
 {
     capture *c = context;
     ++c->inits;
@@ -222,13 +222,13 @@ static int on_init(void *context, const yozora_mp4_track *tracks, unsigned count
     return 0;
 }
 
-static int on_sample(void *context, const yozora_mp4_track *track, const yozora_mp4_sample *sample)
+static int on_sample(void *context, const websix_mp4_track *track, const websix_mp4_sample *sample)
 {
     capture *c = context;
     ++c->seen;
     if (c->abort_after && c->seen >= c->abort_after)
         return 1;
-    if (track->kind == YOZORA_MP4_TRACK_VIDEO) {
+    if (track->kind == WEBSIX_MP4_TRACK_VIDEO) {
         int i = c->video_count++;
         c->video_dts[i] = sample->dts;
         c->video_pts[i] = sample->pts;
@@ -247,19 +247,19 @@ static int on_sample(void *context, const yozora_mp4_track *track, const yozora_
 }
 
 typedef struct {
-    uint8_t packets[256][YOZORA_TS_PACKET];
+    uint8_t packets[256][WEBSIX_TS_PACKET];
     int count;
     int fail_at;
 } ts_out;
 
-static int ts_sink(void *context, const uint8_t packet[YOZORA_TS_PACKET])
+static int ts_sink(void *context, const uint8_t packet[WEBSIX_TS_PACKET])
 {
     ts_out *o = context;
     if (o->fail_at && o->count + 1 >= o->fail_at)
         return 1;
     if (o->count >= 256)
         return 1;
-    memcpy(o->packets[o->count++], packet, YOZORA_TS_PACKET);
+    memcpy(o->packets[o->count++], packet, WEBSIX_TS_PACKET);
     return 0;
 }
 
@@ -272,27 +272,27 @@ static void parsing(void)
     capture c;
     memset(&c, 0, sizeof c);
     c.data_ok = 1;
-    yozora_mp4_sink sink = { on_init, on_sample, &c };
-    yozora_mp4 *parser = NULL;
-    CHECK(yozora_mp4_create(&sink, &parser) == YOZORA_MP4_OK);
+    websix_mp4_sink sink = { on_init, on_sample, &c };
+    websix_mp4 *parser = NULL;
+    CHECK(websix_mp4_create(&sink, &parser) == WEBSIX_MP4_OK);
     /* a page appends in pieces of any size: one byte at a time reaches every boundary */
     for (size_t i = 0; i < init.size; ++i)
-        CHECK(yozora_mp4_feed(parser, init.data + i, 1) == YOZORA_MP4_OK);
+        CHECK(websix_mp4_feed(parser, init.data + i, 1) == WEBSIX_MP4_OK);
     CHECK(c.inits == 1 && c.tracks == 2);
-    CHECK(c.track[0].id == 1 && c.track[0].kind == YOZORA_MP4_TRACK_VIDEO && c.track[0].codec == YOZORA_MP4_CODEC_AVC1);
+    CHECK(c.track[0].id == 1 && c.track[0].kind == WEBSIX_MP4_TRACK_VIDEO && c.track[0].codec == WEBSIX_MP4_CODEC_AVC1);
     CHECK(c.track[0].timescale == 15360 && c.track[0].width == 640 && c.track[0].height == 360);
     /* the avcC box as written: 6 bytes of header, the SPS with its length, the PPS count and the PPS with its length */
     CHECK(c.track[0].config_size == 6 + 2 + sizeof sps + 1 + 2 + sizeof pps);
-    CHECK(c.track[1].id == 2 && c.track[1].kind == YOZORA_MP4_TRACK_AUDIO && c.track[1].codec == YOZORA_MP4_CODEC_MP4A);
+    CHECK(c.track[1].id == 2 && c.track[1].kind == WEBSIX_MP4_TRACK_AUDIO && c.track[1].codec == WEBSIX_MP4_CODEC_MP4A);
     CHECK(c.track[1].timescale == 44100 && c.track[1].channels == 2 && c.track[1].sample_rate == 44100);
     CHECK(c.track[1].config_size == 2 && c.track[1].config[0] == 0x12 && c.track[1].config[1] == 0x10);
     char codec[32];
-    CHECK(yozora_mp4_track_codec_string(&c.track[0], codec, sizeof codec) && !strcmp(codec, "avc1.64001f"));
-    CHECK(yozora_mp4_track_codec_string(&c.track[1], codec, sizeof codec) && !strcmp(codec, "mp4a.40.2"));
-    CHECK(!yozora_mp4_track_codec_string(&c.track[1], codec, 4));
+    CHECK(websix_mp4_track_codec_string(&c.track[0], codec, sizeof codec) && !strcmp(codec, "avc1.64001f"));
+    CHECK(websix_mp4_track_codec_string(&c.track[1], codec, sizeof codec) && !strcmp(codec, "mp4a.40.2"));
+    CHECK(!websix_mp4_track_codec_string(&c.track[1], codec, 4));
 
     for (size_t i = 0; i < segment.size; ++i)
-        CHECK(yozora_mp4_feed(parser, segment.data + i, 1) == YOZORA_MP4_OK);
+        CHECK(websix_mp4_feed(parser, segment.data + i, 1) == WEBSIX_MP4_OK);
     CHECK(c.video_count == 3 && c.audio_count == 2 && c.data_ok);
     /* decode times run on from the tfdt by the duration, the presentation time adds the composition offset,
        the first flags make the first sample sync */
@@ -300,28 +300,28 @@ static void parsing(void)
     CHECK(c.video_pts[0] == 31744 && c.video_pts[1] == 33792 && c.video_pts[2] == 32768);
     CHECK(c.video_sync[0] == 1 && c.video_sync[1] == 0 && c.video_sync[2] == 0);
     CHECK(c.audio_dts[0] == 88200 && c.audio_dts[1] == 89224);
-    CHECK(yozora_mp4_pending(parser) == 0);
+    CHECK(websix_mp4_pending(parser) == 0);
 
     /* a segment without tfdt continues where the track stopped */
     bytes next = { 0 };
     build_segment(&next, 0, 0, 0);
     c.video_count = c.audio_count = 0;
-    CHECK(yozora_mp4_feed(parser, next.data, next.size) == YOZORA_MP4_OK);
+    CHECK(websix_mp4_feed(parser, next.data, next.size) == WEBSIX_MP4_OK);
     CHECK(c.video_count == 3 && c.video_dts[0] == 33792);
     CHECK(c.audio_count == 2 && c.audio_dts[0] == 90248);
 
     /* an initialization segment appended again is announced again, the parser goes on */
-    CHECK(yozora_mp4_feed(parser, init.data, init.size) == YOZORA_MP4_OK && c.inits == 2);
-    yozora_mp4_destroy(parser);
+    CHECK(websix_mp4_feed(parser, init.data, init.size) == WEBSIX_MP4_OK && c.inits == 2);
+    websix_mp4_destroy(parser);
 
     /* a callback that says stop stops the parse */
     memset(&c, 0, sizeof c);
     c.data_ok = 1;
     c.abort_after = 2;
-    CHECK(yozora_mp4_create(&sink, &parser) == YOZORA_MP4_OK);
-    CHECK(yozora_mp4_feed(parser, init.data, init.size) == YOZORA_MP4_OK);
-    CHECK(yozora_mp4_feed(parser, segment.data, segment.size) == YOZORA_MP4_ABORTED);
-    yozora_mp4_destroy(parser);
+    CHECK(websix_mp4_create(&sink, &parser) == WEBSIX_MP4_OK);
+    CHECK(websix_mp4_feed(parser, init.data, init.size) == WEBSIX_MP4_OK);
+    CHECK(websix_mp4_feed(parser, segment.data, segment.size) == WEBSIX_MP4_ABORTED);
+    websix_mp4_destroy(parser);
     free(next.data);
     free(init.data);
     free(segment.data);
@@ -335,25 +335,25 @@ static void refusing(void)
     capture c;
     memset(&c, 0, sizeof c);
     c.data_ok = 1;
-    yozora_mp4_sink sink = { on_init, on_sample, &c };
-    yozora_mp4 *parser = NULL;
-    CHECK(yozora_mp4_create(&sink, &parser) == YOZORA_MP4_OK);
+    websix_mp4_sink sink = { on_init, on_sample, &c };
+    websix_mp4 *parser = NULL;
+    CHECK(websix_mp4_create(&sink, &parser) == WEBSIX_MP4_OK);
     /* a moof before the initialization segment */
-    CHECK(yozora_mp4_feed(parser, segment.data, segment.size) == YOZORA_MP4_NO_INIT);
-    yozora_mp4_reset(parser);
-    CHECK(yozora_mp4_pending(parser) == 0);
-    CHECK(yozora_mp4_feed(parser, init.data, init.size) == YOZORA_MP4_OK);
+    CHECK(websix_mp4_feed(parser, segment.data, segment.size) == WEBSIX_MP4_NO_INIT);
+    websix_mp4_reset(parser);
+    CHECK(websix_mp4_pending(parser) == 0);
+    CHECK(websix_mp4_feed(parser, init.data, init.size) == WEBSIX_MP4_OK);
 
     /* a box of unknown length (size 0), and a box larger than the limit */
     uint8_t open_ended[8] = { 0, 0, 0, 0, 'f', 'r', 'e', 'e' };
-    CHECK(yozora_mp4_feed(parser, open_ended, sizeof open_ended) == YOZORA_MP4_UNSUPPORTED);
-    yozora_mp4_reset(parser);
+    CHECK(websix_mp4_feed(parser, open_ended, sizeof open_ended) == WEBSIX_MP4_UNSUPPORTED);
+    websix_mp4_reset(parser);
     uint8_t huge[8] = { 0x7f, 0xff, 0xff, 0xff, 'm', 'd', 'a', 't' };
-    CHECK(yozora_mp4_feed(parser, huge, sizeof huge) == YOZORA_MP4_TOO_LARGE);
-    yozora_mp4_reset(parser);
+    CHECK(websix_mp4_feed(parser, huge, sizeof huge) == WEBSIX_MP4_TOO_LARGE);
+    websix_mp4_reset(parser);
     uint8_t tiny[8] = { 0, 0, 0, 4, 'f', 'r', 'e', 'e' };
-    CHECK(yozora_mp4_feed(parser, tiny, sizeof tiny) == YOZORA_MP4_MALFORMED);
-    yozora_mp4_reset(parser);
+    CHECK(websix_mp4_feed(parser, tiny, sizeof tiny) == WEBSIX_MP4_MALFORMED);
+    websix_mp4_reset(parser);
 
     /* the samples of a moof that run past its mdat: the last byte of the segment is cut off by a smaller mdat size */
     bytes cut = { 0 };
@@ -365,17 +365,17 @@ static void refusing(void)
     }
     uint32_t smaller = (uint32_t)(cut.size - mdat_at);
     cut.data[mdat_at] = (uint8_t)(smaller >> 24); cut.data[mdat_at + 1] = (uint8_t)(smaller >> 16); cut.data[mdat_at + 2] = (uint8_t)(smaller >> 8); cut.data[mdat_at + 3] = (uint8_t)smaller;
-    CHECK(yozora_mp4_feed(parser, cut.data, cut.size) == YOZORA_MP4_MALFORMED);
-    yozora_mp4_reset(parser);
+    CHECK(websix_mp4_feed(parser, cut.data, cut.size) == WEBSIX_MP4_MALFORMED);
+    websix_mp4_reset(parser);
     free(cut.data);
 
     /* a track count of zero (a moov without a track that plays) */
     bytes empty = { 0 };
     size_t moov = open_box(&empty, "moov");
     close_box(&empty, moov);
-    CHECK(yozora_mp4_feed(parser, empty.data, empty.size) == YOZORA_MP4_UNSUPPORTED);
+    CHECK(websix_mp4_feed(parser, empty.data, empty.size) == WEBSIX_MP4_UNSUPPORTED);
     free(empty.data);
-    yozora_mp4_destroy(parser);
+    websix_mp4_destroy(parser);
 
     /* a video codec that is not H.264 */
     bytes vp9 = { 0 };
@@ -386,9 +386,9 @@ static void refusing(void)
             break;
         }
     }
-    CHECK(yozora_mp4_create(&sink, &parser) == YOZORA_MP4_OK);
-    CHECK(yozora_mp4_feed(parser, vp9.data, vp9.size) == YOZORA_MP4_UNSUPPORTED);
-    yozora_mp4_destroy(parser);
+    CHECK(websix_mp4_create(&sink, &parser) == WEBSIX_MP4_OK);
+    CHECK(websix_mp4_feed(parser, vp9.data, vp9.size) == WEBSIX_MP4_UNSUPPORTED);
+    websix_mp4_destroy(parser);
     free(vp9.data);
     free(init.data);
     free(segment.data);
@@ -451,7 +451,7 @@ static void view_pid(const ts_out *o, unsigned pid, int pes_index, pid_view *vie
                 view->dts = view->pts;
             at += 9 + header_length;
         }
-        size_t take = YOZORA_TS_PACKET - at;
+        size_t take = WEBSIX_TS_PACKET - at;
         memcpy(view->payload + view->payload_size, pkt + at, take);
         view->payload_size += take;
     }
@@ -462,44 +462,44 @@ static void muxing(void)
     bytes avcc = { 0 };
     build_avcc(&avcc);
     ts_out *out = calloc(1, sizeof *out);
-    yozora_ts_mux mux;
-    CHECK(yozora_ts_init(&mux, avcc.data, avcc.size, asc, sizeof asc, ts_sink, out) == YOZORA_TS_OK);
+    websix_ts_mux mux;
+    CHECK(websix_ts_init(&mux, avcc.data, avcc.size, asc, sizeof asc, ts_sink, out) == WEBSIX_TS_OK);
     CHECK(mux.has_video && mux.has_audio && mux.nal_length_size == 4);
     CHECK(mux.aac_profile == 1 && mux.aac_frequency_index == 4 && mux.aac_channels == 2);
     CHECK(mux.parameter_sets_size == 4 + sizeof sps + 4 + sizeof pps);
 
-    CHECK(yozora_ts_write_tables(&mux) == YOZORA_TS_OK);
+    CHECK(websix_ts_write_tables(&mux) == WEBSIX_TS_OK);
     CHECK(out->count == 2);
     CHECK(out->packets[0][0] == 0x47 && (((out->packets[0][1] & 0x1f) << 8) | out->packets[0][2]) == 0 && (out->packets[0][1] & 0x40));
     CHECK(out->packets[0][5] == 0x00 && out->packets[1][5] == 0x02);
-    CHECK((((out->packets[1][1] & 0x1f) << 8) | out->packets[1][2]) == YOZORA_TS_PID_PMT);
+    CHECK((((out->packets[1][1] & 0x1f) << 8) | out->packets[1][2]) == WEBSIX_TS_PID_PMT);
 
     /* a sync sample with its parameter sets, the sample of a B frame with pts before dts is not possible so pts equals dts there */
     bytes sample = { 0 };
     build_video_sample(&sample, 0);
-    CHECK(yozora_ts_write_video(&mux, 900000, 903000, 1, sample.data, sample.size) == YOZORA_TS_OK);
+    CHECK(websix_ts_write_video(&mux, 900000, 903000, 1, sample.data, sample.size) == WEBSIX_TS_OK);
     bytes sample1 = { 0 };
     build_video_sample(&sample1, 1);
-    CHECK(yozora_ts_write_video(&mux, 903000, 903000, 0, sample1.data, sample1.size) == YOZORA_TS_OK);
-    CHECK(yozora_ts_write_audio(&mux, 900500, aac_frames[0], sizeof aac_frames[0]) == YOZORA_TS_OK);
-    CHECK(yozora_ts_write_audio(&mux, 902600, aac_frames[1], sizeof aac_frames[1]) == YOZORA_TS_OK);
+    CHECK(websix_ts_write_video(&mux, 903000, 903000, 0, sample1.data, sample1.size) == WEBSIX_TS_OK);
+    CHECK(websix_ts_write_audio(&mux, 900500, aac_frames[0], sizeof aac_frames[0]) == WEBSIX_TS_OK);
+    CHECK(websix_ts_write_audio(&mux, 902600, aac_frames[1], sizeof aac_frames[1]) == WEBSIX_TS_OK);
     for (int i = 0; i < out->count; ++i)
         CHECK(out->packets[i][0] == 0x47);
 
     pid_view v;
-    view_pid(out, YOZORA_TS_PID_VIDEO, 0, &v);
+    view_pid(out, WEBSIX_TS_PID_VIDEO, 0, &v);
     CHECK(v.pes_count == 1 && v.pts == 903000 && v.dts == 900000 && v.has_dts && v.random_access && v.pcr && v.continuity_ok);
     static const uint8_t expected_idr[] = { 0, 0, 0, 1, 0x09, 0xf0, 0, 0, 0, 1, 0x67, 0x64, 0x00, 0x1f, 0xac, 0xd9, 0x40, 0x50, 0x05, 0xbb, 0, 0, 0, 1, 0x68, 0xeb, 0xe3, 0xcb, 0x22, 0xc0,
         0, 0, 0, 1, 0x65, 0x88, 0x84, 0x00, 0x33, 0xff };
     /* the payload of a packet with stuffing holds exactly what was written, up to the packet end */
     CHECK(v.payload_size >= sizeof expected_idr && !memcmp(v.payload, expected_idr, sizeof expected_idr));
-    view_pid(out, YOZORA_TS_PID_VIDEO, 1, &v);
+    view_pid(out, WEBSIX_TS_PID_VIDEO, 1, &v);
     static const uint8_t expected_p[] = { 0, 0, 0, 1, 0x09, 0xf0, 0, 0, 0, 1, 0x06, 0x05, 0x01, 0xff, 0x80, 0, 0, 0, 1, 0x41, 0x9a, 0x24, 0x6c };
     CHECK(v.pes_count == 1 && v.pts == 903000 && !v.has_dts && !v.random_access && v.pcr);
     CHECK(v.payload_size == sizeof expected_p && !memcmp(v.payload, expected_p, sizeof expected_p));
     CHECK(v.continuity_ok);
 
-    view_pid(out, YOZORA_TS_PID_AUDIO, 1, &v);
+    view_pid(out, WEBSIX_TS_PID_AUDIO, 1, &v);
     uint8_t expected_adts[7 + 5] = { 0xff, 0xf1, 0x50, 0x80, 0x01, 0x9f, 0xfc };
     memcpy(expected_adts + 7, aac_frames[1], 5);
     CHECK(v.pes_count == 1 && v.pts == 902600 && v.continuity_ok);
@@ -511,10 +511,10 @@ static void muxing(void)
     put32(&big, (uint32_t)big_nal);
     for (size_t i = 0; i < big_nal; ++i) put8(&big, (unsigned)(i * 7 + 1));
     int before = out->count;
-    CHECK(yozora_ts_write_video(&mux, 910000, 910000, 0, big.data, big.size) == YOZORA_TS_OK);
+    CHECK(websix_ts_write_video(&mux, 910000, 910000, 0, big.data, big.size) == WEBSIX_TS_OK);
     /* the PES is 14 bytes of header and 3010 of payload: the first packet has room for 176 after its adaptation field, then 184 each */
     CHECK(out->count - before == 17);
-    view_pid(out, YOZORA_TS_PID_VIDEO, 2, &v);
+    view_pid(out, WEBSIX_TS_PID_VIDEO, 2, &v);
     CHECK(v.continuity_ok && v.pes_count == 1 && v.payload_size == 6 + 4 + big_nal);
     CHECK(!memcmp(v.payload, "\0\0\0\1\x09\xf0\0\0\0\1", 10));
     int big_ok = 1;
@@ -526,59 +526,59 @@ static void muxing(void)
 
     /* the tables again at the next segment: the counters go on */
     int tables_at = out->count;
-    CHECK(yozora_ts_write_tables(&mux) == YOZORA_TS_OK);
+    CHECK(websix_ts_write_tables(&mux) == WEBSIX_TS_OK);
     CHECK((out->packets[tables_at][3] & 15) == 1 && (out->packets[tables_at + 1][3] & 15) == 1);
 
     /* a sample whose NAL units do not add up, and bad arguments */
     uint8_t broken[] = { 0, 0, 0, 9, 0x65, 0x88 };
-    CHECK(yozora_ts_write_video(&mux, 0, 0, 1, broken, sizeof broken) == YOZORA_TS_BAD_SAMPLE);
+    CHECK(websix_ts_write_video(&mux, 0, 0, 1, broken, sizeof broken) == WEBSIX_TS_BAD_SAMPLE);
     uint8_t zero_length[] = { 0, 0, 0, 0 };
-    CHECK(yozora_ts_write_video(&mux, 0, 0, 1, zero_length, sizeof zero_length) == YOZORA_TS_BAD_SAMPLE);
+    CHECK(websix_ts_write_video(&mux, 0, 0, 1, zero_length, sizeof zero_length) == WEBSIX_TS_BAD_SAMPLE);
     uint8_t cut_prefix[] = { 0, 0 };
-    CHECK(yozora_ts_write_video(&mux, 0, 0, 1, cut_prefix, sizeof cut_prefix) == YOZORA_TS_BAD_SAMPLE);
-    CHECK(yozora_ts_write_audio(&mux, 0, aac_frames[0], 0) == YOZORA_TS_BAD_ARGUMENT);
+    CHECK(websix_ts_write_video(&mux, 0, 0, 1, cut_prefix, sizeof cut_prefix) == WEBSIX_TS_BAD_SAMPLE);
+    CHECK(websix_ts_write_audio(&mux, 0, aac_frames[0], 0) == WEBSIX_TS_BAD_ARGUMENT);
     uint8_t huge_frame[9000] = { 0 };
-    CHECK(yozora_ts_write_audio(&mux, 0, huge_frame, sizeof huge_frame) == YOZORA_TS_BAD_SAMPLE);
+    CHECK(websix_ts_write_audio(&mux, 0, huge_frame, sizeof huge_frame) == WEBSIX_TS_BAD_SAMPLE);
 
     /* a sink that fails stops the writer */
     ts_out *failing = calloc(1, sizeof *failing);
     failing->fail_at = 3;
-    yozora_ts_mux other;
-    CHECK(yozora_ts_init(&other, avcc.data, avcc.size, NULL, 0, ts_sink, failing) == YOZORA_TS_OK);
-    CHECK(yozora_ts_write_tables(&other) == YOZORA_TS_OK);
-    CHECK(yozora_ts_write_video(&other, 100, 100, 1, sample.data, sample.size) == YOZORA_TS_ABORTED);
+    websix_ts_mux other;
+    CHECK(websix_ts_init(&other, avcc.data, avcc.size, NULL, 0, ts_sink, failing) == WEBSIX_TS_OK);
+    CHECK(websix_ts_write_tables(&other) == WEBSIX_TS_OK);
+    CHECK(websix_ts_write_video(&other, 100, 100, 1, sample.data, sample.size) == WEBSIX_TS_ABORTED);
     free(failing);
 
     /* configs that are refused: an avcC cut short, HE-AAC, a channel count of zero, an index past the table */
-    yozora_ts_mux bad;
-    CHECK(yozora_ts_init(&bad, avcc.data, 6, NULL, 0, ts_sink, out) == YOZORA_TS_BAD_CONFIG);
+    websix_ts_mux bad;
+    CHECK(websix_ts_init(&bad, avcc.data, 6, NULL, 0, ts_sink, out) == WEBSIX_TS_BAD_CONFIG);
     uint8_t he_aac[] = { 0x2b, 0x92 };
-    CHECK(yozora_ts_init(&bad, NULL, 0, he_aac, sizeof he_aac, ts_sink, out) == YOZORA_TS_BAD_CONFIG);
+    CHECK(websix_ts_init(&bad, NULL, 0, he_aac, sizeof he_aac, ts_sink, out) == WEBSIX_TS_BAD_CONFIG);
     uint8_t no_channels[] = { 0x12, 0x00 };
-    CHECK(yozora_ts_init(&bad, NULL, 0, no_channels, sizeof no_channels, ts_sink, out) == YOZORA_TS_BAD_CONFIG);
+    CHECK(websix_ts_init(&bad, NULL, 0, no_channels, sizeof no_channels, ts_sink, out) == WEBSIX_TS_BAD_CONFIG);
     uint8_t high_index[] = { 0x17, 0x90 };
-    CHECK(yozora_ts_init(&bad, NULL, 0, high_index, sizeof high_index, ts_sink, out) == YOZORA_TS_BAD_CONFIG);
-    CHECK(yozora_ts_init(&bad, NULL, 0, NULL, 0, ts_sink, out) == YOZORA_TS_BAD_ARGUMENT);
+    CHECK(websix_ts_init(&bad, NULL, 0, high_index, sizeof high_index, ts_sink, out) == WEBSIX_TS_BAD_CONFIG);
+    CHECK(websix_ts_init(&bad, NULL, 0, NULL, 0, ts_sink, out) == WEBSIX_TS_BAD_ARGUMENT);
 
     /* audio only: the clock moves to the audio pid */
     ts_out *audio_only = calloc(1, sizeof *audio_only);
-    yozora_ts_mux a;
-    CHECK(yozora_ts_init(&a, NULL, 0, asc, sizeof asc, ts_sink, audio_only) == YOZORA_TS_OK);
-    CHECK(yozora_ts_write_tables(&a) == YOZORA_TS_OK);
-    CHECK(yozora_ts_write_audio(&a, 5000, aac_frames[0], sizeof aac_frames[0]) == YOZORA_TS_OK);
-    CHECK(audio_only->packets[1][13] == (0xe0 | (YOZORA_TS_PID_AUDIO >> 8)) && audio_only->packets[1][14] == (YOZORA_TS_PID_AUDIO & 0xff));
-    view_pid(audio_only, YOZORA_TS_PID_AUDIO, 0, &v);
+    websix_ts_mux a;
+    CHECK(websix_ts_init(&a, NULL, 0, asc, sizeof asc, ts_sink, audio_only) == WEBSIX_TS_OK);
+    CHECK(websix_ts_write_tables(&a) == WEBSIX_TS_OK);
+    CHECK(websix_ts_write_audio(&a, 5000, aac_frames[0], sizeof aac_frames[0]) == WEBSIX_TS_OK);
+    CHECK(audio_only->packets[1][13] == (0xe0 | (WEBSIX_TS_PID_AUDIO >> 8)) && audio_only->packets[1][14] == (WEBSIX_TS_PID_AUDIO & 0xff));
+    view_pid(audio_only, WEBSIX_TS_PID_AUDIO, 0, &v);
     CHECK(v.pcr);
     free(audio_only);
 
     /* the scale to 90 kHz: exact for whole ratios, rounded otherwise, no overflow for an hour at the largest timescale of a track */
-    CHECK(yozora_ts_scale(15360, 15360) == 90000);
-    CHECK(yozora_ts_scale(512, 15360) == 3000);
-    CHECK(yozora_ts_scale(1024, 44100) == 2090);
-    CHECK(yozora_ts_scale(0, 44100) == 0);
-    CHECK(yozora_ts_scale(100, 0) == 0);
-    CHECK(yozora_ts_scale((int64_t)3600 * 1000000, 1000000) == (int64_t)3600 * 90000);
-    CHECK(yozora_ts_scale(-1024, 44100) == -2090);
+    CHECK(websix_ts_scale(15360, 15360) == 90000);
+    CHECK(websix_ts_scale(512, 15360) == 3000);
+    CHECK(websix_ts_scale(1024, 44100) == 2090);
+    CHECK(websix_ts_scale(0, 44100) == 0);
+    CHECK(websix_ts_scale(100, 0) == 0);
+    CHECK(websix_ts_scale((int64_t)3600 * 1000000, 1000000) == (int64_t)3600 * 90000);
+    CHECK(websix_ts_scale(-1024, 44100) == -2090);
 
     free(big.data);
     free(sample1.data);

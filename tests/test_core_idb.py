@@ -43,15 +43,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def run(binary, url, data, clear=False):
-    environment = dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_SETTLE_MS="800")
+    environment = dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_SETTLE_MS="800")
     if data:
-        environment["YOZORA_RENDER_SITE_DATA"] = str(data)
+        environment["WEBSIX_RENDER_SITE_DATA"] = str(data)
     if clear:
-        environment["YOZORA_RENDER_CLEAR_SITE_DATA"] = "1"
+        environment["WEBSIX_RENDER_CLEAR_SITE_DATA"] = "1"
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, "/dev/null", "320", "480"],
                             capture_output=True, text=True, timeout=120, env=environment)
     assert result.returncode == 0, result
-    found = re.findall(r"yozora-render: title (.*)", result.stderr)
+    found = re.findall(r"websix-render: title (.*)", result.stderr)
     assert found, result.stderr
     return found[-1]
 
@@ -62,7 +62,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     other = f"http://localhost:{server.server_address[1]}/"
-    with tempfile.TemporaryDirectory(prefix="yozora-idb-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-idb-") as directory:
         data = Path(directory) / "profile"
         data.mkdir()
         # without a folder the database lives for one run
@@ -82,5 +82,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_idb.py yozora-render")
+        sys.exit("usage: test_core_idb.py websix-render")
     main()

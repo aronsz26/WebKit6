@@ -14,25 +14,25 @@
  }
  
 -RenderLayerScrollableArea::~RenderLayerScrollableArea() = default;
-+// yozora: a box that scrolls in itself gets layers of its own when it moves for the first time. most never do, and each costs three layers that are
++// websix: a box that scrolls in itself gets layers of its own when it moves for the first time. most never do, and each costs three layers that are
 +// painted over each other: a table of wikipedia that is 26 points too wide was painted twice for all of its 3000 points
-+static HashSet<const RenderLayerScrollableArea*>& yozoraMovedAreas()
++static HashSet<const RenderLayerScrollableArea*>& websixMovedAreas()
 +{
 +    static NeverDestroyed<HashSet<const RenderLayerScrollableArea*>> areas;
 +    return areas;
 +}
 +
-+static bool yozoraWaitsToMove(const RenderLayerScrollableArea& area)
++static bool websixWaitsToMove(const RenderLayerScrollableArea& area)
 +{
-+    static const bool all = std::getenv("YOZORA_ALL_SCROLLERS");
-+    return !all && !yozoraMovedAreas().contains(&area);
++    static const bool all = std::getenv("WEBSIX_ALL_SCROLLERS");
++    return !all && !websixMovedAreas().contains(&area);
 +}
 +
-+void yozoraAreaMoves(RenderLayerScrollableArea& area)
++void websixAreaMoves(RenderLayerScrollableArea& area)
 +{
-+    if (!yozoraWaitsToMove(area))
++    if (!websixWaitsToMove(area))
 +        return;
-+    yozoraMovedAreas().add(&area);
++    websixMovedAreas().add(&area);
 +    CheckedRef layer = area.layer();
 +    if (!layer->renderer().view().needsLayout())
 +        layer->computeHasCompositedScrollableOverflow(LayoutUpToDate::Yes);
@@ -42,7 +42,7 @@
 +
 +RenderLayerScrollableArea::~RenderLayerScrollableArea()
 +{
-+    yozoraMovedAreas().remove(this);
++    websixMovedAreas().remove(this);
 +}
  
  void RenderLayerScrollableArea::clear()
@@ -51,12 +51,12 @@
              updateCompositingLayersAfterScroll();
          }
  
-+        // yozora: a script that moves it once puts it somewhere, one that goes on is an animation
++        // websix: a script that moves it once puts it somewhere, one that goes on is an animation
 +        static const RenderLayerScrollableArea* lastMoved;
 +        static MonotonicTime lastMove;
 +        auto now = MonotonicTime::now();
 +        if (lastMoved == this && now - lastMove < 300_ms)
-+            yozoraAreaMoves(*this);
++            websixAreaMoves(*this);
 +        lastMoved = this;
 +        lastMove = now;
 +
@@ -68,7 +68,7 @@
      bool isVisible = renderer.style().usedVisibility() == Visibility::Visible;
      if (renderer.settings().asyncOverflowScrollingEnabled())
 -        return isVisible && scrollsOverflow() && !m_layer.isInsideSVGForeignObject();
-+        return isVisible && scrollsOverflow() && !m_layer.isInsideSVGForeignObject() && !yozoraWaitsToMove(*this);
++        return isVisible && scrollsOverflow() && !m_layer.isInsideSVGForeignObject() && !websixWaitsToMove(*this);
  
  #if PLATFORM(IOS_FAMILY) && ENABLE(WEBKIT_OVERFLOW_SCROLLING_CSS_PROPERTY)
      return isVisible && scrollsOverflow() && renderer.style().overflowScrolling() == Style::WebkitOverflowScrolling::Touch;

@@ -61,12 +61,12 @@ def main():
     server.requested = set()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with tempfile.TemporaryDirectory(prefix="yozora-lazy-images-") as directory:
+        with tempfile.TemporaryDirectory(prefix="websix-lazy-images-") as directory:
             output = Path(directory) / "page.png"
-            env = dict(os.environ, YOZORA_RENDER_SCROLL="30,150", YOZORA_RENDER_WAIT_MS="2000", YOZORA_DEVICE_MEMORY_MB="512")
+            env = dict(os.environ, WEBSIX_RENDER_SCROLL="30,150", WEBSIX_RENDER_WAIT_MS="2000", WEBSIX_DEVICE_MEMORY_MB="512")
             cache = Path(directory) / "cache"
             cache.mkdir(mode=0o700)
-            env["YOZORA_RENDER_CACHE"] = str(cache)
+            env["WEBSIX_RENDER_CACHE"] = str(cache)
             for route in ("/", "/script"):
                 for attempt in range(2):
                     server.requested.clear()
@@ -81,7 +81,7 @@ def main():
                     pixel = tuple(rows[50][80:84])
                     assert pixel == (255, 0, 0, 255), (route, attempt, "loaded images were not painted", pixel)
             server.requested.clear()
-            env["YOZORA_RENDER_SCROLL"] = "60,150"
+            env["WEBSIX_RENDER_SCROLL"] = "60,150"
             result = subprocess.run([sys.argv[1], str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                                      f"http://127.0.0.1:{server.server_port}/feed", str(output), "320", "400"],
                                     env=env, capture_output=True, text=True, timeout=120)

@@ -46,7 +46,7 @@ def run(binary, url, directory, actions):
     probe.write_text("(function(){return document.documentElement.getAttribute('data-r')})()")
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "geo.png"), "320", "480"],
                             capture_output=True, text=True, timeout=120,
-                            env=dict(os.environ, YOZORA_RENDER_ACTIONS=actions, YOZORA_RENDER_SCRIPT=str(probe)))
+                            env=dict(os.environ, WEBSIX_RENDER_ACTIONS=actions, WEBSIX_RENDER_SCRIPT=str(probe)))
     assert result.returncode == 0, result
     found = re.search(r"script result (.*)", result.stderr)
     assert found, result.stderr
@@ -58,7 +58,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}/"
-    with tempfile.TemporaryDirectory(prefix="yozora-geo-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-geo-") as directory:
         # allowed: the question names the origin, the page gets the position the interface passes on and a
         # position outside the globe is dropped
         r, log = run(binary, base, directory, "tap:100,50;wait:300;geo-ask:1;wait:300;geo-pos:95,10,5;geo-pos:55.75,37.62,12;wait:500")
@@ -81,5 +81,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_geolocation.py yozora-render")
+        sys.exit("usage: test_core_geolocation.py websix-render")
     main()

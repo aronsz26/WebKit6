@@ -1,4 +1,4 @@
-#include "yozora_wait.h"
+#include "websix_wait.h"
 
 #include <assert.h>
 #include <errno.h>
@@ -27,7 +27,7 @@ static void *waiter(void *context)
         int error;
         if (__atomic_load_n(&fixture->value, __ATOMIC_SEQ_CST) != old)
             return NULL;
-        error = yozora_wait_address(&fixture->value, &old, sizeof(old), 500000000);
+        error = websix_wait_address(&fixture->value, &old, sizeof(old), 500000000);
         assert(error == 0 || error == ETIMEDOUT);
     }
     assert(!"atomic notify did not make progress");
@@ -41,14 +41,14 @@ int main(void)
     pthread_t threads[4];
     wait_fixture fixture = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, 0 };
     unsigned index;
-    assert(yozora_wait_address(NULL, &previous, 4, 0) == EINVAL);
-    assert(yozora_wait_address(&small, NULL, 4, 0) == EINVAL);
-    assert(yozora_wait_address(&small, &previous, 3, 0) == EINVAL);
-    assert(yozora_wait_address((char *)&large + 1, &large, 8, 0) == EINVAL);
-    assert(yozora_wake_address(NULL) == EINVAL);
-    assert(!yozora_wait_address(&small, &previous, 4, 0));
+    assert(websix_wait_address(NULL, &previous, 4, 0) == EINVAL);
+    assert(websix_wait_address(&small, NULL, 4, 0) == EINVAL);
+    assert(websix_wait_address(&small, &previous, 3, 0) == EINVAL);
+    assert(websix_wait_address((char *)&large + 1, &large, 8, 0) == EINVAL);
+    assert(websix_wake_address(NULL) == EINVAL);
+    assert(!websix_wait_address(&small, &previous, 4, 0));
     previous = 1;
-    assert(yozora_wait_address(&small, &previous, 4, 1000000) == ETIMEDOUT);
+    assert(websix_wait_address(&small, &previous, 4, 1000000) == ETIMEDOUT);
     for (index = 0; index < 4; ++index)
         assert(!pthread_create(&threads[index], NULL, waiter, &fixture));
     assert(!pthread_mutex_lock(&fixture.mutex));
@@ -56,7 +56,7 @@ int main(void)
         assert(!pthread_cond_wait(&fixture.changed, &fixture.mutex));
     assert(!pthread_mutex_unlock(&fixture.mutex));
     __atomic_store_n(&fixture.value, 1, __ATOMIC_SEQ_CST);
-    assert(!yozora_wake_address(&fixture.value));
+    assert(!websix_wake_address(&fixture.value));
     for (index = 0; index < 4; ++index)
         assert(!pthread_join(threads[index], NULL));
     assert(!pthread_cond_destroy(&fixture.changed));

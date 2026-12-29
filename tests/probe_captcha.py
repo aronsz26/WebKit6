@@ -45,10 +45,10 @@ onerror = function(message) {{ console.error(message); }};
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     args.output.mkdir(parents=True, exist_ok=True)
-    environment = dict(os.environ, YOZORA_RENDER_SETTLE_MS="15000", YOZORA_LOG_REQUESTS="1")
-    environment.pop("YOZORA_RENDER_ACTIONS", None)
+    environment = dict(os.environ, WEBSIX_RENDER_SETTLE_MS="15000", WEBSIX_LOG_REQUESTS="1")
+    environment.pop("WEBSIX_RENDER_ACTIONS", None)
     if args.provider != "turnstile":
-        environment["YOZORA_RENDER_ACTIONS"] = "tap:30,30"
+        environment["WEBSIX_RENDER_ACTIONS"] = "tap:30,30"
     try:
         result = subprocess.run([str(args.binary.resolve()), str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                                  f"http://127.0.0.1:{server.server_port}/", str(args.output / "page.png")],
@@ -58,8 +58,8 @@ onerror = function(message) {{ console.error(message); }};
         server.server_close()
     log = args.output / "console.log"
     log.write_text(result.stdout + result.stderr)
-    titles = [line.removeprefix("yozora-render: title ") for line in result.stderr.splitlines()
-              if line.startswith("yozora-render: title ")]
+    titles = [line.removeprefix("websix-render: title ") for line in result.stderr.splitlines()
+              if line.startswith("websix-render: title ")]
     passed = result.returncode == 0 and bool(titles) and titles[-1] == "test-key-passed"
     print(f"{args.provider}: {'test key callback passed' if passed else 'FAILED'}, see {log}")
     raise SystemExit(0 if passed else 1)

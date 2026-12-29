@@ -334,7 +334,7 @@ socket.onerror = function () { postMessage('error'); };
 
 def main():
     binary = str(Path(sys.argv[1]).resolve())
-    holder = tempfile.TemporaryDirectory(prefix="yozora-websocket-")
+    holder = tempfile.TemporaryDirectory(prefix="websix-websocket-")
     directory = holder.name
     listener, socket_port = listen()
     tls_listener, tls_port = listen_tls(directory)
@@ -375,7 +375,7 @@ def main():
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    environment = dict(os.environ, YOZORA_RENDER_SETTLE_MS="9000")
+    environment = dict(os.environ, WEBSIX_RENDER_SETTLE_MS="9000")
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                              f"http://127.0.0.1:{server.server_address[1]}/", str(Path(directory) / "page.png")],
                             capture_output=True, text=True, timeout=90, env=environment)

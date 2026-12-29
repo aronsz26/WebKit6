@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const script = fs.readFileSync(__dirname + "/../core/core/yozora_gamepad.js", "utf8");
+const script = fs.readFileSync(__dirname + "/../core/core/websix_gamepad.js", "utf8");
 const navigator = {};
 const events = [];
 const window = {dispatchEvent(event) { events.push(event.type); }};

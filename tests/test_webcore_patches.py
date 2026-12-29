@@ -19,13 +19,13 @@ def load_script(name):
 
 
 # the order the build applies them in: each group starts from the files the one before left
-CHAIN = ("webkit-ios", "webkit-yozora", "webkit-yozora-media", "webkit-yozora-ios", "webkit-yozora-dns", "webkit-yozora-ios-proxy", "webkit-yozora-gcm", "webkit-yozora-jit", "webkit-yozora-jit-writer", "webkit-yozora-metal")
+CHAIN = ("webkit-ios", "webkit-websix", "webkit-websix-media", "webkit-websix-ios", "webkit-websix-dns", "webkit-websix-ios-proxy", "webkit-websix-gcm", "webkit-websix-jit", "webkit-websix-jit-writer", "webkit-websix-metal")
 
 
 def main():
     pin = json.loads((ROOT / "core/source.json").read_text())
     archive = (Path(sys.argv[1]) if len(sys.argv) == 2 else
-               Path(os.environ.get("YOZORA_CORE_CACHE", ROOT / "build/cache")) / pin["archive"])
+               Path(os.environ.get("WEBSIX_CORE_CACHE", ROOT / "build/cache")) / pin["archive"])
     load_script("fetch_core").verify_archive(archive, pin)
     patches = load_script("apply_core_patches")
     metadata = json.loads((ROOT / "core/patches/sources.json").read_text())
@@ -34,7 +34,7 @@ def main():
     supplemental = {}
     for manifest in ("network-sources.json", "darwin-sources.json"):
         supplemental.update({item["path"]: item["sha256"] for item in json.loads((ROOT / "core" / manifest).read_text())["files"]})
-    with tempfile.TemporaryDirectory(prefix="yozora-webcore-patches-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-webcore-patches-") as directory:
         source = Path(directory)
         touched = set()
         missing = []
@@ -63,10 +63,10 @@ def main():
                 touched.update(item["path"] for item in metadata[name])
         if missing:
             # a pinned fetch reaches the network, so it is asked for and never done by accident
-            if os.environ.get("YOZORA_PATCH_TEST_FETCH") != "1":
-                print(f"WebCore patches: skipped, {len(missing)} supplemental sources are not here unpatched (YOZORA_PATCH_TEST_FETCH=1 fetches them), the full build checks the chain")
+            if os.environ.get("WEBSIX_PATCH_TEST_FETCH") != "1":
+                print(f"WebCore patches: skipped, {len(missing)} supplemental sources are not here unpatched (WEBSIX_PATCH_TEST_FETCH=1 fetches them), the full build checks the chain")
                 return
-            env = {**os.environ, "YOZORA_WEBKIT_SRC": str(source)}
+            env = {**os.environ, "WEBSIX_WEBKIT_SRC": str(source)}
             for script in ("fetch_network_sources.py", "fetch_darwin_sources.py"):
                 subprocess.run([sys.executable, "-B", str(ROOT / "scripts" / script)], check=True, env=env, stdout=subprocess.DEVNULL)
             assert all((source / path).is_file() for path in missing), missing
@@ -74,7 +74,7 @@ def main():
             patches.apply(source, name)
             patches.apply(source, name)
         allocator = (source / "Source/JavaScriptCore/jit/ExecutableAllocator.cpp").read_text()
-        assert "USE(EXECUTE_ONLY_JIT_WRITE_FUNCTION) && !PLATFORM(YOZORA)" in allocator
+        assert "USE(EXECUTE_ONLY_JIT_WRITE_FUNCTION) && !PLATFORM(WEBSIX)" in allocator
         assert "stubSize, true, VM_PROT_NONE" in allocator
         assert "jitSize, true, VM_PROT_READ | VM_PROT_EXECUTE" in allocator
         assert "jitSize, true, VM_PROT_READ | VM_PROT_WRITE" in allocator

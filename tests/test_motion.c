@@ -1,4 +1,4 @@
-#include "yozora_motion.h"
+#include "websix_motion.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -8,25 +8,25 @@ static int failures;
 
 int main(void)
 {
-    static const yozora_motion_curve curves[] = {
-        YOZORA_MOTION_ENTER, YOZORA_MOTION_EXIT, YOZORA_MOTION_DISMISS, YOZORA_MOTION_POPUP_ENTER,
-        YOZORA_MOTION_POPUP_EXIT, YOZORA_MOTION_LIST_MOVE, YOZORA_MOTION_SPRING, YOZORA_MOTION_WOBBLE
+    static const websix_motion_curve curves[] = {
+        WEBSIX_MOTION_ENTER, WEBSIX_MOTION_EXIT, WEBSIX_MOTION_DISMISS, WEBSIX_MOTION_POPUP_ENTER,
+        WEBSIX_MOTION_POPUP_EXIT, WEBSIX_MOTION_LIST_MOVE, WEBSIX_MOTION_SPRING, WEBSIX_MOTION_WOBBLE
     };
     size_t i;
     int step;
     for (i = 0; i < sizeof curves / sizeof curves[0]; ++i) {
-        yozora_motion_curve curve = curves[i];
-        double duration = yozora_motion_duration(curve);
+        websix_motion_curve curve = curves[i];
+        double duration = websix_motion_duration(curve);
         CHECK(duration > 0.1 && duration < 1.0);
         /* the ends are exact and a time outside the range or not a number is held to them */
-        CHECK(yozora_motion_progress(curve, 0.0) == 0.0);
-        CHECK(yozora_motion_progress(curve, 1.0) == 1.0);
-        CHECK(yozora_motion_progress(curve, -3.0) == 0.0);
-        CHECK(yozora_motion_progress(curve, 7.0) == 1.0);
-        CHECK(yozora_motion_progress(curve, NAN) == 0.0);
-        CHECK(yozora_motion_progress(curve, INFINITY) == 1.0);
+        CHECK(websix_motion_progress(curve, 0.0) == 0.0);
+        CHECK(websix_motion_progress(curve, 1.0) == 1.0);
+        CHECK(websix_motion_progress(curve, -3.0) == 0.0);
+        CHECK(websix_motion_progress(curve, 7.0) == 1.0);
+        CHECK(websix_motion_progress(curve, NAN) == 0.0);
+        CHECK(websix_motion_progress(curve, INFINITY) == 1.0);
         for (step = 1; step < 100; ++step) {
-            double value = yozora_motion_progress(curve, step / 100.0);
+            double value = websix_motion_progress(curve, step / 100.0);
             CHECK(isfinite(value));
             CHECK(value > -0.05 && value < 1.4);
         }
@@ -35,7 +35,7 @@ int main(void)
     for (i = 0; i < 6; ++i) {
         double previous = 0.0;
         for (step = 1; step <= 100; ++step) {
-            double value = yozora_motion_progress(curves[i], step / 100.0);
+            double value = websix_motion_progress(curves[i], step / 100.0);
             CHECK(value >= previous - 1e-9);
             previous = value;
         }
@@ -46,8 +46,8 @@ int main(void)
         int crossings = 0, above = 0;
         for (step = 1; step < 1000; ++step) {
             double t = step / 1000.0;
-            double w = yozora_motion_progress(YOZORA_MOTION_WOBBLE, t);
-            double s = yozora_motion_progress(YOZORA_MOTION_SPRING, t);
+            double w = websix_motion_progress(WEBSIX_MOTION_WOBBLE, t);
+            double s = websix_motion_progress(WEBSIX_MOTION_SPRING, t);
             if (w > wobble_peak)
                 wobble_peak = w;
             if (s > spring_peak)
@@ -61,8 +61,8 @@ int main(void)
         CHECK(spring_peak > 1.04 && spring_peak < 1.15);
         CHECK(crossings >= 3);
     }
-    CHECK(yozora_motion_duration((yozora_motion_curve)99) == 0.0);
-    CHECK(yozora_motion_progress((yozora_motion_curve)99, 0.5) == 0.0);
+    CHECK(websix_motion_duration((websix_motion_curve)99) == 0.0);
+    CHECK(websix_motion_progress((websix_motion_curve)99, 0.5) == 0.0);
     if (failures)
         return 1;
     puts("motion: curve ends, bounds, monotonic beziers, spring and wobble overshoot passed");

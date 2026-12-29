@@ -1,12 +1,12 @@
 # what goes into the library and its folder besides safari/ and apps/, read by scripts/ios6/build_safari.py
 [library]
 files = [
-  "app/YZPageView.m", "app/YZSceneView.m", "app/YZTheme.m", "app/YZMotion.m",
-  "app/YZControls.m", "app/YZClassic.m", 
-  "app/YZSettings.m", "app/YZStrings.m", "app/YZLocation.m", "app/YZVideoController.m",
-  "app/YZWaveSeekBar.m", "app/YZPlayerViews.m", "app/YZStreamProxy.m", "app/YZMediaPlayer.m",
-  "app/YZSheets.m", "app/YZCertificates.m",
-  "app/YZColorPicker.m", "core/yozora_divdc3.c",
+  "app/W6PageView.m", "app/W6SceneView.m", "app/W6Theme.m", "app/W6Motion.m",
+  "app/W6Controls.m", "app/W6Classic.m", 
+  "app/W6Settings.m", "app/W6Strings.m", "app/W6Location.m", "app/W6VideoController.m",
+  "app/W6WaveSeekBar.m", "app/W6PlayerViews.m", "app/W6StreamProxy.m", "app/W6MediaPlayer.m",
+  "app/W6Sheets.m", "app/W6Certificates.m",
+  "app/W6ColorPicker.m", "core/websix_divdc3.c",
 ]
 cflags = [
   "-fno-objc-arc", "-fno-strict-aliasing", "-fno-exceptions", "-fPIE", "-std=gnu17", "-O3", "-DNDEBUG", "-Wall",
@@ -15,9 +15,9 @@ cflags = [
 resources = [
   "app/ca-bundle.crt", "app/LICENSE-Roboto.txt", "app/LICENSE-MaterialSymbols.txt", "app/NOTICE-Noto.txt",
   "app/NOTICE-Readability.txt", "app/fonts", "app/textures/linen-dark.png", "app/textures/linen-dark@2x.png",
-  "app/textures/linen-light.png", "app/textures/linen-light@2x.png", "app/icons/ui/yz-back.png", "app/icons/ui/yz-check.png",
-  "app/icons/ui/yz-chevron.png", "app/icons/ui/yz-close.png", "app/icons/ui/yz-download.png", "app/icons/ui/yz-pause.png",
-  "app/icons/ui/yz-play.png",
+  "app/textures/linen-light.png", "app/textures/linen-light@2x.png", "app/icons/ui/w6-back.png", "app/icons/ui/w6-check.png",
+  "app/icons/ui/w6-chevron.png", "app/icons/ui/w6-close.png", "app/icons/ui/w6-download.png", "app/icons/ui/w6-pause.png",
+  "app/icons/ui/w6-play.png",
 ]
 
 # python3 tests/run.py [name ..]
@@ -26,12 +26,12 @@ run = ["python3", "-B", "tests/test_japanese_font.py"]
 
 [test.types]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_types.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_types.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -39,12 +39,12 @@ sanitize = "address,undefined"
 
 [test.navigation]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_navigation.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_navigation.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -52,12 +52,12 @@ sanitize = "address,undefined"
 
 [test.address]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_address.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_address.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -65,46 +65,46 @@ sanitize = "address,undefined"
 
 [test.playlist]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_playlist.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_playlist.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
 sanitize = "address,undefined"
 
 [test.pagesave]
-src = ["core/yozora_pagesave.c", "tests/test_pagesave.c"]
+src = ["core/websix_pagesave.c", "tests/test_pagesave.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 sanitize = "address,undefined"
 
 [test.userscript]
-src = ["core/yozora_userscript.c", "core/yozora_userscripts.c", "tests/test_userscript.c"]
+src = ["core/websix_userscript.c", "core/websix_userscripts.c", "tests/test_userscript.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 sanitize = "address,undefined"
 
 [test.useragent]
-src = ["core/yozora_useragent.c", "tests/test_useragent.c"]
+src = ["core/websix_useragent.c", "tests/test_useragent.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 sanitize = "address,undefined"
 
 [test.divdc3]
-src = ["core/yozora_divdc3.c", "tests/test_divdc3.c"]
-cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore", "-DYOZORA_DIVDC3_TEST", "-DYOZORA_DIVDC3_NAME=yozora_test_divdc3"]
+src = ["core/websix_divdc3.c", "tests/test_divdc3.c"]
+cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore", "-DWEBSIX_DIVDC3_TEST", "-DWEBSIX_DIVDC3_NAME=websix_test_divdc3"]
 libs = ["m"]
 sanitize = "address,undefined"
 
 [test.mp4-ts]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_mp4_ts.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_mp4_ts.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -112,12 +112,12 @@ sanitize = "address,undefined"
 
 [test.fmp4-ts]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_fmp4_ts.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_fmp4_ts.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -125,12 +125,12 @@ sanitize = "address,undefined"
 
 [test.hls]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_hls.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_hls.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -138,12 +138,12 @@ sanitize = "address,undefined"
 
 [test.log]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_log.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_log.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -151,12 +151,12 @@ sanitize = "address,undefined"
 
 [test.blocklist]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_blocklist.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_blocklist.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -164,12 +164,12 @@ sanitize = "address,undefined"
 
 [test.filter]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_filter.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_filter.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -177,12 +177,12 @@ sanitize = "address,undefined"
 
 [test.sitegrants]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_sitegrants.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_sitegrants.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -190,12 +190,12 @@ sanitize = "address,undefined"
 
 [test.budget]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_budget.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_budget.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -203,12 +203,12 @@ sanitize = "address,undefined"
 
 [test.httpcache]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_httpcache.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_httpcache.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -216,12 +216,12 @@ sanitize = "address,undefined"
 
 [test.keys]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_keys.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_keys.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -229,12 +229,12 @@ sanitize = "address,undefined"
 
 [test.motion]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_motion.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_motion.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -242,12 +242,12 @@ sanitize = "address,undefined"
 
 [test.zoom]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_zoom.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_zoom.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -255,12 +255,12 @@ sanitize = "address,undefined"
 
 [test.debug]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_debug.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_debug.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -268,12 +268,12 @@ sanitize = "address,undefined"
 
 [test.transfer]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_transfer.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_transfer.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -281,12 +281,12 @@ sanitize = "address,undefined"
 
 [test.translate]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_translate.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_translate.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -294,12 +294,12 @@ sanitize = "address,undefined"
 
 [test.color]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_color.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_color.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -307,12 +307,12 @@ sanitize = "address,undefined"
 
 [test.render-plan]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_render_plan.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_render_plan.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
@@ -320,19 +320,19 @@ sanitize = "address,undefined"
 
 [test.scene-animation]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_scene_animation.c",
+  "core/websix_types.c", "core/websix_navigation.c", "core/websix_address.c",
+  "core/websix_accent.c", "core/websix_playlist.c", "core/websix_mp4.c", "core/websix_ts.c", "core/websix_hls.c",
+  "core/websix_log.c", "core/websix_blocklist.c", "core/websix_filter.c", "core/websix_sitegrants.c",
+  "core/websix_budget.c", "core/websix_translate.c", "core/websix_httpcache.c", "core/websix_keys.c",
+  "core/websix_motion.c", "core/websix_zoom.c", "core/websix_debug.c", "core/websix_transfer.c", "core/websix_color.c",
+  "core/websix_render_plan.c", "core/core/websix_scene_animation.c", "tests/test_scene_animation.c",
 ]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["sqlite3", "m"]
 sanitize = "address,undefined"
 
 [test.signin]
-src = ["tests/test_signin.c", "core/yozora_signin.c"]
+src = ["tests/test_signin.c", "core/websix_signin.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 sanitize = "address,undefined"
 
@@ -343,39 +343,39 @@ libs = ["crypto"]
 sanitize = "address,undefined"
 
 [test.clock]
-src = ["tests/test_clock.c", "core/darwin/yozora_clock.c"]
+src = ["tests/test_clock.c", "core/darwin/websix_clock.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore/darwin"]
 sanitize = "address,undefined"
 
 [test.wait]
-src = ["tests/test_wait.c", "core/runtime/yozora_wait.c"]
+src = ["tests/test_wait.c", "core/runtime/websix_wait.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore/runtime"]
 libs = ["pthread"]
 sanitize = "address,undefined"
 
 [test.gl_gate]
-src = ["tests/test_gl_gate.c", "core/webgl/yozora_gl_gate.c"]
+src = ["tests/test_gl_gate.c", "core/webgl/websix_gl_gate.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore/webgl"]
 libs = ["pthread"]
 sanitize = "address,undefined"
 
 [test.system]
-src = ["tests/test_system.c", "core/darwin/yozora_system.c"]
+src = ["tests/test_system.c", "core/darwin/websix_system.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore/darwin"]
 sanitize = "address,undefined"
 
 [test.macho]
-src = ["tests/test_macho.c", "core/darwin/yozora_macho.c"]
+src = ["tests/test_macho.c", "core/darwin/websix_macho.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore/darwin"]
 sanitize = "address,undefined"
 
 [test.memory-bounds]
-src = ["tests/test_memory_bounds.c", "core/darwin/yozora_memory.c"]
+src = ["tests/test_memory_bounds.c", "core/darwin/websix_memory.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore/darwin"]
 sanitize = "address,undefined"
 
 [test.wasm-engine]
-src = ["tests/test_wasm_engine.c", "core/wasm/yozora_wasm_module.c", "core/wasm/yozora_wasm_run.c"]
+src = ["tests/test_wasm_engine.c", "core/wasm/websix_wasm_module.c", "core/wasm/websix_wasm_run.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore/wasm"]
 libs = ["m"]
 sanitize = "address,undefined"
@@ -404,7 +404,7 @@ run = ["python3", "-B", "tests/test_core_patches.py"]
 run = ["python3", "-B", "tests/test_source_inputs.py"]
 
 [test.dns]
-src = ["core/yozora_dns.c", "tests/test_dns.c"]
+src = ["core/websix_dns.c", "tests/test_dns.c"]
 cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
 libs = ["pthread"]
 sanitize = "address,undefined"

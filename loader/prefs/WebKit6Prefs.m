@@ -105,8 +105,16 @@ static NSString *Ask(const char *command) {
     [super dealloc];
 }
 - (id)specifiers {
-    if (!_specifiers)
+    if (!_specifiers) {
+        // the switch had another name before 1.1
+        id old = [(id)CFPreferencesCopyAppValue(CFSTR("YZLargeScripts"), SETTINGS) autorelease];
+        if (old) {
+            CFPreferencesSetAppValue(CFSTR("W6LargeScripts"), old, SETTINGS);
+            CFPreferencesSetAppValue(CFSTR("YZLargeScripts"), NULL, SETTINGS);
+            CFPreferencesAppSynchronize(SETTINGS);
+        }
         _specifiers = [[self loadSpecifiersFromPlistName:@"Root" target:self] copy];
+    }
     return _specifiers;
 }
 - (void)tell:(NSString *)title message:(NSString *)message {

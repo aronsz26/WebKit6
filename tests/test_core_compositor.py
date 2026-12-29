@@ -49,14 +49,14 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with tempfile.TemporaryDirectory(prefix="yozora-compositor-") as directory:
+        with tempfile.TemporaryDirectory(prefix="websix-compositor-") as directory:
             for route in PAGES:
                 output = Path(directory) / (route[1:] + ".png")
                 environment = dict(os.environ)
                 if route in ("/animation", "/translation", "/infinite"):
-                    environment["YOZORA_TRACE_RENDERING"] = "1"
+                    environment["WEBSIX_TRACE_RENDERING"] = "1"
                 if route == "/scroll":
-                    environment.update(YOZORA_RENDER_SCROLL="20,20", YOZORA_RENDER_SCROLL_FRAME_MS="16", YOZORA_TRACE_RENDERING="1")
+                    environment.update(WEBSIX_RENDER_SCROLL="20,20", WEBSIX_RENDER_SCROLL_FRAME_MS="16", WEBSIX_TRACE_RENDERING="1")
                 result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                     f"http://127.0.0.1:{server.server_port}{route}", str(output), "320", "400"],
                     env=environment, capture_output=True, text=True, timeout=90)

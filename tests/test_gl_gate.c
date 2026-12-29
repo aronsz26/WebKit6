@@ -1,7 +1,7 @@
-/* the gate in front of the driver (core/webgl/yozora_gl_gate.c). threads stand in for the core thread inside a
+/* the gate in front of the driver (core/webgl/websix_gl_gate.c). threads stand in for the core thread inside a
    gl call, a pause stands in for the driver */
 #define _POSIX_C_SOURCE 200809L
-#include "yozora_gl_internal.h"
+#include "websix_gl_internal.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -46,16 +46,16 @@ static void *stay_inside(void *context)
     stay *call = context;
     unsigned level;
     for (level = 0; level < call->depth; ++level)
-        yozora_gl_enter();
+        websix_gl_enter();
     __atomic_store_n(&call->inside, 1, __ATOMIC_SEQ_CST);
     pause_ms(call->stay_ms);
     if (call->late) {
-        yozora_gl_enter();
-        yozora_gl_leave();
+        websix_gl_enter();
+        websix_gl_leave();
     }
     __atomic_store_n(&call->done, 1, __ATOMIC_SEQ_CST);
     for (level = 0; level < call->depth; ++level)
-        yozora_gl_leave();
+        websix_gl_leave();
     return NULL;
 }
 
@@ -75,13 +75,13 @@ static void *call_in_a_loop(void *context)
     volatile unsigned spin;
     while (!__atomic_load_n(&stop_loops, __ATOMIC_SEQ_CST)) {
         for (level = 0; level < self->depth; ++level)
-            yozora_gl_enter();
+            websix_gl_enter();
         __atomic_add_fetch(&in_driver, 1, __ATOMIC_SEQ_CST);
         for (spin = 0; spin < 2000; ++spin) {
         }
         __atomic_sub_fetch(&in_driver, 1, __ATOMIC_SEQ_CST);
         for (level = 0; level < self->depth; ++level)
-            yozora_gl_leave();
+            websix_gl_leave();
         __atomic_add_fetch(&self->calls, 1, __ATOMIC_SEQ_CST);
     }
     return NULL;
@@ -121,12 +121,12 @@ int main(void)
         start(&thread, stay_inside, &call);
         while (!__atomic_load_n(&call.inside, __ATOMIC_SEQ_CST))
             pause_ms(1);
-        settled = yozora_gl_set_allowed(0);
+        settled = websix_gl_set_allowed(0);
         CHECK(settled == inside_cases[i].settled);
         /* settled means the call had left, given up means it was still there */
         if (call.depth)
             CHECK(__atomic_load_n(&call.done, __ATOMIC_SEQ_CST) == settled);
-        CHECK(yozora_gl_set_allowed(1));
+        CHECK(websix_gl_set_allowed(1));
         CHECK(!pthread_join(thread, NULL));
     }
     for (i = 0; i < sizeof held_cases / sizeof held_cases[0]; ++i) {
@@ -143,7 +143,7 @@ int main(void)
         for (waited = 0; waited < 2000 && moved(loops, none, count) < count; waited += 5)
             pause_ms(5);
         CHECK(moved(loops, none, count) == count);
-        CHECK(yozora_gl_set_allowed(0));
+        CHECK(websix_gl_set_allowed(0));
         CHECK(!__atomic_load_n(&in_driver, __ATOMIC_SEQ_CST));
         /* a thread that had just left counts its call after the shutting returned */
         pause_ms(20);
@@ -153,7 +153,7 @@ int main(void)
         CHECK(!__atomic_load_n(&in_driver, __ATOMIC_SEQ_CST));
         CHECK(!moved(loops, before, count));
         /* each held thread goes on where it waited once the gate opens */
-        CHECK(yozora_gl_set_allowed(1));
+        CHECK(websix_gl_set_allowed(1));
         for (waited = 0; waited < 2000 && moved(loops, before, count) < count; waited += 5)
             pause_ms(5);
         CHECK(moved(loops, before, count) == count);
@@ -162,12 +162,12 @@ int main(void)
             CHECK(!pthread_join(threads[index], NULL));
     }
     /* a leave without an enter keeps the count, or the next shutting would wait for a call that is not there */
-    yozora_gl_leave();
-    CHECK(yozora_gl_set_allowed(0));
+    websix_gl_leave();
+    CHECK(websix_gl_set_allowed(0));
     /* shutting a shut gate and opening an open one */
-    CHECK(yozora_gl_set_allowed(0));
-    CHECK(yozora_gl_set_allowed(1));
-    CHECK(yozora_gl_set_allowed(1));
+    CHECK(websix_gl_set_allowed(0));
+    CHECK(websix_gl_set_allowed(1));
+    CHECK(websix_gl_set_allowed(1));
     if (failures)
         return 1;
     puts("gl gate: calls in the driver at the shutting, the second limit, held calls of one and of several threads, nesting and a stray leave passed");

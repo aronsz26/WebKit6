@@ -1,4 +1,4 @@
-#include "yozora_blocklist.h"
+#include "websix_blocklist.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -8,16 +8,16 @@ static int failures;
 
 static int matches(const char *host)
 {
-    return yozora_blocklist_matches(host, strlen(host));
+    return websix_blocklist_matches(host, strlen(host));
 }
 
 static void test_table(void)
 {
-    size_t count = yozora_blocklist_count();
+    size_t count = websix_blocklist_count();
     CHECK(count > 200 && count < 1024);
-    CHECK(yozora_blocklist_entry(count) == NULL);
+    CHECK(websix_blocklist_entry(count) == NULL);
     for (size_t i = 0; i < count; ++i) {
-        const char *entry = yozora_blocklist_entry(i);
+        const char *entry = websix_blocklist_entry(i);
         CHECK(entry != NULL);
         if (!entry)
             continue;
@@ -31,8 +31,8 @@ static void test_table(void)
         }
         /* the lookup is a binary search over strcmp order */
         if (i)
-            CHECK(strcmp(yozora_blocklist_entry(i - 1), entry) < 0);
-        CHECK(yozora_blocklist_matches(entry, length) == 1);
+            CHECK(strcmp(websix_blocklist_entry(i - 1), entry) < 0);
+        CHECK(websix_blocklist_matches(entry, length) == 1);
     }
 }
 
@@ -84,26 +84,26 @@ static void test_rejections(void)
     CHECK(!matches(""));
     CHECK(!matches("."));
     CHECK(!matches(".."));
-    CHECK(yozora_blocklist_matches(NULL, 5) == 0);
-    CHECK(yozora_blocklist_matches("doubleclick.net", 0) == 0);
+    CHECK(websix_blocklist_matches(NULL, 5) == 0);
+    CHECK(websix_blocklist_matches("doubleclick.net", 0) == 0);
 }
 
 static void test_bounds(void)
 {
     char host[400];
     /* the stated length wins over the terminator, and a NUL inside the host never matches */
-    CHECK(yozora_blocklist_matches("doubleclick.net.evil", 15) == 1);
-    CHECK(yozora_blocklist_matches("example.com\0doubleclick.net", 27) == 0);
+    CHECK(websix_blocklist_matches("doubleclick.net.evil", 15) == 1);
+    CHECK(websix_blocklist_matches("example.com\0doubleclick.net", 27) == 0);
     memset(host, 'a', sizeof(host));
     memcpy(host + sizeof(host) - 16, ".doubleclick.net", 16);
     host[sizeof(host) - 1] = 't';
-    CHECK(yozora_blocklist_matches(host, sizeof(host)) == 0);
+    CHECK(websix_blocklist_matches(host, sizeof(host)) == 0);
     /* 253 bytes is the longest valid name */
     memset(host, 'a', 253);
     memcpy(host + 253 - 15, "doubleclick.net", 15);
     host[253 - 16] = '.';
-    CHECK(yozora_blocklist_matches(host, 253) == 1);
-    CHECK(yozora_blocklist_matches(host, 254) == 0);
+    CHECK(websix_blocklist_matches(host, 253) == 1);
+    CHECK(websix_blocklist_matches(host, 254) == 0);
 }
 
 int main(void)

@@ -5,7 +5,7 @@
      CheckedPtr script = context->script();
  
 -#if OS(WINDOWS)
-+#if OS(WINDOWS) || PLATFORM(YOZORA)
++#if OS(WINDOWS) || PLATFORM(WEBSIX)
 +    // the timers of the engine in this thread (a WebAssembly module that is compiled, a garbage collection) run in this loop and in no other
      RunLoop::cycle();
  

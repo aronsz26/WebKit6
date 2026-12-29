@@ -5,7 +5,7 @@
  // the rule "Do What Every Other Modern Browser Is Doing".
  const long CurlDefaultMaxConnects { -1 }; // -1 : Does not set CURLMOPT_MAXCONNECTS
 +#if CPU(ARM64)
-+// yozora: a page of many servers waited for a free connection more than for anything else
++// websix: a page of many servers waited for a free connection more than for anything else
 +const long CurlDefaultMaxTotalConnections { 64 };
 +#else
  const long CurlDefaultMaxTotalConnections { 17 };

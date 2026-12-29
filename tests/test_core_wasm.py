@@ -1,7 +1,7 @@
 """the WebAssembly of the page on a slice without the one of JavaScriptCore: the same script runs under V8 (node) and under the engine of core/wasm behind the API of
-core/core/yozora_wasm_api.js, and every line it prints must be the same. the modules are assembled in tests/wasm_builder.py
+core/core/websix_wasm_api.js, and every line it prints must be the same. the modules are assembled in tests/wasm_builder.py
 
-run: python3 -B tests/test_core_wasm.py build/core/webcore-host-gl/bin/yozora-render
+run: python3 -B tests/test_core_wasm.py build/core/webcore-host-gl/bin/websix-render
 """
 import base64
 import json
@@ -301,8 +301,8 @@ def run_page(binary):
     Handler.page = page
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(prefix="yozora-wasm-") as directory:
-        environment = {"YOZORA_RENDER_SETTLE_MS": "3000", "PATH": "/usr/bin:/bin"}
+    with tempfile.TemporaryDirectory(prefix="websix-wasm-") as directory:
+        environment = {"WEBSIX_RENDER_SETTLE_MS": "3000", "PATH": "/usr/bin:/bin"}
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                                  f"http://127.0.0.1:{server.server_address[1]}/", str(Path(directory) / "page.png")],
                                 capture_output=True, text=True, timeout=180, env=environment)
@@ -328,7 +328,7 @@ def main():
         got = actual[index] if index < len(actual) else "<missing>"
         if want != got:
             failures += 1
-            print(f"DIFF line {index + 1}\n  v8:     {want}\n  yozora: {got}")
+            print(f"DIFF line {index + 1}\n  v8:     {want}\n  websix: {got}")
     assert expected and expected[-1] == "done", "the reference run did not finish"
     assert actual and actual[-1] == "done", "the page did not finish"
     if failures:

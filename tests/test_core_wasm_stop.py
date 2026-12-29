@@ -49,21 +49,21 @@ def main():
     binary = str(Path(sys.argv[1]).resolve())
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(prefix="yozora-wasm-stop-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-wasm-stop-") as directory:
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{server.server_address[1]}/",
                                  str(Path(directory) / "stop.png"), "320", "480"], capture_output=True, text=True, timeout=120,
-                                env=dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_STOP_SCRIPTS="1500", YOZORA_RENDER_SETTLE_MS="2500"))
+                                env=dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_STOP_SCRIPTS="1500", WEBSIX_RENDER_SETTLE_MS="2500"))
     server.shutdown()
     assert result.returncode == 0, result
     away = re.search(r"core thread away for (\d+) ms, stop scripts returns (\d+)", result.stderr)
     assert away, result.stderr
     assert int(away.group(1)) >= 1500 and away.group(2) == "1", away.group(0)
-    titles = re.findall(r"yozora: \[\s*\d+ ms\] (\S.*)", result.stderr)
+    titles = re.findall(r"webkit6: \[\s*\d+ ms\] (\S.*)", result.stderr)
     assert "spinning" in titles and titles[-1] == "alive again", titles
     print("core wasm stop: a WebAssembly loop that never returns is stopped from the interface thread, the page and its later timers go on")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_wasm_stop.py yozora-render")
+        sys.exit("usage: test_core_wasm_stop.py websix-render")
     main()

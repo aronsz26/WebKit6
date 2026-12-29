@@ -1,9 +1,9 @@
-#include "YozoraAudioDecode.h"
+#include "WebSixAudioDecode.h"
 
 #include <cmath>
 #include <cstring>
 
-namespace Yozora {
+namespace WebSix {
 
 namespace {
 

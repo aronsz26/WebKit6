@@ -1,7 +1,7 @@
-// FFTFrameYozora.cpp against a plain DFT in the packed form Web Audio expects: DC in real[0], Nyquist in
+// FFTFrameWebSix.cpp against a plain DFT in the packed form Web Audio expects: DC in real[0], Nyquist in
 // imag[0], the inverse restores the input. the WebCore headers are replaced by the small ones of
 // tests/fft_stubs
-#include "../core/webcore/FFTFrameYozora.cpp"
+#include "../core/webcore/FFTFrameWebSix.cpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>

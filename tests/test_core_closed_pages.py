@@ -54,9 +54,9 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_address[1]}/"
         for name, title in wanted.items():
-            with tempfile.TemporaryDirectory(prefix="yozora-closed-") as directory:
-                environment = dict(os.environ, YOZORA_DEVICE_MEMORY_MB="1010", YOZORA_RENDER_SETTLE_MS="300", YOZORA_RENDER_TAB_MS="2500",
-                                   YOZORA_RENDER_ACTIONS=f"tab:{url}{name};memory")
+            with tempfile.TemporaryDirectory(prefix="websix-closed-") as directory:
+                environment = dict(os.environ, WEBSIX_DEVICE_MEMORY_MB="1010", WEBSIX_RENDER_SETTLE_MS="300", WEBSIX_RENDER_TAB_MS="2500",
+                                   WEBSIX_RENDER_ACTIONS=f"tab:{url}{name};memory")
                 result = subprocess.run([binary, str(base.ROOT / "app/fonts"), str(base.ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "page.png")],
                                         capture_output=True, text=True, timeout=40, env=environment)
             log = result.stderr

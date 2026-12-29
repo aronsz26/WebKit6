@@ -4,7 +4,7 @@
      bool checkCookieAcceptPolicy(const URL& firstParty, const URL&);
      bool hasCookies(const URL&);
  
-+    // yozora: the cookies a host may get as they are in the table, thrown away with every change
++    // websix: the cookies a host may get as they are in the table, thrown away with every change
 +    struct Row {
 +        Cookie cookie;
 +        int64_t expires { 0 };

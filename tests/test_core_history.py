@@ -66,10 +66,10 @@ def visit(path, actions):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with tempfile.TemporaryDirectory(prefix="yozora-history-") as directory:
+        with tempfile.TemporaryDirectory(prefix="websix-history-") as directory:
             result = subprocess.run([sys.argv[1], str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                                      f"http://127.0.0.1:{server.server_address[1]}{path}", str(Path(directory) / "page.png"), "320", "480"],
-                                    capture_output=True, text=True, timeout=90, env=dict(os.environ, YOZORA_RENDER_ACTIONS=actions))
+                                    capture_output=True, text=True, timeout=90, env=dict(os.environ, WEBSIX_RENDER_ACTIONS=actions))
         assert result.returncode == 0, result.stderr
         return result.stderr
     finally:
@@ -80,8 +80,8 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with tempfile.TemporaryDirectory(prefix="yozora-history-") as directory:
-            environment = dict(os.environ, YOZORA_RENDER_ACTIONS="wait:5000")
+        with tempfile.TemporaryDirectory(prefix="websix-history-") as directory:
+            environment = dict(os.environ, WEBSIX_RENDER_ACTIONS="wait:5000")
             result = subprocess.run([sys.argv[1], str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                                      f"http://127.0.0.1:{server.server_address[1]}/one", str(Path(directory) / "page.png"), "320", "480"],
                                     capture_output=True, text=True, timeout=90, env=environment)
@@ -107,7 +107,7 @@ def main():
     assert [line for line in requests if line.startswith("/two")] == ["/two"], requests
     requests.clear()
     log = visit("/home", "tap:50,50;wait:2500;back;wait:1500")
-    assert "yozora-render: title home" in log, (log[-600:], requests)
+    assert "websix-render: title home" in log, (log[-600:], requests)
     assert [line for line in requests if line == "/read"] == ["/read"], requests
     print("history: entries of a page, going through them without a load and leaving to another page passed")
 

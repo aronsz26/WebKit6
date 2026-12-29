@@ -20,7 +20,7 @@ for operation, message, count in [
     ("unsealed backing", "Invalid argument", 1),
     ("inspect descriptor", "Bad file descriptor", 1),
 ]:
-    expected[f"yozora shared memory: {operation}: {message}"] = count
+    expected[f"websix shared memory: {operation}: {message}"] = count
 assert Counter(result.stderr.splitlines()) == expected, result
 assert result.stdout.startswith("shared memory: ") and result.stdout.endswith("cleanup passed\n"), result
 print(result.stdout, end="")

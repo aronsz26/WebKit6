@@ -170,7 +170,7 @@ def run(binary, url, directory):
     probe.write_text("(function(){return document.documentElement.getAttribute('data-r')})()")
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "audio.png"), "320", "480"],
                             capture_output=True, text=True, timeout=240,
-                            env=dict(os.environ, YOZORA_RENDER_SETTLE_MS="2500", YOZORA_RENDER_ACTIONS="tap:100,50;wait:2200", YOZORA_RENDER_SCRIPT=str(probe)))
+                            env=dict(os.environ, WEBSIX_RENDER_SETTLE_MS="2500", WEBSIX_RENDER_ACTIONS="tap:100,50;wait:2200", WEBSIX_RENDER_SCRIPT=str(probe)))
     assert result.returncode == 0, result
     found = re.search(r"script result (.*)", result.stderr)
     assert found, result.stderr
@@ -181,7 +181,7 @@ def main():
     binary = str(Path(sys.argv[1]).resolve())
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(prefix="yozora-webaudio-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-webaudio-") as directory:
         r = run(binary, f"http://127.0.0.1:{server.server_address[1]}/", directory)
     server.shutdown()
     assert r["pending"] == 0, ("tests did not finish", r)
@@ -215,5 +215,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_webaudio.py yozora-render")
+        sys.exit("usage: test_core_webaudio.py websix-render")
     main()

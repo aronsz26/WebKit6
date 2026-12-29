@@ -87,8 +87,8 @@ def main():
                 [binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                  f"http://127.0.0.1:{server.server_address[1]}/{page}", str(Path(directory) / "page.png"), "320", "400"],
                 capture_output=True, text=True, timeout=30,
-                env=dict(os.environ, YOZORA_RENDER_SETTLE_MS="1500", YOZORA_RENDER_SCRIPT=str(probe)))
-            found = re.search(r"^yozora-render: script result (\{.*)$", result.stderr, re.MULTILINE)
+                env=dict(os.environ, WEBSIX_RENDER_SETTLE_MS="1500", WEBSIX_RENDER_SCRIPT=str(probe)))
+            found = re.search(r"^websix-render: script result (\{.*)$", result.stderr, re.MULTILINE)
             assert result.returncode == 0 and found, result.stderr[-2000:]
             data = json.loads(found.group(1))
             wanted = {n: (now, late) for n, (_, now, late) in SCRIPTS.items()}

@@ -86,7 +86,7 @@ def download(source, cache, jobs):
 def extract(archive, source, sources):
     destination = sources / source["directory"]
     if destination.exists():
-        marker = destination / ".yozora-source-sha256"
+        marker = destination / ".websix-source-sha256"
         if not marker.is_file() or marker.read_text().strip() != source["sha256"]:
             raise RuntimeError(f"unverified source directory already exists: {destination}")
         return destination
@@ -99,18 +99,18 @@ def extract(archive, source, sources):
                     raise RuntimeError("core archive has an unexpected root directory")
             package.extractall(staging, filter="data")
         extracted = staging / source["directory"]
-        (extracted / ".yozora-source-sha256").write_text(source["sha256"] + "\n")
+        (extracted / ".websix-source-sha256").write_text(source["sha256"] + "\n")
         extracted.rename(destination)
     return destination
 
 
 def main():
     source = json.loads((ROOT / "core/source.json").read_text())
-    cache = Path(os.environ.get("YOZORA_CORE_CACHE", ROOT / "build/cache")).resolve()
-    sources = Path(os.environ.get("YOZORA_CORE_SOURCES", ROOT / "build/sources")).resolve()
-    jobs = int(os.environ.get("YOZORA_FETCH_JOBS", "4"))
+    cache = Path(os.environ.get("WEBSIX_CORE_CACHE", ROOT / "build/cache")).resolve()
+    sources = Path(os.environ.get("WEBSIX_CORE_SOURCES", ROOT / "build/sources")).resolve()
+    jobs = int(os.environ.get("WEBSIX_FETCH_JOBS", "4"))
     if not 1 <= jobs <= 8:
-        raise RuntimeError("YOZORA_FETCH_JOBS must be between 1 and 8")
+        raise RuntimeError("WEBSIX_FETCH_JOBS must be between 1 and 8")
     cache.mkdir(parents=True, exist_ok=True)
     sources.mkdir(parents=True, exist_ok=True)
     archive = download(source, cache, jobs)
@@ -122,4 +122,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, RuntimeError, ValueError, tarfile.TarError) as error:
-        raise SystemExit(f"yozora: {error}") from error
+        raise SystemExit(f"webkit6: {error}") from error

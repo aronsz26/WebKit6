@@ -14,8 +14,8 @@ def fetch_sources(manifest_path, patch_name="webkit-ios"):
     source = json.loads((ROOT / "core/source.json").read_text())
     if manifest["upstream_commit"] != source["upstream_commit"]:
         raise RuntimeError("supplemental inputs do not match the WebKit revision")
-    sources = Path(os.environ.get("YOZORA_CORE_SOURCES", ROOT / "build/sources"))
-    destination = Path(os.environ.get("YOZORA_WEBKIT_SRC", sources / source["directory"])).resolve()
+    sources = Path(os.environ.get("WEBSIX_CORE_SOURCES", ROOT / "build/sources"))
+    destination = Path(os.environ.get("WEBSIX_WEBKIT_SRC", sources / source["directory"])).resolve()
     if not destination.is_dir():
         raise RuntimeError("fetch WebKit before its supplemental inputs")
     groups = json.loads((ROOT / "core/patches/sources.json").read_text())
@@ -26,9 +26,9 @@ def fetch_sources(manifest_path, patch_name="webkit-ios"):
         if patch_name is None or name == patch_name:
             for item in items:
                 patched.setdefault(item["path"], set()).add(item["after"])
-    jobs = int(os.environ.get("YOZORA_FETCH_JOBS", "4"))
+    jobs = int(os.environ.get("WEBSIX_FETCH_JOBS", "4"))
     if not 1 <= jobs <= 8:
-        raise RuntimeError("YOZORA_FETCH_JOBS must be between 1 and 8")
+        raise RuntimeError("WEBSIX_FETCH_JOBS must be between 1 and 8")
     opener = urllib.request.build_opener(HTTPSRedirectHandler())
 
     def fetch(item):
@@ -67,4 +67,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, RuntimeError, ValueError) as error:
-        raise SystemExit(f"yozora: {error}") from error
+        raise SystemExit(f"webkit6: {error}") from error

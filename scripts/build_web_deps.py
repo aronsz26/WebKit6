@@ -12,7 +12,7 @@ from fetch_web_deps import fetch_all
 
 
 def run(args, cwd, env):
-    print("yozora: " + shlex.join(map(str, args)), flush=True)
+    print("webkit6: " + shlex.join(map(str, args)), flush=True)
     subprocess.run(list(map(str, args)), cwd=cwd, env=env, check=True)
 
 
@@ -30,7 +30,7 @@ def mend_ios32_armcap(directory, generated):
             continue
         path.write_text(text + block)
         mended += 1
-    print(f"yozora: gave {mended} generated assembly files their OPENSSL_armcap_P pointer", flush=True)
+    print(f"webkit6: gave {mended} generated assembly files their OPENSSL_armcap_P pointer", flush=True)
 
 
 def mend_openssl_armv7_speed(source):
@@ -47,7 +47,7 @@ def mend_openssl_armv7_speed(source):
         path.write_text(text.replace(old, new))
     path = source / "include/openssl/ssl.h.in"
     text = path.read_text()
-    mark = "/* yozora: no AES in hardware */"
+    mark = "/* websix: no AES in hardware */"
     if mark not in text:
         found = re.search(r'#define TLS_DEFAULT_CIPHERSUITES "TLS_AES_256_GCM_SHA384:"', text)
         if not found:
@@ -107,30 +107,30 @@ cmsContext GetContext() {
 def build(mode):
     if mode not in ("host", "ios"):
         raise RuntimeError("usage: build_web_deps.py host|ios")
-    jobs = int(os.environ.get("YOZORA_CORE_JOBS", "2"))
+    jobs = int(os.environ.get("WEBSIX_CORE_JOBS", "2"))
     if not 1 <= jobs <= 8:
-        raise RuntimeError("YOZORA_CORE_JOBS must be between 1 and 8")
+        raise RuntimeError("WEBSIX_CORE_JOBS must be between 1 and 8")
     sources = fetch_all()
     pins = json.loads((ROOT / "core/web-deps.json").read_text())
-    deps = Path(os.environ.get("YOZORA_CORE_DEPS", ROOT / "build/core/deps")).resolve()
-    output = Path(os.environ.get("YOZORA_WEB_DEPS", deps)).resolve()
-    builds = Path(os.environ.get("YOZORA_WEB_DEPS_BUILD", ROOT / "build/core/web-deps")).resolve()
+    deps = Path(os.environ.get("WEBSIX_CORE_DEPS", ROOT / "build/core/deps")).resolve()
+    output = Path(os.environ.get("WEBSIX_WEB_DEPS", deps)).resolve()
+    builds = Path(os.environ.get("WEBSIX_WEB_DEPS_BUILD", ROOT / "build/core/web-deps")).resolve()
     tools = {}
     for key, default in (("CC", "clang"), ("CXX", "clang++"), ("AR", "llvm-ar"), ("RANLIB", "llvm-ranlib")):
-        value = shutil.which(os.environ.get("YOZORA_CORE_" + key, default))
+        value = shutil.which(os.environ.get("WEBSIX_CORE_" + key, default))
         if not value:
-            raise RuntimeError(f"missing {default}, set YOZORA_CORE_{key}")
+            raise RuntimeError(f"missing {default}, set WEBSIX_CORE_{key}")
         tools[key] = value
-    tc = os.environ.get("YOZORA_TC")
+    tc = os.environ.get("WEBSIX_TC")
     if mode == "ios" and not tc:
-        raise RuntimeError("set YOZORA_TC for the iOS cctools directory, meow sets it for its steps")
-    # YOZORA_WEB_DEPS_ARCHES (armv7, arm64) and YOZORA_WEB_DEPS_ONLY (project names such as
+        raise RuntimeError("set WEBSIX_TC for the iOS cctools directory")
+    # WEBSIX_WEB_DEPS_ARCHES (armv7, arm64) and WEBSIX_WEB_DEPS_ONLY (project names such as
     # zlibng,png,openssl,curl) rebuild part of the set in place. a partial build leaves the record of the
     # whole set's inputs alone and skips the universal archives
-    arches = [name for name in os.environ.get("YOZORA_WEB_DEPS_ARCHES", "").split(",") if name]
-    only = {name for name in os.environ.get("YOZORA_WEB_DEPS_ONLY", "").split(",") if name}
+    arches = [name for name in os.environ.get("WEBSIX_WEB_DEPS_ARCHES", "").split(",") if name]
+    only = {name for name in os.environ.get("WEBSIX_WEB_DEPS_ONLY", "").split(",") if name}
     if arches and (mode == "host" or not set(arches) <= {"armv7", "arm64"}):
-        raise RuntimeError("YOZORA_WEB_DEPS_ARCHES takes armv7 and arm64 in the ios mode")
+        raise RuntimeError("WEBSIX_WEB_DEPS_ARCHES takes armv7 and arm64 in the ios mode")
     partial = bool(only)
 
     def wanted(name):
@@ -147,9 +147,9 @@ def build(mode):
         prefix.mkdir(parents=True, exist_ok=True)
         if not (icu / "lib/libicuuc.a").is_file():
             raise RuntimeError(f"missing {icu}, build core-deps first")
-        env.update({"YOZORA_CORE_" + key: value for key, value in tools.items()})
-        env.update(YOZORA_SLICE=arch, YOZORA_SLICE_MIN="6.0" if arch == "armv7" else os.environ.get("YOZORA_ARM64_MIN", "7.0"),
-                   YOZORA_SLICE_SDK=str(sdk), YOZORA_SLICE_DEPS=str(deps / arch))
+        env.update({"WEBSIX_CORE_" + key: value for key, value in tools.items()})
+        env.update(WEBSIX_SLICE=arch, WEBSIX_SLICE_MIN="6.0" if arch == "armv7" else os.environ.get("WEBSIX_ARM64_MIN", "7.0"),
+                   WEBSIX_SLICE_SDK=str(sdk), WEBSIX_SLICE_DEPS=str(deps / arch))
         env["PKG_CONFIG_PATH"] = ""
         env["PKG_CONFIG_LIBDIR"] = os.pathsep.join(str(p / "lib/pkgconfig") for p in (prefix, icu))
         env.update(CC=tools["CC"], CXX=tools["CXX"], AR=tools["AR"], RANLIB=tools["RANLIB"])
@@ -162,7 +162,7 @@ def build(mode):
                  "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"]
         runtime_libs = f'"{runtime}/lib/libc++.a" "{runtime}/lib/libc++abi.a"'
         if arch != "host":
-            env["YOZORA_TC"] = tc
+            env["WEBSIX_TC"] = tc
             for key in ("CC", "CXX"):
                 wrapper = deps / arch / "compiler" / ("cc" if key == "CC" else "cxx")
                 if not wrapper.is_file():
@@ -182,7 +182,7 @@ def build(mode):
         marker = build_root / "inputs.json"
         if not partial:
             if marker.exists() and json.loads(marker.read_text()) != identity:
-                raise RuntimeError(f"build inputs changed: choose a new YOZORA_WEB_DEPS_BUILD and YOZORA_WEB_DEPS for {arch}")
+                raise RuntimeError(f"build inputs changed: choose a new WEBSIX_WEB_DEPS_BUILD and WEBSIX_WEB_DEPS for {arch}")
             marker.write_text(json.dumps(identity, indent=2) + "\n")
 
         def project(name, options, source=None, cxx_define=None, targets=()):
@@ -199,8 +199,8 @@ def build(mode):
         # zlib-ng in its zlib compatible form with NEON code for inflate, adler32, the window and string
         # compare. armv7 picks it at run time with sysctl hw.optional.neon, every ios phone with an armv7
         # slice has NEON, and arm64 always has it. the ARMv8 crc32 instructions stay off, the arm64 slice
-        # starts at the A7 and the check for them is not made. YOZORA_ZLIB=plain keeps zlib 1.3.2
-        zlib_ng = arch in ("armv7", "arm64") and os.environ.get("YOZORA_ZLIB", "ng") != "plain"
+        # starts at the A7 and the check for them is not made. WEBSIX_ZLIB=plain keeps zlib 1.3.2
+        zlib_ng = arch in ("armv7", "arm64") and os.environ.get("WEBSIX_ZLIB", "ng") != "plain"
         if zlib_ng:
             # zlib-ng reads its architecture from CMAKE_OSX_ARCHITECTURES and knows aarch64, not arm64: with arm64 it takes the slice for
             # 32 bit arm, tests its NEON code with -mfpu=neon, clang refuses that for arm64 and every function stays generic C. a native
@@ -219,7 +219,7 @@ def build(mode):
                           ("ANIM_UTILS", "CWEBP", "DWEBP", "GIF2WEBP", "IMG2WEBP", "VWEBP", "WEBPINFO", "WEBPMUX", "EXTRAS")])
         project("xml", ["-DLIBXML2_WITH_PROGRAMS=OFF", "-DLIBXML2_WITH_TESTS=OFF", "-DLIBXML2_WITH_ICONV=OFF",
                         "-DLIBXML2_WITH_ICU=ON", "-DLIBXML2_WITH_MODULES=OFF", f"-DICU_ROOT={icu}"])
-        project("sqlite", [f"-DYOZORA_SQLITE_SRC={sources['sqlite']}"])
+        project("sqlite", [f"-DWEBSIX_SQLITE_SRC={sources['sqlite']}"])
         project("brotli", ["-DBROTLI_BUILD_TOOLS=OFF", "-DBROTLI_DISABLE_TESTS=ON"])
         # libjxl reads highway and little-cms from its third_party, which a source archive leaves empty, so a
         # copy of the source gets the pinned ones. little-cms is built as a separate library the install does
@@ -273,9 +273,9 @@ def build(mode):
         # armv7 runs OpenSSL's armv4 and NEON code for AES, ChaCha20, Poly1305, GHASH, SHA and the big number
         # multiply, picked at run time (armcap.c probes the cpu with SIGILL where the system gives no feature
         # word). arm64 runs the armv8 code with the AES, PMULL, SHA1 and SHA256 instructions: armcap.c sets
-        # them without a probe on Apple aarch64, they exist from the A7 on. YOZORA_OPENSSL_ASM=0 keeps both
+        # them without a probe on Apple aarch64, they exist from the A7 on. WEBSIX_OPENSSL_ASM=0 keeps both
         # slices on the C code
-        asm = arch in ("armv7", "arm64") and os.environ.get("YOZORA_OPENSSL_ASM", "1") != "0"
+        asm = arch in ("armv7", "arm64") and os.environ.get("WEBSIX_OPENSSL_ASM", "1") != "0"
         options = [target, "no-shared", "no-dso", *([] if asm else ["no-asm"]), "no-tests", "no-engine", "no-module",
                    f"--prefix={prefix}", "--libdir=lib", "--openssldir=/etc/ssl"]
         if arch == "armv7":
@@ -317,8 +317,8 @@ def build(mode):
                          "-DCURL_USE_PKGCONFIG=ON", "-DCURL_DISABLE_OPENSSL_AUTO_LOAD_CONFIG=ON",
                          *[f"-DCURL_DISABLE_{p}=ON" for p in ("DICT", "FTP", "GOPHER", "IMAP", "LDAP", "MQTT", "POP3", "RTSP", "SMTP", "TELNET", "TFTP")]])
         if not partial:
-            (prefix / "yozora-inputs.json").write_text(json.dumps(identity, indent=2) + "\n")
-        print(f"yozora: installed {arch} web dependencies in {prefix}", flush=True)
+            (prefix / "websix-inputs.json").write_text(json.dumps(identity, indent=2) + "\n")
+        print(f"webkit6: installed {arch} web dependencies in {prefix}", flush=True)
     if partial or arches:
         return
     if mode == "ios":
@@ -338,4 +338,4 @@ if __name__ == "__main__":
     try:
         build(sys.argv[1] if len(sys.argv) == 2 else "")
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
-        raise SystemExit(f"yozora: {error}") from error
+        raise SystemExit(f"webkit6: {error}") from error

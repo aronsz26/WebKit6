@@ -39,7 +39,7 @@ def main(binary):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory() as directory:
-        environment = dict(os.environ, YOZORA_RENDER_SETTLE_MS="4000")
+        environment = dict(os.environ, WEBSIX_RENDER_SETTLE_MS="4000")
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{server.server_address[1]}/", str(Path(directory) / "page.png")],
                                 capture_output=True, text=True, timeout=90, env=environment)
     server.shutdown()
@@ -56,5 +56,5 @@ def main(binary):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_runloop.py yozora-render")
+        sys.exit("usage: test_core_runloop.py websix-render")
     main(sys.argv[1])

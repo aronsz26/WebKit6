@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def run(binary, port, output, scheme="http"):
-    env = dict(os.environ, YOZORA_RENDER_TIMEOUT="10")
+    env = dict(os.environ, WEBSIX_RENDER_TIMEOUT="10")
     return subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                            f"{scheme}://127.0.0.1:{port}/", str(output)],
                           env=env, capture_output=True, text=True, timeout=30)
@@ -20,7 +20,7 @@ def run(binary, port, output, scheme="http"):
 
 def main():
     binary = str(Path(sys.argv[1]).resolve())
-    with tempfile.TemporaryDirectory(prefix="yozora-page-errors-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-page-errors-") as directory:
         output = Path(directory) / "page.png"
         refused = socket.socket()
         refused.bind(("127.0.0.1", 0))

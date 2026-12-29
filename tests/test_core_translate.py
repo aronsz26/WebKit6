@@ -32,14 +32,14 @@ PAGE = """<!doctype html><html lang="fr" dir="ltr"><head><meta charset=utf-8><ti
 CHECK = """
 (function () {
   var out = {};
-  var first = JSON.parse(yzTr.collect());
+  var first = JSON.parse(w6Tr.collect());
   out.first = first;
-  var texts = JSON.parse(yzTr.get(first.from, first.lengths.length));
+  var texts = JSON.parse(w6Tr.get(first.from, first.lengths.length));
   out.texts = texts;
   // translate by upper casing inside brackets, in an order that is not the order of the page
   var answers = texts.map(function (t) { return '[' + t.toUpperCase() + ']'; });
-  out.put = yzTr.put(first.from, JSON.stringify(answers));
-  yzTr.watch(true, 'ru');
+  out.put = w6Tr.put(first.from, JSON.stringify(answers));
+  w6Tr.watch(true, 'ru');
   function text(id) { return document.getElementById(id).textContent; }
   out.after = {
     p1: text('p1'), skip1: text('skip1'), skip2: text('skip2'), skip3: text('skip3'), skip4: text('skip4'), skip5: text('skip5'), skip6: text('skip6'),
@@ -49,8 +49,8 @@ CHECK = """
     lang: document.documentElement.getAttribute('lang'), dir: document.documentElement.getAttribute('dir')
   };
   // a second collect finds nothing new until the page adds something
-  out.again = JSON.parse(yzTr.collect()).lengths.length;
-  out.dirty_before = yzTr.dirty();
+  out.again = JSON.parse(w6Tr.collect()).lengths.length;
+  out.dirty_before = w6Tr.dirty();
   var added = document.createElement('p');
   added.id = 'added';
   added.textContent = 'Un nouveau texte';
@@ -62,18 +62,18 @@ CHECK = """
 AFTER = """
 (function () {
   var out = {};
-  out.dirty = yzTr.dirty();
-  var next = JSON.parse(yzTr.collect());
+  out.dirty = w6Tr.dirty();
+  var next = JSON.parse(w6Tr.collect());
   out.next = next;
-  out.texts = JSON.parse(yzTr.get(next.from, next.lengths.length));
-  yzTr.put(next.from, JSON.stringify(out.texts.map(function (t) { return '[' + t.toUpperCase() + ']'; })));
+  out.texts = JSON.parse(w6Tr.get(next.from, next.lengths.length));
+  w6Tr.put(next.from, JSON.stringify(out.texts.map(function (t) { return '[' + t.toUpperCase() + ']'; })));
   out.added = document.getElementById('added').textContent;
   // the page rewrites a translated text: the library takes it as new text and not as its own
   document.getElementById('p1').firstChild.nodeValue = 'Nouveau texte du serveur';
-  out.rewritten_dirty = yzTr.dirty();
-  var again = JSON.parse(yzTr.collect());
-  out.rewritten = JSON.parse(yzTr.get(again.from, again.lengths.length));
-  yzTr.restore();
+  out.rewritten_dirty = w6Tr.dirty();
+  var again = JSON.parse(w6Tr.collect());
+  out.rewritten = JSON.parse(w6Tr.get(again.from, again.lengths.length));
+  w6Tr.restore();
   out.restored = {
     p1: document.getElementById('p1').textContent, h1: document.querySelector('h1').textContent, far: document.getElementById('far').textContent,
     placeholder: document.getElementById('field').getAttribute('placeholder'), doc_title: document.title,
@@ -100,13 +100,13 @@ class Handler(BaseHTTPRequestHandler):
 def run(binary, port, script, directory):
     path = Path(directory) / "script.js"
     path.write_text(script)
-    env = {"YOZORA_RENDER_SCRIPT": str(path), "PATH": "/usr/bin:/bin"}
+    env = {"WEBSIX_RENDER_SCRIPT": str(path), "PATH": "/usr/bin:/bin"}
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{port}/", str(Path(directory) / "out.png"), "320", "480"],
                             capture_output=True, text=True, timeout=120, env=env)
     assert result.returncode == 0, result.stderr[-1500:]
     for line in result.stderr.splitlines():
-        if line.startswith("yozora-render: script result "):
-            return json.loads(line[len("yozora-render: script result "):])
+        if line.startswith("websix-render: script result "):
+            return json.loads(line[len("websix-render: script result "):])
     raise AssertionError("no script result: " + result.stderr[-1500:])
 
 

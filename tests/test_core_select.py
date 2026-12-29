@@ -31,7 +31,7 @@ class Handler(BaseHTTPRequestHandler):
 def select(binary, url, directory, steps):
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "select.png"), "320", "480"],
                             capture_output=True, text=True, timeout=120,
-                            env=dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_SELECT=steps, YOZORA_RENDER_SETTLE_MS="500"))
+                            env=dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_SELECT=steps, WEBSIX_RENDER_SETTLE_MS="500"))
     assert result.returncode == 0, result
     found = re.findall(r"selection (\S+) active (\d) start (-?\d+),(-?\d+),(-?\d+) end (-?\d+),(-?\d+),(-?\d+) text (.*)", result.stderr)
     assert found, result.stderr
@@ -43,7 +43,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    with tempfile.TemporaryDirectory(prefix="yozora-select-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-select-") as directory:
         steps = select(binary, url, directory, "word:30,20;word:20,60;word:100,60;range:20,20,60,140;all;clear;word:30,180")
     server.shutdown()
     word, second, third, range_, everything, cleared, locked = steps
@@ -62,5 +62,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_select.py yozora-render")
+        sys.exit("usage: test_core_select.py websix-render")
     main()

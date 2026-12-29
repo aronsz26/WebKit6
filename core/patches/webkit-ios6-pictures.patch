@@ -50,7 +50,7 @@
      // The options we set here match what Mozilla does.
  
      m_hasInfo = true;
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    m_interlaced = interlaceType == PNG_INTERLACE_ADAM7;
 +#endif
      if (m_isAnimated) {
@@ -62,7 +62,7 @@
      png_progressive_combine_row(m_png, interlaceBuffer + (rowIndex * colorChannels * size().width()), rowBuffer);
 +}
 +
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +// a still picture is unpacked at the size it is shown, as jpegs and webps are. each row of the small one is the mean of the rows it stands for
 +namespace {
 +struct ScaledPNG {
@@ -298,7 +298,7 @@
  
          ScalableImageDecoderFrame* firstFrameBuffer();
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +        IntSize frameSizeAtIndex(size_t, SubsamplingLevel) const override;
 +        PlatformImagePtr createFrameImageAtIndex(size_t, SubsamplingLevel, const DecodingOptions&) override;
 +        bool frameIsCompleteAtIndex(size_t) const override;
@@ -306,7 +306,7 @@
 +#endif
 +
      private:
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +        PlatformImagePtr createScaledFrameImage(SubsamplingLevel);
 +        bool m_interlaced { false };
 +        bool m_scaledFrameDecoded WTF_GUARDED_BY_LOCK(m_lock) { false };
@@ -329,8 +329,8 @@
  {
      // Animated images over a certain size are considered large enough that we'll
      // only hang on to one frame at a time.
-+#if PLATFORM(YOZORA)
-+    // yozora: some of these on a page were as much as the phone gives an app
++#if PLATFORM(WEBSIX)
++    // websix: some of these on a page were as much as the phone gives an app
 +    static const unsigned LargeAnimationCutoff = (ramSize() < 700 * MB ? 6 : ramSize() < 1700 * MB ? 12 : 30) * MB;
 +#else
      static constexpr unsigned LargeAnimationCutoff = 30 * 1024 * 1024;
@@ -344,8 +344,8 @@
              Seconds elapsedTime = currentTime - current->m_lastDecodedAccessTime;
              if (!shouldDestroyDecodedDataForAllLiveResources && elapsedTime < cMinDelayBeforeLiveDecodedPrune) {
                  LOG(ResourceLoading, " current time is less than min delay before pruning (%.3fms)", elapsedTime.milliseconds());
-+#if PLATFORM(YOZORA)
-+                // yozora: a page that came to rest after this kept all of its pictures
++#if PLATFORM(WEBSIX)
++                // websix: a page that came to rest after this kept all of its pictures
 +                if (!m_pruneTimer.isActive())
 +                    m_pruneTimer.startOneShot(cMinDelayBeforeLiveDecodedPrune - elapsedTime + 50_ms);
 +#endif
@@ -366,8 +366,8 @@
      m_cache.add(WTF::move(key), contents);
      contents->addedToMemoryCache();
  
-+#if PLATFORM(YOZORA)
-+    // yozora: each one holds its text and all of its rules
++#if PLATFORM(WEBSIX)
++    // websix: each one holds its text and all of its rules
 +    static const unsigned maximumCacheSize = ramSize() < 700 * MB ? 32 : ramSize() < 1700 * MB ? 96 : 256;
 +#else
      static constexpr auto maximumCacheSize = 256;
@@ -381,8 +381,8 @@
          m_page->settings().setScriptEnabled(false);
          m_page->settings().setAcceleratedCompositingEnabled(false);
          m_page->settings().setShouldAllowUserInstalledFonts(false);
-+#if PLATFORM(YOZORA)
-+        // yozora: the pages of issuu.com are photos inside of an svg, 24 mb each in their full size
++#if PLATFORM(WEBSIX)
++        // websix: the pages of issuu.com are photos inside of an svg, 24 mb each in their full size
 +        m_page->settings().setImageSubsamplingEnabled(true);
 +#endif
  
@@ -402,9 +402,9 @@
      return m_maximumSubsamplingLevel;
  }
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +// points of the screen for one of the page while a layer is recorded, set by the layer
-+float yozoraRecordingScale = 1;
++float websixRecordingScale = 1;
 +#endif
 +
  SubsamplingLevel BitmapImageDescriptor::subsamplingLevelForScaleFactor(GraphicsContext& context, const FloatSize& scaleFactor, AllowImageSubsampling allowImageSubsampling) const
@@ -420,10 +420,10 @@
 +    // of the page and the screen has two for each: all photos had half of what it shows. a little less than that is not seen, the next size takes
 +    // four times the memory
 +    float softer = 0.001f;
-+    if (yozoraRecordingScale > 1) {
++    if (websixRecordingScale > 1) {
 +        static const float little = ramSize() < 700 * MB ? 0.6f : 0.4f;
 +        softer = little;
-+        scale = std::min(1.0f, scale * yozoraRecordingScale);
++        scale = std::min(1.0f, scale * websixRecordingScale);
 +    }
 +    int result = std::floor(std::log2(1 / scale) + softer);
      return static_cast<SubsamplingLevel>(std::clamp(result, 0, static_cast<int>(maximumSubsamplingLevel())));

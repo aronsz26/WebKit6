@@ -5,7 +5,7 @@
  }
  
 -#if ENABLE(TOUCH_EVENTS) && (PLATFORM(IOS_FAMILY) || PLATFORM(WPE) || PLATFORM(GTK))
-+#if ENABLE(TOUCH_EVENTS) && (PLATFORM(IOS_FAMILY) || PLATFORM(WPE) || PLATFORM(GTK) || PLATFORM(YOZORA))
++#if ENABLE(TOUCH_EVENTS) && (PLATFORM(IOS_FAMILY) || PLATFORM(WPE) || PLATFORM(GTK) || PLATFORM(WEBSIX))
  static bool hierarchyHasCapturingEventListeners(Element* target, const AtomString& eventName)
  {
      for (RefPtr<ContainerNode> currentNode = target; currentNode; currentNode = currentNode->parentInComposedTree()) {
@@ -13,7 +13,7 @@
          dispatchEnterOrLeaveEvent(eventNames().pointerenterEvent, *currentTarget, platformTouchEvent, index, isPrimary, view, touchDelta);
      }
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    if (pointerEvent->type() == eventNames().pointercancelEvent) {
 +        cancelPointer(pointerEvent->pointerId(), roundedIntPoint(platformTouchEvent.touchPoints().at(index).pos()), pointerEvent.ptr());
 +        return;
@@ -28,7 +28,7 @@
      capturingData->previousTarget = nullptr;
  }
 -#endif // ENABLE(TOUCH_EVENTS) && (PLATFORM(IOS_FAMILY) || PLATFORM(WPE) || PLATFORM(GTK))
-+#endif // ENABLE(TOUCH_EVENTS) && (PLATFORM(IOS_FAMILY) || PLATFORM(WPE) || PLATFORM(GTK) || PLATFORM(YOZORA))
++#endif // ENABLE(TOUCH_EVENTS) && (PLATFORM(IOS_FAMILY) || PLATFORM(WPE) || PLATFORM(GTK) || PLATFORM(WEBSIX))
  
  void PointerCaptureController::clearUnmatchedMouseDown(PointerID pointerID)
  {
@@ -37,7 +37,7 @@
      capturingData->state = CapturingData::State::Cancelled;
  
 -#if ENABLE(TOUCH_EVENTS) && (PLATFORM(IOS_FAMILY) || PLATFORM(WPE) || PLATFORM(GTK))
-+#if ENABLE(TOUCH_EVENTS) && (PLATFORM(IOS_FAMILY) || PLATFORM(WPE) || PLATFORM(GTK) || PLATFORM(YOZORA))
++#if ENABLE(TOUCH_EVENTS) && (PLATFORM(IOS_FAMILY) || PLATFORM(WPE) || PLATFORM(GTK) || PLATFORM(WEBSIX))
      capturingData->previousTarget = nullptr;
  #endif
  

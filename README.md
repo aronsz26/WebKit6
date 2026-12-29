@@ -107,7 +107,7 @@ To make it usable on an A5 and A6 chip:
 - a page that keeps itself busy while nobody touches it gets its timers bundled
 - tiles live in IOSurfaces, so nothing is copied on the way to the screen
 - the code is built for armv7 with the JavaScript JIT, and mimalloc replaces the system allocator
-- script size and run time have limits per device (`core/yozora_budget.c`)
+- script size and run time have limits per device (`core/websix_budget.c`)
 
 The Safari part is in `safari/`, the one for other apps in `apps/`, the engine in `core/`.
 
@@ -127,7 +127,7 @@ bash scripts/build_core_deps.sh
 python3 -B scripts/build_web_deps.py ios
 bash scripts/build_text_deps.sh ios
 bash scripts/build_webcore_ios.sh graphics
-ninja -C "$YOZORA_WEBCORE_IOS_BUILD/armv7" YozoraCore WebCore JavaScriptCore WTF bmalloc PAL Skia mimalloc-obj
+ninja -C "$WEBSIX_WEBCORE_IOS_BUILD/armv7" WebSixCore WebCore JavaScriptCore WTF bmalloc PAL Skia mimalloc-obj
 python3 scripts/ios6/build_safari.py
 scripts/ios6/build_deb.sh
 ```
@@ -142,7 +142,7 @@ The code WebKit6 adds to Yozora was written mostly with Claude Code, under my di
 
 ## Credits and license
 
-WebKit6 is a modified version of [Yozora](https://github.com/sqmrak/yozora) by sqmrak and contributors, who ported WebKit to old iOS. Without that work this would not exist. Changed in December 2026: built into Safari instead of a browser of its own, faster scrolling, script limits, page history and font fixes. Yozora's own readme is in [docs/yozora.md](docs/yozora.md).
+WebKit6 is a modified version of [Yozora](https://github.com/sqmrak/yozora) by sqmrak and contributors, who ported WebKit to old iOS. Without that work this would not exist. Changed in December 2026: built into Safari instead of a browser of its own, faster scrolling, script limits, page history and font fixes.
 
 Yozora is copyright its authors. The changes and additions of WebKit6 are copyright © 2026 aronsz26.
 

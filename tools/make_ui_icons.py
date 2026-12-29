@@ -26,14 +26,14 @@ def main():
         raise SystemExit("make_ui_icons: no svg file in " + source)
     os.makedirs(output, exist_ok=True)
     for name in names:
-        target = os.path.join(output, "yz-" + name + ".png")
+        target = os.path.join(output, "w6-" + name + ".png")
         subprocess.run(["rsvg-convert", "-w", str(PIXELS), "-h", str(PIXELS), "-o", target, os.path.join(source, name + ".svg")], check=True)
     # the marks of the search engines keep their colors, the app draws them as they are
     for name in sorted(name[:-4] for name in os.listdir(logos) if name.endswith(".png")):
         mark = Image.open(os.path.join(logos, name + ".png")).convert("RGBA")
-        mark.resize((PIXELS, PIXELS), Image.LANCZOS).save(os.path.join(output, "yz-logo-" + name + ".png"), optimize=True)
+        mark.resize((PIXELS, PIXELS), Image.LANCZOS).save(os.path.join(output, "w6-logo-" + name + ".png"), optimize=True)
     for name in sorted(name[:-4] for name in os.listdir(logos) if name.endswith(".svg")):
-        subprocess.run(["rsvg-convert", "-w", str(PIXELS), "-h", str(PIXELS), "-o", os.path.join(output, "yz-logo-" + name + ".png"), os.path.join(logos, name + ".svg")], check=True)
+        subprocess.run(["rsvg-convert", "-w", str(PIXELS), "-h", str(PIXELS), "-o", os.path.join(output, "w6-logo-" + name + ".png"), os.path.join(logos, name + ".svg")], check=True)
 
 if __name__ == "__main__":
     main()

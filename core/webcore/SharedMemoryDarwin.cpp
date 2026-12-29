@@ -1,21 +1,21 @@
 #include "config.h"
 #include "SharedMemory.h"
-#include "../darwin/yozora_memory.h"
+#include "../darwin/websix_memory.h"
 #include <wtf/RefPtr.h>
 
 namespace WebCore {
 
-static void memory_failure(const char* operation, yozora_memory_status status, int32_t kernel_error)
+static void memory_failure(const char* operation, websix_memory_status status, int32_t kernel_error)
 {
-    WTFLogAlways("yozora shared memory: %s failed (status %d, Mach %d)", operation, status, kernel_error);
+    WTFLogAlways("websix shared memory: %s failed (status %d, Mach %d)", operation, status, kernel_error);
 }
 
 std::optional<SharedMemoryHandle> SharedMemoryHandle::createVMShare(std::span<const uint8_t> data, SharedMemoryProtection protection)
 {
     uint32_t port = 0;
     int32_t error = 0;
-    auto status = yozora_memory_share(const_cast<uint8_t*>(data.data()), data.size(), protection == SharedMemoryProtection::ReadWrite, &port, &error);
-    if (status != YOZORA_MEMORY_OK) {
+    auto status = websix_memory_share(const_cast<uint8_t*>(data.data()), data.size(), protection == SharedMemoryProtection::ReadWrite, &port, &error);
+    if (status != WEBSIX_MEMORY_OK) {
         memory_failure("share VM", status, error);
         return std::nullopt;
     }
@@ -38,8 +38,8 @@ RefPtr<SharedMemory> SharedMemory::allocate(size_t size)
     void* data = nullptr;
     uint32_t port = 0;
     int32_t error = 0;
-    auto status = yozora_memory_allocate(size, &data, &port, &error);
-    if (status != YOZORA_MEMORY_OK) {
+    auto status = websix_memory_allocate(size, &data, &port, &error);
+    if (status != WEBSIX_MEMORY_OK) {
         memory_failure("allocate", status, error);
         return nullptr;
     }
@@ -54,9 +54,9 @@ RefPtr<SharedMemory> SharedMemory::map(Handle&& handle, Protection protection, C
 {
     void* data = nullptr;
     int32_t error = 0;
-    auto status = yozora_memory_map(handle.m_handle.sendRight(), handle.m_size, protection == Protection::ReadWrite,
+    auto status = websix_memory_map(handle.m_handle.sendRight(), handle.m_size, protection == Protection::ReadWrite,
         copy_on_write == CopyOnWrite::Yes, &data, &error);
-    if (status != YOZORA_MEMORY_OK) {
+    if (status != WEBSIX_MEMORY_OK) {
         memory_failure("map", status, error);
         return nullptr;
     }
@@ -73,8 +73,8 @@ RefPtr<SharedMemory> SharedMemory::wrapMap(std::span<const uint8_t> data, Protec
 {
     uint32_t port = 0;
     int32_t error = 0;
-    auto status = yozora_memory_share(const_cast<uint8_t*>(data.data()), data.size(), protection == Protection::ReadWrite, &port, &error);
-    if (status != YOZORA_MEMORY_OK) {
+    auto status = websix_memory_share(const_cast<uint8_t*>(data.data()), data.size(), protection == Protection::ReadWrite, &port, &error);
+    if (status != WEBSIX_MEMORY_OK) {
         memory_failure("wrap mapping", status, error);
         return nullptr;
     }
@@ -92,8 +92,8 @@ SharedMemory::~SharedMemory()
     if (m_isWrappingMap)
         return;
     int32_t error = 0;
-    auto status = yozora_memory_deallocate(m_data, m_size, &error);
-    if (status != YOZORA_MEMORY_OK)
+    auto status = websix_memory_deallocate(m_data, m_size, &error);
+    if (status != WEBSIX_MEMORY_OK)
         memory_failure("deallocate", status, error);
 }
 
@@ -101,8 +101,8 @@ MachSendRight SharedMemory::createSendRight(Protection protection) const
 {
     uint32_t port = 0;
     int32_t error = 0;
-    auto status = yozora_memory_export(m_sendRight.sendRight(), m_size, protection == Protection::ReadWrite, &port, &error);
-    if (status != YOZORA_MEMORY_OK) {
+    auto status = websix_memory_export(m_sendRight.sendRight(), m_size, protection == Protection::ReadWrite, &port, &error);
+    if (status != WEBSIX_MEMORY_OK) {
         memory_failure("export", status, error);
         return { };
     }
@@ -112,7 +112,7 @@ MachSendRight SharedMemory::createSendRight(Protection protection) const
 auto SharedMemory::createHandle(Protection protection) -> std::optional<Handle>
 {
     if (protection == Protection::ReadWrite && m_protection == Protection::ReadOnly) {
-        memory_failure("write access denied", YOZORA_MEMORY_ACCESS, 0);
+        memory_failure("write access denied", WEBSIX_MEMORY_ACCESS, 0);
         return std::nullopt;
     }
     // a private view must export its changed bytes rather than the original memory entry

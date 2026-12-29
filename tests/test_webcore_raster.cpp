@@ -34,7 +34,7 @@ static void check_color(const SkPixmap& pixels, int x, int y, SkColor expected)
 {
     auto actual = pixels.getColor(x, y);
     if (actual != expected)
-        std::fprintf(stderr, "yozora-raster: pixel (%d,%d) is %08x, expected %08x\n", x, y, actual, expected);
+        std::fprintf(stderr, "websix-raster: pixel (%d,%d) is %08x, expected %08x\n", x, y, actual, expected);
     assert(actual == expected);
 }
 

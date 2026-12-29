@@ -39,7 +39,7 @@ def fixture(root, members):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="yozora-source-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="websix-source-") as temporary:
         root = Path(temporary)
         sources = root / "sources"
         sources.mkdir()
@@ -49,7 +49,7 @@ def main():
         destination = fetch.extract(archive, source, sources)
         assert (destination / "Source/core.c").read_bytes() == b"core\n"
         assert fetch.extract(archive, source, sources) == destination
-        (destination / ".yozora-source-sha256").unlink()
+        (destination / ".websix-source-sha256").unlink()
         reject(fetch.extract, archive, source, sources)
         assert (destination / "Source/core.c").read_bytes() == b"core\n"
         reject(fetch.verify_archive, archive, dict(source, sha256="0" * 64))

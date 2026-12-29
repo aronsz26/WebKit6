@@ -100,18 +100,18 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
-    with tempfile.TemporaryDirectory(prefix="yozora-loading-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-loading-") as directory:
         output = Path(directory) / "page.png"
-        environment = dict(os.environ, YOZORA_LOG_REQUESTS="1")
+        environment = dict(os.environ, WEBSIX_LOG_REQUESTS="1")
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{port}/slow", str(output)],
                                 capture_output=True, text=True, timeout=90, env=environment)
         assert result.returncode == 0, result
-        assert "yozora-render: loaded and painted page" in result.stdout, result
+        assert "websix-render: loaded and painted page" in result.stdout, result
         errors = result.stderr
         # both listed hosts are stopped, the same-origin image goes through
         assert "net: blocked  stats.g.doubleclick.net" in errors, errors
         assert "net: blocked  www.google-analytics.com" in errors, errors
-        assert "yozora-render: 2 blocked requests" in errors, errors
+        assert "websix-render: 2 blocked requests" in errors, errors
         assert "/ok.png" in requests, requests
         # about 2 seconds of 50 ms chunks: a rendering update per change would be about 40, the throttle allows 4 per second
         statistics = re.search(r"events \d+ ms, (\d+) rendering updates \d+ ms, (\d+) layouts", errors)

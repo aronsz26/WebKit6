@@ -59,9 +59,9 @@ fetch('/session', {method:'POST', body:'ticket'}).then(r => r.text()).then(t => 
 def run(binary, url, answers):
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, "/dev/null", "320", "480"],
                             capture_output=True, text=True, timeout=120,
-                            env=dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_AUTH=answers, YOZORA_RENDER_SETTLE_MS="600"))
+                            env=dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_AUTH=answers, WEBSIX_RENDER_SETTLE_MS="600"))
     questions = re.findall(r"auth question host (\S+) port (\d+) realm (.*?) scheme (\S+) secure (\d) failures (\d+) answer (\S+)", result.stderr)
-    titles = re.findall(r"yozora-render: title (.*)", result.stderr)
+    titles = re.findall(r"websix-render: title (.*)", result.stderr)
     return questions, titles[-1] if titles else "", result.stderr
 
 
@@ -99,5 +99,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_auth.py yozora-render")
+        sys.exit("usage: test_core_auth.py websix-render")
     main()

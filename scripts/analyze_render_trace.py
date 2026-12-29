@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""summarize optional yozora-render phase and tile diagnostics from one process"""
+"""summarize optional websix-render phase and tile diagnostics from one process"""
 import argparse
 import json
 from pathlib import Path
@@ -24,17 +24,17 @@ def summarize(log):
     phases = {}
     batches = []
     for line in log.splitlines():
-        match = re.fullmatch(r'yozora-trace: phase=(\S+) begin_us=(\d+) end_us=(\d+)', line)
+        match = re.fullmatch(r'websix-trace: phase=(\S+) begin_us=(\d+) end_us=(\d+)', line)
         if match:
             name, start, end = match.groups()
             start, end = int(start), int(end)
             if end < start:
                 raise ValueError('trace phase ends before it starts')
             phases.setdefault(name, []).append((start, end))
-        elif line.startswith('yozora-trace: paint-batch '):
+        elif line.startswith('websix-trace: paint-batch '):
             fields = dict(re.findall(r'(\w+)=(\S+)', line))
             batches.append(dict(fields, tiles=[]))
-        elif line.startswith('yozora-trace: tile='):
+        elif line.startswith('websix-trace: tile='):
             if not batches:
                 raise ValueError('tile record has no paint batch')
             batches[-1]['tiles'].append({key: int(value) for key, value in re.findall(r'(\w+)=(-?\d+)', line)})

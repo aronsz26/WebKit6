@@ -4,8 +4,8 @@
  
  #include <wtf/FastMalloc.h>
  
-+#if PLATFORM(YOZORA) && OS(DARWIN) && CPU(ARM64)
-+#define YOZORA_BLOCK_POOL 1
++#if PLATFORM(WEBSIX) && OS(DARWIN) && CPU(ARM64)
++#define WEBSIX_BLOCK_POOL 1
 +#include "MarkedBlock.h"
 +#include <array>
 +#include <bit>
@@ -17,10 +17,10 @@
 +
  namespace JSC {
  
-+#if defined(YOZORA_BLOCK_POOL)
++#if defined(WEBSIX_BLOCK_POOL)
 +// the blocks of the script heap, each as large as a page of the system. in the general allocator a free one
 +// stayed with its neighbours, 80 of 180 MB on a heavy page. here each goes back on its own
-+class YozoraBlockPool {
++class WebSixBlockPool {
 +public:
 +    static constexpr size_t block = MarkedBlock::blockSize;
 +    static constexpr size_t chunk = 4 * MB;
@@ -28,9 +28,9 @@
 +    // that many stay ready, a collection frees and takes many in turn
 +    static constexpr size_t warm = 8 * MB / block;
 +
-+    static YozoraBlockPool& singleton()
++    static WebSixBlockPool& singleton()
 +    {
-+        static NeverDestroyed<YozoraBlockPool> pool;
++        static NeverDestroyed<WebSixBlockPool> pool;
 +        return pool;
 +    }
 +
@@ -142,9 +142,9 @@
  #if ENABLE(MALLOC_HEAP_BREAKDOWN)
      return m_heap.memalign(alignment, size, true);
  #else
-+#if defined(YOZORA_BLOCK_POOL)
-+    if (alignment == YozoraBlockPool::block && size == YozoraBlockPool::block) {
-+        if (void* result = YozoraBlockPool::singleton().take())
++#if defined(WEBSIX_BLOCK_POOL)
++    if (alignment == WebSixBlockPool::block && size == WebSixBlockPool::block) {
++        if (void* result = WebSixBlockPool::singleton().take())
 +            return result;
 +    }
 +#endif
@@ -155,8 +155,8 @@
  #if ENABLE(MALLOC_HEAP_BREAKDOWN)
      return m_heap.free(basePtr);
  #else
-+#if defined(YOZORA_BLOCK_POOL)
-+    if (YozoraBlockPool::singleton().give(basePtr))
++#if defined(WEBSIX_BLOCK_POOL)
++    if (WebSixBlockPool::singleton().give(basePtr))
 +        return;
 +#endif
      fastFree(basePtr);

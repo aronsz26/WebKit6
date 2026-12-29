@@ -1,4 +1,4 @@
-// runs the reader and the snapshot scripts of core/core (Readability, yozora_reader.js, yozora_snapshot.js) against a real DOM. the natives of the core
+// runs the reader and the snapshot scripts of core/core (Readability, websix_reader.js, websix_snapshot.js) against a real DOM. the natives of the core
 // are stood in for by a table. needs jsdom: npm install jsdom in a directory of its own, then NODE_PATH=that/node_modules node tests/test_pagetools.js
 const fs = require('fs');
 const path = require('path');
@@ -11,9 +11,9 @@ try {
   process.exit(0);
 }
 const root = path.join(__dirname, '..', 'core', 'core') + path.sep;
-const readability = fs.readFileSync(root + 'yozora_readability.js', 'utf8');
-const reader = fs.readFileSync(root + 'yozora_reader.js', 'utf8');
-const snapshot = fs.readFileSync(root + 'yozora_snapshot.js', 'utf8');
+const readability = fs.readFileSync(root + 'websix_readability.js', 'utf8');
+const reader = fs.readFileSync(root + 'websix_reader.js', 'utf8');
+const snapshot = fs.readFileSync(root + 'websix_snapshot.js', 'utf8');
 
 const paragraph = 'The quick brown fox jumps over the lazy dog while the committee reads the long report about browsers and fonts. ';
 const body = Array.from({ length: 12 }, () => '<p>' + paragraph + 'More text, with a <a href="/more">relative link</a> and an <b>emphasis</b>.</p>').join('\n');

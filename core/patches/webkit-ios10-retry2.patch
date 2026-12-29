@@ -1,7 +1,7 @@
 --- a/Source/WebCore/platform/network/curl/CurlRequest.cpp
 +++ b/Source/WebCore/platform/network/curl/CurlRequest.cpp
 @@ -229,6 +229,9 @@
-     if (yozora_dns_get(dnsServer, sizeof dnsServer))
+     if (websix_dns_get(dnsServer, sizeof dnsServer))
          curl_easy_setopt(m_curlHandle->handle(), CURLOPT_DOH_URL, dnsServer);
  
 +    if (m_retried)
@@ -14,7 +14,7 @@
          && m_response.statusCode >= 200 && m_response.statusCode < 400
          && !m_response.expectedContentLength;
  
-+    // yozora: a connection that dies before the server said anything is tried once more on a new one, as any browser does. only what may be asked twice
++    // websix: a connection that dies before the server said anything is tried once more on a new one, as any browser does. only what may be asked twice
 +    bool connectionDied = result == CURLE_SEND_ERROR || result == CURLE_RECV_ERROR || result == CURLE_GOT_NOTHING || result == CURLE_HTTP2 || result == CURLE_HTTP2_STREAM;
 +    if (connectionDied && !m_retried && !m_didReceiveResponse && !m_response.statusCode && !m_response.httpConnectCode
 +        && (m_request.httpMethod() == "GET"_s || m_request.httpMethod() == "HEAD"_s)) {

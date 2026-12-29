@@ -13,7 +13,7 @@ from fetch_darwin_sources import fetch_sources
 
 def main():
     commit = json.loads((ROOT / "core/source.json").read_text())["upstream_commit"]
-    with tempfile.TemporaryDirectory(prefix="yozora-inputs-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-inputs-") as directory:
         root = Path(directory)
         source = root / "source"
         source.mkdir()
@@ -25,7 +25,7 @@ def main():
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
         data = {"upstream_commit": commit, "files": [item]}
         manifest.write_text(json.dumps(data))
-        with patch.dict(os.environ, {"YOZORA_WEBKIT_SRC": str(source), "YOZORA_FETCH_JOBS": "1"}):
+        with patch.dict(os.environ, {"WEBSIX_WEBKIT_SRC": str(source), "WEBSIX_FETCH_JOBS": "1"}):
             fetch_sources(manifest)
             for changed in [dict(data, upstream_commit="0" * 40),
                             dict(data, files=[dict(item, path="Source/../../escape.cpp")]),

@@ -2,7 +2,7 @@
 
 ## what it checks
 
-every subresource request of a page, in the loader (`YozoraLoaderStrategy.cpp` calls `YozoraAdblock`), and every websocket. a page the person opens by address is never blocked, only what it pulls in. a blocked request fails before a connection opens.
+every subresource request of a page, in the loader (`WebSixLoaderStrategy.cpp` calls `WebSixAdblock`), and every websocket. a page the person opens by address is never blocked, only what it pulls in. a blocked request fails before a connection opens.
 
 a request is judged by:
 
@@ -15,8 +15,8 @@ a request is judged by:
 
 two layers, the second wins:
 
-1. the hosts of ad networks and trackers, `core/yozora_blocklist.c`, a sorted table of about 250 entries matched by label from the right
-2. rules in the syntax of adblock plus lists, `core/yozora_filter.c`, with the shipped ones (a few address patterns of ad and statistics calls, the markers of ad slots) and the ones the person wrote
+1. the hosts of ad networks and trackers, `core/websix_blocklist.c`, a sorted table of about 250 entries matched by label from the right
+2. rules in the syntax of adblock plus lists, `core/websix_filter.c`, with the shipped ones (a few address patterns of ad and statistics calls, the markers of ad slots) and the ones the person wrote
 
 an exception from the second layer lets a request through even when the first blocked it.
 
@@ -60,7 +60,7 @@ the menu shows `blocker on this site: N` with the count of requests stopped on t
 ## settings
 
 - the switch for the whole blocker is `Block ads and trackers`
-- `Blocker rules` is the editor: a text, applied when the screen is left or the check mark is pressed, kept in `Library/Yozora/adblock-rules.txt`
+- `Blocker rules` is the editor: a text, applied when the screen is left or the check mark is pressed, kept in `Library/WebSix/adblock-rules.txt`
 
 ## not checked
 

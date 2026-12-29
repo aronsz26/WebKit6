@@ -38,7 +38,7 @@ def render(binary, url, directory, name, **extra):
     output = Path(directory) / name
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(output), "320", "400"],
                             capture_output=True, text=True, timeout=120,
-                            env=dict(os.environ, YOZORA_RENDER_OVERSCAN="1", YOZORA_RENDER_SCALE="2", YOZORA_RENDER_WAIT_MS="1200", **extra))
+                            env=dict(os.environ, WEBSIX_RENDER_OVERSCAN="1", WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_WAIT_MS="1200", **extra))
     assert result.returncode == 0, result
     scales = re.search(r"tile scales (\S+) to (\S+), (\d+) painted whole, (\d+) in part", result.stderr)
     return output.read_bytes(), float(scales.group(1)), float(scales.group(2)), int(scales.group(3)), int(scales.group(4))
@@ -49,13 +49,13 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
-    with tempfile.TemporaryDirectory(prefix="yozora-tiles-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-tiles-") as directory:
         changed, low, high, whole, partial = render(binary, base + "/change", directory, "changed.png")
         reference, _, _, _, _ = render(binary, base + "/still", directory, "reference.png")
-        economy, economy_low, economy_high, _, _ = render(binary, base + "/still", directory, "economy.png", YOZORA_RENDER_ECONOMY="1")
-        small, _, _, _, _ = render(binary, base + "/still", directory, "small.png", YOZORA_DEVICE_MEMORY_MB="256", YOZORA_DEVICE_CORES="1")
-        constrained, _, _, _, _ = render(binary, base + "/still", directory, "512.png", YOZORA_DEVICE_MEMORY_MB="512")
-        medium, _, _, _, _ = render(binary, base + "/still", directory, "513.png", YOZORA_DEVICE_MEMORY_MB="513")
+        economy, economy_low, economy_high, _, _ = render(binary, base + "/still", directory, "economy.png", WEBSIX_RENDER_ECONOMY="1")
+        small, _, _, _, _ = render(binary, base + "/still", directory, "small.png", WEBSIX_DEVICE_MEMORY_MB="256", WEBSIX_DEVICE_CORES="1")
+        constrained, _, _, _, _ = render(binary, base + "/still", directory, "512.png", WEBSIX_DEVICE_MEMORY_MB="512")
+        medium, _, _, _, _ = render(binary, base + "/still", directory, "513.png", WEBSIX_DEVICE_MEMORY_MB="513")
     server.shutdown()
     # a finished page has tiles at the screen scale, 2 here, even though it was painted at 1 while it loaded
     assert (low, high) == (2.0, 2.0), (low, high)

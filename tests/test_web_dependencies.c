@@ -105,7 +105,7 @@ static size_t receive_body(char *data, size_t size, size_t count, void *context)
 int main(int argc, char **argv) {
     CHECK(argc == 1 || argc == 3);
     CHECK(!check_images());
-    const unsigned char text[] = "yozora compression and decoding";
+    const unsigned char text[] = "websix compression and decoding";
     unsigned char encoded[256], decoded[256];
     uLongf encoded_size = sizeof(encoded), decoded_size = sizeof(decoded);
     CHECK(compress2(encoded, &encoded_size, text, sizeof(text), 6) == Z_OK);

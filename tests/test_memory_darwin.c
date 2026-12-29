@@ -1,4 +1,4 @@
-#include "yozora_memory.h"
+#include "websix_memory.h"
 #include <assert.h>
 #include <mach/mach.h>
 #include <stdio.h>
@@ -25,24 +25,24 @@ static void shared_memory(void)
     uint32_t port = 0, read_port = 0, copied_port = 0;
     int32_t error = 0;
     size_t size = vm_page_size;
-    assert(yozora_memory_allocate(size, &data, &port, &error) == YOZORA_MEMORY_OK);
+    assert(websix_memory_allocate(size, &data, &port, &error) == WEBSIX_MEMORY_OK);
     assert(data && port && !error);
     assert(!((unsigned char *)data)[0] && !((unsigned char *)data)[size - 1]);
     ((unsigned char *)data)[17] = 42;
-    assert(yozora_memory_export(port, size, 0, &read_port, &error) == YOZORA_MEMORY_OK);
-    assert(yozora_memory_map(read_port, size, 0, 0, &readonly, &error) == YOZORA_MEMORY_OK);
+    assert(websix_memory_export(port, size, 0, &read_port, &error) == WEBSIX_MEMORY_OK);
+    assert(websix_memory_map(read_port, size, 0, 0, &readonly, &error) == WEBSIX_MEMORY_OK);
     assert(((unsigned char *)readonly)[17] == 42);
     ((unsigned char *)data)[17] = 99;
     assert(((unsigned char *)readonly)[17] == 99);
     assert(vm_protect(mach_task_self(), (vm_address_t)(uintptr_t)readonly, size, FALSE, VM_PROT_READ | VM_PROT_WRITE) != KERN_SUCCESS);
-    assert(yozora_memory_export(read_port, size, 1, &copied_port, &error) == YOZORA_MEMORY_ACCESS && !copied_port);
-    assert(yozora_memory_map(port, size, 1, 1, &private_data, &error) == YOZORA_MEMORY_OK);
+    assert(websix_memory_export(read_port, size, 1, &copied_port, &error) == WEBSIX_MEMORY_ACCESS && !copied_port);
+    assert(websix_memory_map(port, size, 1, 1, &private_data, &error) == WEBSIX_MEMORY_OK);
     ((unsigned char *)private_data)[17] = 11;
     assert(((unsigned char *)data)[17] == 99);
-    assert(yozora_memory_share(private_data, size, 0, &copied_port, &error) == YOZORA_MEMORY_OK);
-    assert(yozora_memory_deallocate(private_data, size, &error) == YOZORA_MEMORY_OK);
+    assert(websix_memory_share(private_data, size, 0, &copied_port, &error) == WEBSIX_MEMORY_OK);
+    assert(websix_memory_deallocate(private_data, size, &error) == WEBSIX_MEMORY_OK);
     private_data = NULL;
-    assert(yozora_memory_map(copied_port, size, 0, 0, &private_data, &error) == YOZORA_MEMORY_OK);
+    assert(websix_memory_map(copied_port, size, 0, 0, &private_data, &error) == WEBSIX_MEMORY_OK);
     assert(((unsigned char *)private_data)[17] == 11);
     ((unsigned char *)data)[17] = 77;
     assert(((unsigned char *)private_data)[17] == 11);
@@ -50,9 +50,9 @@ static void shared_memory(void)
     release_port(read_port);
     release_port(port);
     assert(((unsigned char *)readonly)[17] == 77);
-    assert(yozora_memory_deallocate(private_data, size, &error) == YOZORA_MEMORY_OK);
-    assert(yozora_memory_deallocate(readonly, size, &error) == YOZORA_MEMORY_OK);
-    assert(yozora_memory_deallocate(data, size, &error) == YOZORA_MEMORY_OK);
+    assert(websix_memory_deallocate(private_data, size, &error) == WEBSIX_MEMORY_OK);
+    assert(websix_memory_deallocate(readonly, size, &error) == WEBSIX_MEMORY_OK);
+    assert(websix_memory_deallocate(data, size, &error) == WEBSIX_MEMORY_OK);
 }
 
 static void rejected_input(void)
@@ -62,21 +62,21 @@ static void rejected_input(void)
     int32_t error = -1;
     size_t size = vm_page_size;
     mach_port_t receive = MACH_PORT_NULL;
-    assert(yozora_memory_allocate(0, &data, &port, &error) == YOZORA_MEMORY_INVALID && !data && !port && !error);
-    assert(yozora_memory_allocate(UINT64_MAX, &data, &port, &error) == YOZORA_MEMORY_LIMIT && !data && !port);
-    assert(yozora_memory_allocate(size, &data, &port, &error) == YOZORA_MEMORY_OK);
-    assert(yozora_memory_map(port, size * 2, 0, 0, &view, &error) != YOZORA_MEMORY_OK && !view);
-    assert(yozora_memory_map(port, UINT64_MAX, 0, 0, &view, &error) == YOZORA_MEMORY_LIMIT && !view);
-    assert(yozora_memory_map(port, size, 4, 0, &view, &error) == YOZORA_MEMORY_INVALID && !view);
-    assert(yozora_memory_map(port, size, 0, 4, &view, &error) == YOZORA_MEMORY_INVALID && !view);
-    assert(yozora_memory_share((unsigned char *)data + 1, size, 0, &other, &error) == YOZORA_MEMORY_INVALID && !other);
-    assert(yozora_memory_share(data, size - 1, 0, &other, &error) == YOZORA_MEMORY_INVALID && !other);
+    assert(websix_memory_allocate(0, &data, &port, &error) == WEBSIX_MEMORY_INVALID && !data && !port && !error);
+    assert(websix_memory_allocate(UINT64_MAX, &data, &port, &error) == WEBSIX_MEMORY_LIMIT && !data && !port);
+    assert(websix_memory_allocate(size, &data, &port, &error) == WEBSIX_MEMORY_OK);
+    assert(websix_memory_map(port, size * 2, 0, 0, &view, &error) != WEBSIX_MEMORY_OK && !view);
+    assert(websix_memory_map(port, UINT64_MAX, 0, 0, &view, &error) == WEBSIX_MEMORY_LIMIT && !view);
+    assert(websix_memory_map(port, size, 4, 0, &view, &error) == WEBSIX_MEMORY_INVALID && !view);
+    assert(websix_memory_map(port, size, 0, 4, &view, &error) == WEBSIX_MEMORY_INVALID && !view);
+    assert(websix_memory_share((unsigned char *)data + 1, size, 0, &other, &error) == WEBSIX_MEMORY_INVALID && !other);
+    assert(websix_memory_share(data, size - 1, 0, &other, &error) == WEBSIX_MEMORY_INVALID && !other);
     assert(mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &receive) == KERN_SUCCESS);
-    assert(yozora_memory_map(receive, size, 0, 0, &view, &error) != YOZORA_MEMORY_OK && !view);
+    assert(websix_memory_map(receive, size, 0, 0, &view, &error) != WEBSIX_MEMORY_OK && !view);
     assert(mach_port_destroy(mach_task_self(), receive) == KERN_SUCCESS);
     release_port(port);
-    assert(yozora_memory_deallocate(data, size, &error) == YOZORA_MEMORY_OK);
-    assert(yozora_memory_map(port, size, 0, 0, &view, &error) != YOZORA_MEMORY_OK && !view);
+    assert(websix_memory_deallocate(data, size, &error) == WEBSIX_MEMORY_OK);
+    assert(websix_memory_map(port, size, 0, 0, &view, &error) != WEBSIX_MEMORY_OK && !view);
 }
 
 int main(void)

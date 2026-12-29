@@ -184,18 +184,18 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def visit(binary, url, script, settle, tap=False):
-    with tempfile.TemporaryDirectory(prefix="yozora-white-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-white-") as directory:
         probe = Path(directory) / "probe.js"
         probe.write_text(script)
         environment = dict(os.environ,
-                           YOZORA_DEVICE_MEMORY_MB="503",
-                           YOZORA_SCRIPT_KB="64",
-                           YOZORA_SCRIPT_OWN_KB="64",
-                           YOZORA_RENDER_SETTLE_MS=str(settle),
-                           YOZORA_RENDER_WAIT_MS="0",
-                           YOZORA_RENDER_SCRIPT=str(probe))
+                           WEBSIX_DEVICE_MEMORY_MB="503",
+                           WEBSIX_SCRIPT_KB="64",
+                           WEBSIX_SCRIPT_OWN_KB="64",
+                           WEBSIX_RENDER_SETTLE_MS=str(settle),
+                           WEBSIX_RENDER_WAIT_MS="0",
+                           WEBSIX_RENDER_SCRIPT=str(probe))
         if tap:
-            environment.update(YOZORA_RENDER_SETTLE_MS="300", YOZORA_RENDER_ACTIONS=f"tap:160,300;wait:{settle}")
+            environment.update(WEBSIX_RENDER_SETTLE_MS="300", WEBSIX_RENDER_ACTIONS=f"tap:160,300;wait:{settle}")
         result = subprocess.run(
             [binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
              url, str(Path(directory) / "page.png"), "320", "400"],
@@ -204,7 +204,7 @@ def visit(binary, url, script, settle, tap=False):
         log = result.stderr
         assert result.returncode == 0, log[-3000:]
         assert "skipped a script of" in log, log[-3000:]
-        found = re.search(r"^yozora-render: script result (.*)$",
+        found = re.search(r"^websix-render: script result (.*)$",
                           log, re.MULTILINE)
         assert found and found.group(1).startswith("{"), log[-3000:]
         data = json.loads(found.group(1))

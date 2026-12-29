@@ -8,7 +8,7 @@ import tempfile
 
 def main():
     binary = str(Path(sys.argv[1]).resolve())
-    with tempfile.TemporaryDirectory(prefix="yozora-skia-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-skia-") as directory:
         root = Path(directory)
         fonts = root / "fonts"
         fonts.mkdir()

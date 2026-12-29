@@ -43,7 +43,7 @@ def main():
     binary = str(Path(sys.argv[1]).resolve())
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(prefix="yozora-apis-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-apis-") as directory:
         output = Path(directory) / "page.png"
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{server.server_address[1]}/", str(output)],
                                 capture_output=True, text=True, timeout=60)

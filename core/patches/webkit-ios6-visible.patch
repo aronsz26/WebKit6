@@ -6,7 +6,7 @@
  
 -        // FIXME: Calling isVisibleInViewport() is not cheap. Find a way to make this faster.
 -        return isVisibleInViewport() ? DecodingMode::Synchronous : DecodingMode::Asynchronous;
-+        // yozora: the second core unpacks what is in view too, the page goes on meanwhile
++        // websix: the second core unpacks what is in view too, the page goes on meanwhile
 +        return DecodingMode::Asynchronous;
      };
  
@@ -23,7 +23,7 @@
 -            return false;
 -    }
 -
-+    // yozora: these phones are short of memory, a picture in view is unpacked again when it is painted
++    // websix: these phones are short of memory, a picture in view is unpacked again when it is painted
      return true;
  }
  

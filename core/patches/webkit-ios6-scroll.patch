@@ -4,7 +4,7 @@
  
      if (!layoutContext().isLayoutNested() && hasViewportConstrainedObjects()) {
          if (CheckedPtr renderView = this->renderView()) {
-+            // yozora: the viewport of the fixed and sticky boxes moves first, so their layers find their new places right here. it moved after them
++            // websix: the viewport of the fixed and sticky boxes moves first, so their layers find their new places right here. it moved after them
 +            // (updateLayoutViewport()), and a layout of the page with every step put them right again
 +            if (m_frame->settings().visualViewportEnabled() && !m_layoutViewportOverrideRect)
 +                setBaseLayoutViewportOrigin(computeLayoutViewportOrigin(visualViewportRect(), minStableLayoutViewportOrigin(), maxStableLayoutViewportOrigin(), layoutViewportRect(), scrollBehaviorForFixedElements()), TriggerLayoutOrNot::No);

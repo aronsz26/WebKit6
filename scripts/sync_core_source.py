@@ -3,7 +3,7 @@
 usage: sync_core_source.py OLD_SOURCE NEW_SOURCE [--apply]
 a cmake tree is tied to the path of its sources, so a new WebKit version in a new directory means a full build. this copies only the files whose
 content differs into the old directory (the rest keep their time stamps, so ninja rebuilds what changed and nothing else), adds new files and
-removes the ones the new tree does not have. without --apply it only reports. build with YOZORA_WEBKIT_SRC set to OLD_SOURCE afterwards
+removes the ones the new tree does not have. without --apply it only reports. build with WEBSIX_WEBKIT_SRC set to OLD_SOURCE afterwards
 """
 import filecmp, os, shutil, sys
 from pathlib import Path

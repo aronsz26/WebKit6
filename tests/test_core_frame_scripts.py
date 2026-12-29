@@ -42,15 +42,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def visit(binary, port, memory):
-    with tempfile.TemporaryDirectory(prefix="yozora-frames-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-frames-") as directory:
         probe = Path(directory) / "probe.js"
         probe.write_text(PROBE)
-        environment = dict(os.environ, YOZORA_DEVICE_MEMORY_MB=memory, YOZORA_SCRIPT_KB="64", YOZORA_SCRIPT_OWN_KB="256",
-                           YOZORA_SCRIPT_PAGE_KB="4000", YOZORA_SCRIPT_OWN_PAGE_KB="4000", YOZORA_RENDER_SITE_DATA=directory,
-                           YOZORA_RENDER_SETTLE_MS="500", YOZORA_RENDER_SCRIPT=str(probe), NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+        environment = dict(os.environ, WEBSIX_DEVICE_MEMORY_MB=memory, WEBSIX_SCRIPT_KB="64", WEBSIX_SCRIPT_OWN_KB="256",
+                           WEBSIX_SCRIPT_PAGE_KB="4000", WEBSIX_SCRIPT_OWN_PAGE_KB="4000", WEBSIX_RENDER_SITE_DATA=directory,
+                           WEBSIX_RENDER_SETTLE_MS="500", WEBSIX_RENDER_SCRIPT=str(probe), NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{port}/",
                                  str(Path(directory) / "page.png"), "320", "400"], capture_output=True, text=True, timeout=20, env=environment)
-        found = re.search(r"^yozora-render: script result (.*)$", result.stderr, re.MULTILINE)
+        found = re.search(r"^websix-render: script result (.*)$", result.stderr, re.MULTILINE)
         assert result.returncode == 0 and found, result.stderr[-3000:]
         return json.loads(found.group(1))
 

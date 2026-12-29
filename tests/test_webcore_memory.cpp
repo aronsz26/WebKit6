@@ -138,7 +138,7 @@ static void invalid_inputs()
         SharedMemoryHandle forged(handle->releaseHandle(), size);
         assert(!SharedMemory::map(WTF::move(forged), Protection::ReadOnly));
     }
-    int raw = syscall(SYS_memfd_create, "yozora-unsealed-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+    int raw = syscall(SYS_memfd_create, "websix-unsealed-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     assert(raw >= 0 && !ftruncate(raw, 4096));
     SharedMemoryHandle unsealed(UnixFileDescriptor { raw, UnixFileDescriptor::Adopt }, 4096);
     assert(!SharedMemory::map(WTF::move(unsealed), Protection::ReadOnly));

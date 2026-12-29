@@ -54,10 +54,10 @@ class Handler(BaseHTTPRequestHandler):
 def drag(binary, url, directory, gesture):
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "touch.png"), "320", "480"],
                             capture_output=True, text=True, timeout=120,
-                            env=dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_TOUCH=gesture))
+                            env=dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_TOUCH=gesture))
     assert result.returncode == 0, result
     claimed = re.search(r"touch claimed (\d+)", result.stderr)
-    title = re.search(r"yozora-render: title (.*)", result.stderr)
+    title = re.search(r"websix-render: title (.*)", result.stderr)
     assert claimed and title, result.stderr
     fields = dict(part.split("=") for part in title.group(1).split())
     return int(claimed.group(1)), {key: int(value) for key, value in fields.items()}
@@ -68,7 +68,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
-    with tempfile.TemporaryDirectory(prefix="yozora-touch-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-touch-") as directory:
         # a finger goes down at 300 and drags up by 20 points ten times: the carousel follows and claims the gesture
         claimed, seen = drag(binary, base + "/carousel", directory, "100,300,10,-20")
         assert claimed == 1, (claimed, seen)
@@ -86,5 +86,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_touch.py yozora-render")
+        sys.exit("usage: test_core_touch.py websix-render")
     main()

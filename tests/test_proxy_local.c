@@ -1,4 +1,4 @@
-/* the proxy's local streams (a MediaSource turned into an HLS stream, core/yozora_hls.h) over a real loopback
+/* the proxy's local streams (a MediaSource turned into an HLS stream, core/websix_hls.h) over a real loopback
    socket: files come from an in-process provider, with ranges, HEAD, names that are not files, and a stream
    released while a request still holds it */
 #include <arpa/inet.h>
@@ -10,7 +10,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "yozora_stream_proxy.h"
+#include "websix_stream_proxy.h"
 
 static int failures;
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "test_proxy_local: %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; } } while (0)
@@ -129,12 +129,12 @@ int main(void)
 {
     for (size_t i = 0; i < sizeof segment; ++i)
         segment[i] = (unsigned char)(i * 13 + 7);
-    yozora_proxy_config config = { "app/ca-bundle.crt", "test", 0, NULL, 0 };
-    yozora_proxy *proxy = NULL;
-    CHECK(yozora_proxy_start(&config, &proxy) == YOZORA_PROXY_OK);
+    websix_proxy_config config = { "app/ca-bundle.crt", "test", 0, NULL, 0 };
+    websix_proxy *proxy = NULL;
+    CHECK(websix_proxy_start(&config, &proxy) == WEBSIX_PROXY_OK);
     if (!proxy)
         return 1;
-    int port = yozora_proxy_port(proxy);
+    int port = websix_proxy_port(proxy);
     provider p;
     pthread_mutex_init(&p.lock, NULL);
     p.references = 1;
@@ -143,14 +143,14 @@ int main(void)
 
     char base[256];
     unsigned stream = 0;
-    CHECK(yozora_proxy_register_local(proxy, read_file, retain, release, &p, base, sizeof base, &stream) == YOZORA_PROXY_OK && stream);
+    CHECK(websix_proxy_register_local(proxy, read_file, retain, release, &p, base, sizeof base, &stream) == WEBSIX_PROXY_OK && stream);
     CHECK(!strncmp(base, "http://127.0.0.1:", 17) && base[strlen(base) - 1] == '/');
     const char *path = strstr(base, "/s/");
     CHECK(path != NULL);
     /* bad arguments: nothing is registered, and the caller keeps its reference */
     char out[64];
-    CHECK(yozora_proxy_register_local(proxy, NULL, retain, release, &p, out, sizeof out, NULL) == YOZORA_PROXY_BAD_ARGUMENT);
-    CHECK(yozora_proxy_register_local(proxy, read_file, retain, release, &p, out, 10, NULL) == YOZORA_PROXY_SYSTEM && !out[0]);
+    CHECK(websix_proxy_register_local(proxy, NULL, retain, release, &p, out, sizeof out, NULL) == WEBSIX_PROXY_BAD_ARGUMENT);
+    CHECK(websix_proxy_register_local(proxy, read_file, retain, release, &p, out, 10, NULL) == WEBSIX_PROXY_SYSTEM && !out[0]);
 
     static char answer[200000];
     size_t used, length;
@@ -231,7 +231,7 @@ int main(void)
     pthread_mutex_lock(&p.lock);
     CHECK(p.references == 1 && !p.released_to_zero);
     pthread_mutex_unlock(&p.lock);
-    yozora_proxy_release(proxy, stream);
+    websix_proxy_release(proxy, stream);
     pthread_mutex_lock(&p.lock);
     CHECK(p.references == 0 && p.released_to_zero);
     pthread_mutex_unlock(&p.lock);
@@ -239,7 +239,7 @@ int main(void)
     get(port, path, "index.m3u8", "GET", NULL, answer, sizeof answer, &used);
     CHECK(!strncmp(answer, "HTTP/1.1 404", 12));
 
-    yozora_proxy_stop(proxy);
+    websix_proxy_stop(proxy);
     pthread_mutex_destroy(&p.lock);
     if (failures) {
         fprintf(stderr, "test_proxy_local: %d failures\n", failures);

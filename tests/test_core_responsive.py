@@ -32,9 +32,9 @@ def main():
     binary = str(Path(sys.argv[1]).resolve())
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(prefix="yozora-responsive-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-responsive-") as directory:
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{server.server_address[1]}/", str(Path(directory) / "page.png")],
-                                capture_output=True, text=True, timeout=120, env=dict(os.environ, YOZORA_RENDER_RESPONSIVE="1"))
+                                capture_output=True, text=True, timeout=120, env=dict(os.environ, WEBSIX_RENDER_RESPONSIVE="1"))
     server.shutdown()
     assert result.returncode == 0, result
     call = re.search(r"responsive longest call (\d+) us, first picture at step (\d+) of 150, scroll requested (\d+)", result.stderr)

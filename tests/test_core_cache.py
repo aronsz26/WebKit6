@@ -65,9 +65,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def render(binary, cache, port, path, directory, back_via=None):
     output = Path(directory) / "page.png"
-    environment = dict(os.environ, YOZORA_LOG_REQUESTS="1", YOZORA_RENDER_CACHE=str(cache))
+    environment = dict(os.environ, WEBSIX_LOG_REQUESTS="1", WEBSIX_RENDER_CACHE=str(cache))
     if back_via:
-        environment["YOZORA_RENDER_BACK_VIA"] = f"http://127.0.0.1:{port}{back_via}"
+        environment["WEBSIX_RENDER_BACK_VIA"] = f"http://127.0.0.1:{port}{back_via}"
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{port}{path}", str(output)],
                             capture_output=True, text=True, timeout=90, env=environment)
     assert result.returncode == 0, result
@@ -86,7 +86,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
-    with tempfile.TemporaryDirectory(prefix="yozora-cache-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-cache-") as directory:
         def fresh_cache(name):
             cache = Path(directory) / name
             cache.mkdir(mode=0o700)

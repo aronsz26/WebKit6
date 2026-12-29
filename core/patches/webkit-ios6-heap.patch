@@ -4,13 +4,13 @@
  
  #include <wtf/FastMalloc.h>
  
--#if PLATFORM(YOZORA) && OS(DARWIN) && CPU(ARM64)
-+#if PLATFORM(YOZORA) && OS(DARWIN)
- #define YOZORA_BLOCK_POOL 1
+-#if PLATFORM(WEBSIX) && OS(DARWIN) && CPU(ARM64)
++#if PLATFORM(WEBSIX) && OS(DARWIN)
+ #define WEBSIX_BLOCK_POOL 1
  #include "MarkedBlock.h"
  #include <array>
 @@ -47,10 +47,10 @@
- class YozoraBlockPool {
+ class WebSixBlockPool {
  public:
      static constexpr size_t block = MarkedBlock::blockSize;
 -    static constexpr size_t chunk = 4 * MB;
@@ -20,7 +20,7 @@
 -    static constexpr size_t warm = 8 * MB / block;
 +    static constexpr size_t warm = (sizeof(void*) == 8 ? 8 * MB : 1 * MB) / block;
  
-     static YozoraBlockPool& singleton()
+     static WebSixBlockPool& singleton()
      {
 @@ -84,7 +84,7 @@
                  --best->warm;
@@ -66,9 +66,9 @@
  // Enable large pages for objects between 64KiB and 512KiB.
  // This should perhaps be disabled by default as for many workloads the block sizes above 64 KiB
  // are quite random which can lead to too many partially used large pages (but see issue #1104).
-+// yozora: ios 6, where an app may hold little. what is free inside of a page goes back to the system too, see `mi_page_punch`
++// websix: ios 6, where an app may hold little. what is free inside of a page goes back to the system too, see `mi_page_punch`
 +#if defined(__APPLE__) && defined(__arm__)
-+#define MI_YOZORA_HOLES  1
++#define MI_WEBSIX_HOLES  1
 +#define MI_ENABLE_LARGE_PAGES  0
 +#endif
  #ifndef MI_ENABLE_LARGE_PAGES
@@ -78,7 +78,7 @@
    struct mi_page_s*         prev;              // previous page owned by the theap with the same `block_size`
    size_t                    slice_committed;   // committed size relative to the first arena slice of the page data (or 0 if the page is fully committed already)
    mi_memid_t                memid;             // const: provenance of the page memory
-+  #if MI_YOZORA_HOLES
++  #if MI_WEBSIX_HOLES
 +  uint32_t                  holes;             // system pages given back, the blocks that start in them are in no list until then
 +  #endif
  } mi_page_t;
@@ -90,7 +90,7 @@
  void          _mi_deferred_free(mi_theap_t* theap, bool force);
  
  void          _mi_page_free_collect(mi_page_t* page, bool force);
-+#if MI_YOZORA_HOLES
++#if MI_WEBSIX_HOLES
 +size_t        _mi_page_punch(mi_page_t* page);
 +#endif
  void          _mi_page_free_collect_partly(mi_page_t* page, mi_block_t* head);
@@ -104,38 +104,38 @@
    return true;
 +}
 +
-+#if MI_YOZORA_HOLES
++#if MI_WEBSIX_HOLES
 +#include <sys/mman.h>
 +#include <stdio.h>
-+#define YZ_PAGE  ((size_t)4096)
-+#define YZ_GONE  ((uintptr_t)0x59A5C0DE)
++#define W6_PAGE  ((size_t)4096)
++#define W6_GONE  ((uintptr_t)0x59A5C0DE)
 +
 +// a part of the 760 mb of addresses that stays empty. an allocation that finds no place anywhere gets it instead of ending the app,
 +// the core then lets go of what it can and takes it back
-+#define YZ_RESERVE  ((size_t)20*1024*1024)
-+static _Atomic(void*) yz_reserve;
-+static _Atomic(uintptr_t) yz_used_at;
++#define W6_RESERVE  ((size_t)20*1024*1024)
++static _Atomic(void*) w6_reserve;
++static _Atomic(uintptr_t) w6_used_at;
 +
 +// for a small piece at once, for a large one only when the caller would end the app over it: a page may ask for as much as it likes
-+int yozora_address_drop(void) {
-+  void* const held = mi_atomic_exchange_ptr_acq_rel(void, &yz_reserve, NULL);
++int websix_address_drop(void) {
++  void* const held = mi_atomic_exchange_ptr_acq_rel(void, &w6_reserve, NULL);
 +  if (held == NULL) return 0;
-+  mi_atomic_store_release(&yz_used_at, (uintptr_t)_mi_clock_now());
-+  if (munmap(held, YZ_RESERVE) != 0) return 0;
-+  fprintf(stderr, "yozora: no addresses left, the reserve is used\n");
++  mi_atomic_store_release(&w6_used_at, (uintptr_t)_mi_clock_now());
++  if (munmap(held, W6_RESERVE) != 0) return 0;
++  fprintf(stderr, "webkit6: no addresses left, the reserve is used\n");
 +  return 1;
 +}
 +
 +// 0 the reserve is used up and does not fit any more, 1 it is there, 2 and there is room next to it
-+int yozora_address_room(void) {
-+  if (mi_atomic_load_ptr_acquire(void, &yz_reserve) == NULL) {
++int websix_address_room(void) {
++  if (mi_atomic_load_ptr_acquire(void, &w6_reserve) == NULL) {
 +    // the one it was given up for has to get there first
-+    const uintptr_t used = mi_atomic_load_acquire(&yz_used_at);
++    const uintptr_t used = mi_atomic_load_acquire(&w6_used_at);
 +    if (used != 0 && (uintptr_t)_mi_clock_now() - used < 1000) return 0;
-+    void* const p = mmap(NULL, YZ_RESERVE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
++    void* const p = mmap(NULL, W6_RESERVE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
 +    if (p == MAP_FAILED) return 0;
 +    void* expected = NULL;
-+    if (!mi_atomic_cas_ptr_strong_release(void, &yz_reserve, &expected, p)) { munmap(p, YZ_RESERVE); }
++    if (!mi_atomic_cas_ptr_strong_release(void, &w6_reserve, &expected, p)) { munmap(p, W6_RESERVE); }
 +  }
 +  void* const more = mmap(NULL, 32*1024*1024, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
 +  if (more == MAP_FAILED) return 1;
@@ -143,7 +143,7 @@
 +  return 2;
 +}
 +
-+static void yz_give_back(uint8_t* start, size_t size) {
++static void w6_give_back(uint8_t* start, size_t size) {
 +  // see `_mi_prim_decommit`: a new mapping on top would only look as if it freed something
 +  if (madvise(start, size, MADV_FREE) == 0 && mprotect(start, size, PROT_NONE) == 0) { mprotect(start, size, PROT_READ | PROT_WRITE); }
 +}
@@ -154,10 +154,10 @@
 +  while (page->free == NULL && page->holes != 0) {
 +    const size_t index = mi_ctz(page->holes);
 +    page->holes &= page->holes - 1;
-+    const size_t from = (size_t)((uint8_t*)page + index*YZ_PAGE - page->page_start);
++    const size_t from = (size_t)((uint8_t*)page + index*W6_PAGE - page->page_start);
 +    size_t i = (from + bsize - 1) / bsize;
 +    mi_block_t* tail = NULL;
-+    for (; i < page->capacity && i*bsize < from + YZ_PAGE; i++) {
++    for (; i < page->capacity && i*bsize < from + W6_PAGE; i++) {
 +      mi_block_t* const block = (mi_block_t*)(page->page_start + i*bsize);
 +      mi_block_set_next(page, block, NULL);
 +      if (tail == NULL) { page->free = block; } else { mi_block_set_next(page, tail, block); }
@@ -176,44 +176,44 @@
 +    // the first word of a block is its link, the system pages behind that one can go
 +    for (mi_block_t* block = page->free; block != NULL; block = mi_block_next(page, block)) {
 +      uintptr_t* const word = (uintptr_t*)block;
-+      uint8_t* const start = (uint8_t*)_mi_align_up((uintptr_t)block + 2*sizeof(uintptr_t), YZ_PAGE);
-+      uint8_t* const end = (uint8_t*)_mi_align_down((uintptr_t)block + bsize, YZ_PAGE);
-+      if (end <= start || word[1] == (YZ_GONE ^ (uintptr_t)block)) continue;
-+      yz_give_back(start, end - start);
-+      word[1] = YZ_GONE ^ (uintptr_t)block;
++      uint8_t* const start = (uint8_t*)_mi_align_up((uintptr_t)block + 2*sizeof(uintptr_t), W6_PAGE);
++      uint8_t* const end = (uint8_t*)_mi_align_down((uintptr_t)block + bsize, W6_PAGE);
++      if (end <= start || word[1] == (W6_GONE ^ (uintptr_t)block)) continue;
++      w6_give_back(start, end - start);
++      word[1] = W6_GONE ^ (uintptr_t)block;
 +      given += end - start;
 +    }
 +    page->free_is_zero = false;
 +    return given;
 +  }
-+  if (mi_page_full_size(page) > 32*YZ_PAGE) return 0;
++  if (mi_page_full_size(page) > 32*W6_PAGE) return 0;
 +  // a map of the free blocks, those out of the list as well
 +  uint32_t map[MI_SMALL_PAGE_SIZE / sizeof(void*) / 32] = { 0 };
-+  #define YZ_FREE(i)  (map[(i) / 32] & (1u << ((i) % 32)))
++  #define W6_FREE(i)  (map[(i) / 32] & (1u << ((i) % 32)))
 +  size_t count = 0;
 +  for (mi_block_t* block = page->free; block != NULL; block = mi_block_next(page, block)) {
 +    const size_t i = ((uint8_t*)block - page->page_start) / bsize;
 +    map[i / 32] |= 1u << (i % 32);
 +    count++;
 +  }
-+  if (count * bsize < YZ_PAGE) return 0;
-+  const size_t pages = MI_SMALL_PAGE_SIZE / YZ_PAGE;
++  if (count * bsize < W6_PAGE) return 0;
++  const size_t pages = MI_SMALL_PAGE_SIZE / W6_PAGE;
 +  for (size_t p = 1; p < pages; p++) {
 +    if (!(page->holes & (1u << p))) continue;
-+    const size_t from = (size_t)((uint8_t*)page + p*YZ_PAGE - page->page_start);
-+    for (size_t i = (from + bsize - 1) / bsize; i < page->capacity && i*bsize < from + YZ_PAGE; i++) {
++    const size_t from = (size_t)((uint8_t*)page + p*W6_PAGE - page->page_start);
++    for (size_t i = (from + bsize - 1) / bsize; i < page->capacity && i*bsize < from + W6_PAGE; i++) {
 +      map[i / 32] |= 1u << (i % 32);
 +    }
 +  }
 +  uint32_t holes = 0;
 +  for (size_t p = 1; p < pages; p++) {
-+    uint8_t* const start = (uint8_t*)page + p*YZ_PAGE;
++    uint8_t* const start = (uint8_t*)page + p*W6_PAGE;
 +    if ((page->holes & (1u << p)) || start < page->page_start) continue;
 +    const size_t from = start - page->page_start;
 +    size_t i = from / bsize;
-+    const size_t last = (from + YZ_PAGE - 1) / bsize;
++    const size_t last = (from + W6_PAGE - 1) / bsize;
 +    if (last >= page->capacity) break;
-+    while (i <= last && YZ_FREE(i)) i++;
++    while (i <= last && W6_FREE(i)) i++;
 +    if (i > last) holes |= 1u << p;
 +  }
 +  if (holes == 0) return 0;
@@ -222,7 +222,7 @@
 +  mi_block_t* tail = NULL;
 +  for (mi_block_t* block = page->free; block != NULL; ) {
 +    mi_block_t* const next = mi_block_next(page, block);
-+    if (!(holes & (1u << (((uint8_t*)block - (uint8_t*)page) / YZ_PAGE)))) {
++    if (!(holes & (1u << (((uint8_t*)block - (uint8_t*)page) / W6_PAGE)))) {
 +      if (tail == NULL) { head = block; } else { mi_block_set_next(page, tail, block); }
 +      tail = block;
 +    }
@@ -236,8 +236,8 @@
 +    size_t n = 0;
 +    while (p + n < pages && (holes & (1u << (p + n)))) n++;
 +    if (n == 0) continue;
-+    yz_give_back((uint8_t*)page + p*YZ_PAGE, n*YZ_PAGE);
-+    given += n*YZ_PAGE;
++    w6_give_back((uint8_t*)page + p*W6_PAGE, n*W6_PAGE);
++    given += n*W6_PAGE;
 +    p += n;
 +  }
 +  return given;
@@ -250,7 +250,7 @@
      }
    }
  
-+  #if MI_YOZORA_HOLES
++  #if MI_WEBSIX_HOLES
 +  if mi_unlikely(page->holes != 0 && page->free == NULL) { mi_page_refill(page); }
 +  #endif
    mi_assert_internal(!force || page->local_free == NULL);
@@ -260,8 +260,8 @@
      mi_theap_collect(theap, true /* force? */);
      page = mi_find_page(theap, size, huge_alignment);
    }
-+  #if MI_YOZORA_HOLES
-+  if mi_unlikely(page == NULL && size < 1024*1024 && yozora_address_drop()) { page = mi_find_page(theap, size, huge_alignment); }
++  #if MI_WEBSIX_HOLES
++  if mi_unlikely(page == NULL && size < 1024*1024 && websix_address_drop()) { page = mi_find_page(theap, size, huge_alignment); }
 +  #endif
  
    if mi_unlikely(page == NULL) { // out of memory
@@ -273,7 +273,7 @@
      // still used blocks but the thread is done; abandon the page
      _mi_page_abandon(page, pq);
 +  }
-+  #if MI_YOZORA_HOLES
++  #if MI_WEBSIX_HOLES
 +  else if (collect == MI_FORCE) {
 +    _mi_page_punch(page);
    }
@@ -286,7 +286,7 @@
      size_t bit = blockidx - (bitidx * MI_INTPTR_BITS);
      free_map[bitidx] |= ((uintptr_t)1 << bit);
 +  }
-+  #if MI_YOZORA_HOLES
++  #if MI_WEBSIX_HOLES
 +  for (size_t i = 0; page->holes != 0 && i < page->capacity; i++) {
 +    if (page->holes & ((uint32_t)1 << ((pstart + i*bsize - (uint8_t*)page) / 4096))) {
 +      free_map[i / MI_INTPTR_BITS] |= ((uintptr_t)1 << (i % MI_INTPTR_BITS));
@@ -304,10 +304,10 @@
      });
 +}
 +
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +// the scripts of a page that is gone, without the compiled code of the one that runs
-+JS_EXPORT_PRIVATE void yozoraForgetScripts(VM&);
-+void yozoraForgetScripts(VM& vm)
++JS_EXPORT_PRIVATE void websixForgetScripts(VM&);
++void websixForgetScripts(VM& vm)
 +{
 +    vm.codeCache()->clear();
 +    vm.clearSourceProviderCaches();
@@ -323,13 +323,13 @@
  
  #include <bmalloc/bmalloc.h>
 +
-+#if PLATFORM(YOZORA) && OS(DARWIN) && CPU(ARM)
++#if PLATFORM(WEBSIX) && OS(DARWIN) && CPU(ARM)
 +// page.c of mimalloc: what would end the app gets the reserve of addresses first
-+extern "C" int yozora_address_drop(void);
++extern "C" int websix_address_drop(void);
 +#define ALLOCATE_OR_CRASH(Name, name, ...) [&] { \
 +    void* memory = bmalloc::api::try##Name(__VA_ARGS__); \
 +    if (!memory) [[unlikely]] { \
-+        yozora_address_drop(); \
++        websix_address_drop(); \
 +        memory = bmalloc::api::try##Name(__VA_ARGS__); \
 +    } \
 +    RELEASE_ASSERT(memory); \
@@ -420,7 +420,7 @@
      size_t maxBytesPerUnit = string.is8Bit() ? 2 : 3;
 -    Vector<uint8_t> bytes(WTF::checkedProduct<size_t>(string.length(), maxBytesPerUnit));
 +    size_t capacity = WTF::checkedProduct<size_t>(string.length(), maxBytesPerUnit);
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    // a large text is counted first, the worst case is up to three times what it needs
 +    if (string.length() > 65536) {
 +        capacity = 0;
@@ -428,7 +428,7 @@
 +            capacity += character < 0x80 ? 1 : character < 0x800 ? 2 : character < 0x10000 ? 3 : 4;
 +    }
 +#endif
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    // fast.com sends 25 mb of text on a 4S. nothing comes back when there is no place for it
 +    Vector<uint8_t> bytes;
 +    if (!bytes.tryGrow(capacity))
@@ -445,7 +445,7 @@
    }
    arena_reserve = _mi_align_up(arena_reserve, MI_ARENA_SLICE_SIZE);
  
-+  // yozora: not on ios 6, where a hole for a large one is hard to find
++  // websix: not on ios 6, where a hole for a large one is hard to find
 +  #if !(defined(__APPLE__) && defined(__arm__))
    if (arena_count >= 1 && arena_count <= 128) {
      // scale up the arena sizes exponentially every 8 entries
@@ -496,7 +496,7 @@
 +                appended = m_tokens.tryReserveCapacity(smaller) && m_tokens.tryAppend(token);
 +            }
 +            if (!appended) [[unlikely]] {
-+                fprintf(stderr, "yozora: css failed, length=%u capacity=%zu token=%zu\n",
++                fprintf(stderr, "webkit6: css failed, length=%u capacity=%zu token=%zu\n",
 +                    string.length(), static_cast<size_t>(m_tokens.capacity()), sizeof(CSSParserToken));
                  // When constructionSuccessPtr is null, our policy is to crash on failure.
                  RELEASE_ASSERT(constructionSuccessPtr);
@@ -720,7 +720,7 @@
  {
 +    // it is there twice while it is read, as bytes and as text. instructure.com has one of 6 mb, lg.com one of 9.6
 +    if (data && data->size() > (ramSize() < 700 * MB ? 10 : 16) * MB) [[unlikely]] {
-+        fprintf(stderr, "yozora: a style sheet of %zu KB is too large for this phone\n", data->size() / 1024);
++        fprintf(stderr, "webkit6: a style sheet of %zu KB is too large for this phone\n", data->size() / 1024);
 +        data = nullptr;
 +    }
      if (data) {
@@ -878,8 +878,8 @@
          return SharedBuffer::create();
      if (m_segments.size() == 1)
          return SharedBuffer::create(m_segments[0].segment.copyRef());
-+#if PLATFORM(YOZORA)
-+    // yozora: a picture of many MB may find no room in one piece any more. it stays out then, the page goes on
++#if PLATFORM(WEBSIX)
++    // websix: a picture of many MB may find no room in one piece any more. it stays out then, the page goes on
 +    Vector<uint8_t> room;
 +    if (m_size > 256 * 1024 && !room.tryReserveCapacity(m_size))
 +        return SharedBuffer::create();
@@ -898,8 +898,8 @@
          }
  
          size_t size = m_baseOffset + m_currentPage->size();
-+#if PLATFORM(YOZORA)
-+        // yozora: the script runs without it, on a phone that is full bsky.app ended here
++#if PLATFORM(WEBSIX)
++        // websix: the script runs without it, on a phone that is full bsky.app ended here
 +        auto buffer = MallocSpan<uint8_t, VMMalloc>::tryMalloc(size);
 +        if (!buffer)
 +            return nullptr;
@@ -1021,7 +1021,7 @@
      if (!m_buffer)
          return Blob::create(context, Vector<uint8_t>(), normalizedContentType);
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    // keep the original segments
 +    return Blob::create(context, m_buffer.takeBuffer(), normalizedContentType);
 +#else
@@ -1080,8 +1080,8 @@
      }
  }
  
-+#if PLATFORM(YOZORA)
-+// yozora: a phone without room or memory is no reason to throw away every sign-in, the file is fine and opens the next time
++#if PLATFORM(WEBSIX)
++// websix: a phone without room or memory is no reason to throw away every sign-in, the file is fine and opens the next time
 +static bool onlyForNow(int error)
 +{
 +    switch (error & 0xff) {
@@ -1108,7 +1108,7 @@
              if (checkDatabaseValidity())
                  executeSQLStatement(m_database.prepareStatement(DELETE_ALL_SESSION_COOKIE_SQL));
              else {
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +                if (onlyForNow(m_database.lastError())) {
 +                    m_database.close();
 +                    return false;
@@ -1121,7 +1121,7 @@
                  existsDatabaseFile = false;
              }
          } else {
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +            if (onlyForNow(m_database.lastError()))
 +                return false;
 +#endif
@@ -1159,7 +1159,7 @@
      return m_decoder->encoding().name();
  }
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +// utf-8 with nothing beyond latin1 becomes one byte per character. empty when there is something else or no room for it
 +static RefPtr<SharedBuffer> latin1FromUTF8(std::span<const uint8_t> bytes)
 +{
@@ -1218,8 +1218,8 @@
          m_scriptHash = StringHasher::computeHashAndMaskTop8Bits(contiguousData->span());
      }
  
-+#if PLATFORM(YOZORA)
-+    // yozora: a single © in ten megabytes kept the script twice, and it was decoded again and again after a while without use (bsky.app).
++#if PLATFORM(WEBSIX)
++    // websix: a single © in ten megabytes kept the script twice, and it was decoded again and again after a while without use (bsky.app).
 +    // the decoded text takes the place of the data and there is only one from then on
 +    if (m_decodingState == NeverDecoded && contiguousData->size() > 32 * 1024 && PAL::TextEncoding(encoding()) == PAL::UTF8Encoding()) {
 +        if (RefPtr decoded = latin1FromUTF8(contiguousData->span())) {
@@ -1245,7 +1245,7 @@
  
  void CachedScript::finishLoading(const FragmentedSharedBuffer* data, const NetworkLoadMetrics& metrics)
  {
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    if (std::exchange(m_dataIsLatin1, false)) {
 +        Locker locker { m_lock };
 +        m_decodingState = NeverDecoded;
@@ -1253,7 +1253,7 @@
 +#endif
      if (data) {
          m_data = data->makeContiguous();
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +        // no room for it in one piece, an empty script would count as loaded
 +        if (m_data->size() != data->size())
 +            return error(DecodeError);
@@ -1265,7 +1265,7 @@
          m_wasForceDecodedAsUTF8 = script.m_wasForceDecodedAsUTF8;
          m_decodingState = script.m_decodingState;
          m_decoder = script.m_decoder;
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +        m_dataIsLatin1 = script.m_dataIsLatin1;
 +        m_hadByteOrderMark = script.m_hadByteOrderMark;
 +#endif
@@ -1278,7 +1278,7 @@
  
      bool requiresPrivacyProtections() const { return m_requiresPrivacyProtections; }
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    // the bytes as they came where the decoded text took their place, null where it did not. integrity is checked on these
 +    RefPtr<SharedBuffer> bytesAsTheyCame() const;
 +#endif
@@ -1290,7 +1290,7 @@
      unsigned m_scriptHash { 0 };
      bool m_wasForceDecodedAsUTF8 { false };
      bool m_requiresPrivacyProtections { false };
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    bool m_dataIsLatin1 { false };
 +    bool m_hadByteOrderMark { false };
 +#endif
@@ -1311,7 +1311,7 @@
      RELEASE_ASSERT(digestIndex < m_cryptographicDigests.size());
      ASSERT(std::to_underlying(algorithm) == (1 << digestIndex));
      auto& existingDigest = m_cryptographicDigests[digestIndex];
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    if (auto* script = existingDigest ? nullptr : dynamicDowncast<CachedScript>(*this)) {
 +        if (RefPtr bytes = script->bytesAsTheyCame())
 +            existingDigest = cryptographicDigestForSharedBuffer(algorithm, bytes.get());
@@ -1323,11 +1323,11 @@
 --- a/Source/WebCore/dom/ScriptElement.cpp
 +++ b/Source/WebCore/dom/ScriptElement.cpp
 @@ -483,6 +483,8 @@
- #if PLATFORM(YOZORA) || defined(YOZORA_DARWIN)
+ #if PLATFORM(WEBSIX) || defined(WEBSIX_DARWIN)
  // set by the embedder: true for an inline script that is too large for the phone. a script with an address is refused by the loader
- bool (*yozoraRefusesInlineScript)(Document&, size_t) { nullptr };
+ bool (*websixRefusesInlineScript)(Document&, size_t) { nullptr };
 +// true for a large one that ran in other frames of the page already
-+bool (*yozoraRefusesScriptAgain)(Document&, const URL&, size_t) { nullptr };
++bool (*websixRefusesScriptAgain)(Document&, const URL&, size_t) { nullptr };
  #endif
  
  void ScriptElement::executeClassicScript(const ScriptSourceCode& sourceCode)
@@ -1335,8 +1335,8 @@
              return;
  #endif
      }
-+#if PLATFORM(YOZORA) || defined(YOZORA_DARWIN)
-+    else if (yozoraRefusesScriptAgain && yozoraRefusesScriptAgain(document, sourceCode.url(), sourceCode.source().length()))
++#if PLATFORM(WEBSIX) || defined(WEBSIX_DARWIN)
++    else if (websixRefusesScriptAgain && websixRefusesScriptAgain(document, sourceCode.url(), sourceCode.source().length()))
 +        return;
 +#endif
  
@@ -1538,7 +1538,7 @@
  
      m_documentFragmentForInnerOuterHTML = nullptr;
      m_frameMemoryMonitor = nullptr;
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    // a kept answer of querySelectorAll holds elements and they hold the document, a closed page stayed whole
 +    clearQuerySelectorAllResults();
 +#endif

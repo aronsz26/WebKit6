@@ -73,8 +73,8 @@ class Makers:
 
 
 def visit(binary, bundle, port):
-    with tempfile.TemporaryDirectory(prefix="yozora-certificates-") as directory:
-        environment = dict(os.environ, YOZORA_RENDER_SITE_DATA=directory, YOZORA_RENDER_SETTLE_MS="100", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+    with tempfile.TemporaryDirectory(prefix="websix-certificates-") as directory:
+        environment = dict(os.environ, WEBSIX_RENDER_SITE_DATA=directory, WEBSIX_RENDER_SETTLE_MS="100", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(bundle), f"https://127.0.0.1:{port}/", str(Path(directory) / "page.png"), "320", "400"],
                                 capture_output=True, text=True, timeout=30, env=environment)
         return "title reached" in result.stderr, result.stderr[-2500:]
@@ -82,7 +82,7 @@ def visit(binary, bundle, port):
 
 def main():
     binary = str(Path(sys.argv[1]).resolve())
-    with tempfile.TemporaryDirectory(prefix="yozora-certificates-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-certificates-") as directory:
         place = Path(directory)
         issuers, port = serve({})
         make = Makers(directory, port)

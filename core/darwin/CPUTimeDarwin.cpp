@@ -1,5 +1,5 @@
 #include "config.h"
-#include "yozora_darwin.h"
+#include "websix_darwin.h"
 
 #include <cerrno>
 #include <sys/resource.h>
@@ -12,7 +12,7 @@ std::optional<CPUTime> CPUTime::get()
 {
     struct rusage resource { };
     if (getrusage(RUSAGE_SELF, &resource)) {
-        dataLogLn("yozora: getrusage(RUSAGE_SELF) failed: ", errno);
+        dataLogLn("webkit6: getrusage(RUSAGE_SELF) failed: ", errno);
         return std::nullopt;
     }
     auto seconds = [](const struct timeval& value) {
@@ -24,8 +24,8 @@ std::optional<CPUTime> CPUTime::get()
 Seconds CPUTime::forCurrentThread()
 {
     uint64_t value = 0;
-    auto status = yozora_darwin_thread_cpu_us(&value);
-    RELEASE_ASSERT_WITH_MESSAGE(status == YOZORA_CLOCK_OK, "yozora thread CPU clock failed: %d", status);
+    auto status = websix_darwin_thread_cpu_us(&value);
+    RELEASE_ASSERT_WITH_MESSAGE(status == WEBSIX_CLOCK_OK, "websix thread CPU clock failed: %d", status);
     return Seconds::fromMicroseconds(value);
 }
 

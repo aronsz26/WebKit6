@@ -11,11 +11,11 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-parser = argparse.ArgumentParser(description="measure an already staged Yozora renderer over SSH")
+parser = argparse.ArgumentParser(description="measure an already staged WebSix renderer over SSH")
 parser.add_argument("--host", required=True, help="SSH account and device address")
 parser.add_argument("--directory", required=True, help="private device directory containing the renderer")
-parser.add_argument("--binary", default="yozora-render")
-parser.add_argument("--resources", default="/Applications/Yozora.app")
+parser.add_argument("--binary", default="websix-render")
+parser.add_argument("--resources", default="/Applications/WebSix.app")
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--suite", choices=["local", "sites"], default="local")
 parser.add_argument("--repeat", type=int)
@@ -72,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
 def parse(result, name, seconds):
     record={'case':name,'status':result.returncode,'ssh_wall_s':round(seconds,3)}
     for prefix in ['timing','resources']:
-        match=re.search(r'yozora-render: '+prefix+r' ([^\n]+)',result.stderr)
+        match=re.search(r'websix-render: '+prefix+r' ([^\n]+)',result.stderr)
         if match:
             record.update({key:int(value) for key,value in re.findall(r'(\w+)=(-?\d+)',match[1])})
     phases=re.search(r'events (\d+) ms, (\d+) rendering updates (\d+) ms, (\d+) layouts, layout (\d+) ms, paint (\d+) ms in (\d+) paints',result.stderr)
@@ -83,7 +83,7 @@ def parse(result, name, seconds):
         record.update(zip(['scroll_frames','scroll_paint_ms','scroll_paints'],map(int,scroll.groups())))
     values=re.findall(r'console: log: (arithmetic_ms|dom_ms)=(\d+)',result.stderr)
     record.update({key:int(value) for key,value in values})
-    titles=re.findall(r'yozora-render: title ([^\n]*)',result.stderr)
+    titles=re.findall(r'websix-render: title ([^\n]*)',result.stderr)
     if titles: record['title']=titles[-1]
     record['errors']=[line for line in result.stderr.splitlines() if line.startswith('console: error:')][-8:]
     record['network_errors']=[line for line in result.stderr.splitlines() if line.startswith('net: failed ')][-8:]
@@ -94,20 +94,20 @@ def main():
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     records=[]
-    with tempfile.TemporaryDirectory(prefix='yozora-a5-ssh-') as directory:
+    with tempfile.TemporaryDirectory(prefix='websix-a5-ssh-') as directory:
         socket=str(Path(directory)/'control')
         ssh=SSH+['-S',socket]
         tunnel=ssh+['-M','-fN','-o','ExitOnForwardFailure=yes','-R',f'127.0.0.1:{args.remote_port}:127.0.0.1:{server.server_port}',HOST]
         subprocess.run(tunnel,check=True,timeout=20)
         try:
             if args.suite == 'sites':
-                cases=[('google','https://www.google.com/search?q=yozora+browser',{}),('claude','https://claude.ai/',{}),('gemini','https://gemini.google.com/',{}),('telegram','https://web.telegram.org/k/',{})]
+                cases=[('google','https://www.google.com/search?q=websix+browser',{}),('claude','https://claude.ai/',{}),('gemini','https://gemini.google.com/',{}),('telegram','https://web.telegram.org/k/',{})]
                 repeats=1
             else:
                 cases=[(name,f'http://127.0.0.1:{args.remote_port}/'+path,extra) for name,path,extra in [
-                    ('blank','blank',{}),('article','article',{'YOZORA_RENDER_SCROLL':'40,12'}),
-                    ('cards','cards',{'YOZORA_RENDER_SCROLL':'40,12'}),('cards-scale1','cards',{'YOZORA_RENDER_SCROLL':'40,12','YOZORA_RENDER_SCALE':'1'}),
-                    ('script','script',{}),('dom','dom',{}),('photo','photo',{}),('gc','gc',{'YOZORA_RENDER_RELEASE':'1'})]]
+                    ('blank','blank',{}),('article','article',{'WEBSIX_RENDER_SCROLL':'40,12'}),
+                    ('cards','cards',{'WEBSIX_RENDER_SCROLL':'40,12'}),('cards-scale1','cards',{'WEBSIX_RENDER_SCROLL':'40,12','WEBSIX_RENDER_SCALE':'1'}),
+                    ('script','script',{}),('dom','dom',{}),('photo','photo',{}),('gc','gc',{'WEBSIX_RENDER_RELEASE':'1'})]]
                 repeats=3
             if args.repeat is not None:
                 repeats = args.repeat
@@ -118,14 +118,14 @@ def main():
             for name,url,extra in cases:
                 for iteration in range(repeats):
                     label=f'{name}-{iteration+1}'
-                    env={'YOZORA_RENDER_SCALE':'2','YOZORA_RENDER_SETTLE_MS':'5000' if args.suite == 'sites' else '400',**extra}
-                    if args.suite == 'sites': env['YOZORA_LOG_REQUESTS']='1'
+                    env={'WEBSIX_RENDER_SCALE':'2','WEBSIX_RENDER_SETTLE_MS':'5000' if args.suite == 'sites' else '400',**extra}
+                    if args.suite == 'sites': env['WEBSIX_LOG_REQUESTS']='1'
                     command_args=[DEVICE+'/'+args.binary,args.resources+'/fonts',args.resources+'/ca-bundle.crt',url,DEVICE+'/'+label+'.png','320','400']
                     output = OUT/(label+'.png')
                     if output.exists():
                         output.unlink()
                     # a failed load must not leave the screenshot from an earlier run under the same name
-                    command='rm -f '+shlex.quote(DEVICE+'/'+label+'.png')+' || exit $?; export '+shlex.join([key+'='+value for key,value in env.items()])+'; printf "YOZORA_BENCH_PID=%s\\n" "$$"; exec '+shlex.join(command_args)
+                    command='rm -f '+shlex.quote(DEVICE+'/'+label+'.png')+' || exit $?; export '+shlex.join([key+'='+value for key,value in env.items()])+'; printf "WEBSIX_BENCH_PID=%s\\n" "$$"; exec '+shlex.join(command_args)
                     started=time.monotonic()
                     child=subprocess.Popen(ssh+[HOST,command],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
                     try:
@@ -133,7 +133,7 @@ def main():
                         result=subprocess.CompletedProcess(command_args,child.returncode,stdout,stderr)
                     except subprocess.TimeoutExpired as error:
                         prefix=error.stdout.decode() if isinstance(error.stdout,bytes) else (error.stdout or '')
-                        found=re.search(r'YOZORA_BENCH_PID=(\d+)',prefix)
+                        found=re.search(r'WEBSIX_BENCH_PID=(\d+)',prefix)
                         if found:
                             subprocess.run(ssh+[HOST,'kill -TERM '+found[1]],timeout=15,check=False,capture_output=True)
                         child.kill()

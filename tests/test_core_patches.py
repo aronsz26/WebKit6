@@ -22,7 +22,7 @@ def reject(source, metadata, patch):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="yozora-patch-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-patch-") as directory:
         root = Path(directory)
         source = root / "source"
         source.mkdir()
@@ -48,7 +48,7 @@ def main():
         reject(source, metadata, patch)
     print("core patches: verified application, repeat, partial state and developer changes passed")
 
-    with tempfile.TemporaryDirectory(prefix="yozora-port-patch-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-port-patch-") as directory:
         root = Path(directory)
         patch = root / "new.patch"
         source = root / "source"
@@ -63,7 +63,7 @@ def main():
         reject(source, metadata, patch)
     print("core patches: new port files and existing developer changes passed")
 
-    with tempfile.TemporaryDirectory(prefix="yozora-chain-patch-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-chain-patch-") as directory:
         root = Path(directory)
         source = root / "source"
         source.mkdir()

@@ -4,7 +4,7 @@
      , m_pointerId(pointerIdForTouchPoint(event.touchPoints().at(index)))
      , m_width(2 * event.touchPoints().at(index).radius().width())
      , m_height(2 * event.touchPoints().at(index).radius().height())
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    // the glass does not measure pressure, half is what the specification asks for while the finger is down
 +    , m_pressure(pressureForPressureInsensitiveInputDevices(buttonsForType(type)))
 +#else

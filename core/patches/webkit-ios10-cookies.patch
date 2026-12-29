@@ -32,7 +32,7 @@
 -        pstmt->bindNull(6);
 -    else
 -        pstmt->bindText(6, makeString("*."_s, registrableDomain.string()));
-+    // yozora: the query reads the whole table, for every file of a page and every look at document.cookie, on the thread of the page. the rows of a
++    // websix: the query reads the whole table, for every file of a page and every look at document.cookie, on the thread of the page. the rows of a
 +    // host stay here until a cookie changes, what depends on the request is checked below
 +    auto rows = m_rowsOfHost.find(requestHost);
 +    if (rows == m_rowsOfHost.end()) {

@@ -5,7 +5,7 @@
  int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
    int err = 0;
 +  #if defined(__APPLE__) && defined(__arm__)
-+    // yozora: ios 6 keeps the pages of a part that is unmapped or mapped over until all of the region goes, no matter what the resident size says.
++    // websix: ios 6 keeps the pages of a part that is unmapped or mapped over until all of the region goes, no matter what the resident size says.
 +    // MADV_FREE makes them clean, the system takes them when it needs them. it does nothing once a region was cut into parts, so never do that.
 +    // they still count for the app, which is ended at a fixed size (645 mb on an iphone 5), so they leave the map for a moment. the region is whole after it
 +    if (unix_madvise(start, size, MADV_FREE) == 0) {
@@ -22,7 +22,7 @@
  {
  #if OS(LINUX) || OS(HAIKU)
      while (madvise(address, bytes, MADV_DONTNEED) == -1 && errno == EAGAIN) { }
-+#elif PLATFORM(YOZORA) && OS(DARWIN) && CPU(ARM)
++#elif PLATFORM(WEBSIX) && OS(DARWIN) && CPU(ARM)
 +    // ios 6 answers EINVAL to MADV_FREE_REUSABLE for the jit pool, it only ever grew
 +    while (madvise(address, bytes, MADV_FREE) == -1 && errno == EAGAIN) { }
  #elif HAVE(MADV_FREE_REUSE)
@@ -34,7 +34,7 @@
  #define MI_DEFAULT_ARENA_EAGER_COMMIT 2
  #endif
  
-+// yozora: ios 6 has 760 mb of addresses for everything, and an arena is never given back. three of 128 mb left holes of 4 mb, then a
++// websix: ios 6 has 760 mb of addresses for everything, and an arena is never given back. three of 128 mb left holes of 4 mb, then a
 +// large script had no place any more. small arenas follow what is needed, large pieces come from the system and go back to it whole
 +#if defined(__APPLE__) && defined(__arm__)
 +#define MI_DEFAULT_ARENA_RESERVE 16L*1024L

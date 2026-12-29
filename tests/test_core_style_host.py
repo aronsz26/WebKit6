@@ -107,19 +107,19 @@ def visit(binary, server, path, deadline):
     url = f"http://127.0.0.1:{port}{path}"
     server.requests.clear()
 
-    with tempfile.TemporaryDirectory(prefix="yozora-style-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-style-") as directory:
         probe = Path(directory) / "probe.js"
         probe.write_text(PROBE)
         environment = dict(os.environ,
-                           YOZORA_DEVICE_MEMORY_MB="503",
-                           YOZORA_SCRIPT_KB="64",
-                           YOZORA_SCRIPT_OWN_KB="256",
-                           YOZORA_SCRIPT_PAGE_KB="600",
-                           YOZORA_SCRIPT_OWN_PAGE_KB="1024",
-                           YOZORA_RENDER_SITE_DATA=directory,
-                           YOZORA_RENDER_SETTLE_MS="100",
-                           YOZORA_RENDER_WAIT_MS="0",
-                           YOZORA_RENDER_SCRIPT=str(probe),
+                           WEBSIX_DEVICE_MEMORY_MB="503",
+                           WEBSIX_SCRIPT_KB="64",
+                           WEBSIX_SCRIPT_OWN_KB="256",
+                           WEBSIX_SCRIPT_PAGE_KB="600",
+                           WEBSIX_SCRIPT_OWN_PAGE_KB="1024",
+                           WEBSIX_RENDER_SITE_DATA=directory,
+                           WEBSIX_RENDER_SETTLE_MS="100",
+                           WEBSIX_RENDER_WAIT_MS="0",
+                           WEBSIX_RENDER_SCRIPT=str(probe),
                            NO_PROXY="localhost,127.0.0.1",
                            no_proxy="localhost,127.0.0.1")
         remaining = deadline - time.monotonic()
@@ -132,7 +132,7 @@ def visit(binary, server, path, deadline):
 
         log = result.stderr
         assert result.returncode == 0, (path, log[-3000:])
-        found = re.search(r"^yozora-render: script result (.*)$",
+        found = re.search(r"^websix-render: script result (.*)$",
                           log, re.MULTILINE)
         assert found and found.group(1).startswith("{"), (path, log[-3000:])
         data = json.loads(found.group(1))

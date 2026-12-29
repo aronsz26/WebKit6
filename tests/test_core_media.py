@@ -61,14 +61,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def render(binary, port, path, actions):
-    with tempfile.TemporaryDirectory(prefix="yozora-media-") as directory:
-        environment = dict(os.environ, YOZORA_RENDER_ACTIONS=actions)
+    with tempfile.TemporaryDirectory(prefix="websix-media-") as directory:
+        environment = dict(os.environ, WEBSIX_RENDER_ACTIONS=actions)
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{port}{path}", str(Path(directory) / "page.png")],
                                 capture_output=True, text=True, timeout=90, env=environment)
     assert result.returncode == 0, result
     lines = result.stderr.splitlines()
-    commands = [line[len("yozora-render: media command "):] for line in lines if line.startswith("yozora-render: media command ")]
-    title = [line[len("yozora-render: title "):] for line in lines if line.startswith("yozora-render: title ")][-1]
+    commands = [line[len("websix-render: media command "):] for line in lines if line.startswith("websix-render: media command ")]
+    title = [line[len("websix-render: title "):] for line in lines if line.startswith("websix-render: title ")][-1]
     return commands, title
 
 

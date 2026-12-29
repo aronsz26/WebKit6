@@ -16,7 +16,7 @@ def main():
     handler = functools.partial(type("Quiet", (SimpleHTTPRequestHandler,), {"log_message": lambda *arguments: None}), directory=str(ROOT / "tests/js"))
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(prefix="yozora-gc-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-gc-") as directory:
         # a 512 MB device is simulated by the same size limit the phone reports
         environment = dict(os.environ, JSC_logGC="true", JSC_forceRAMSize=str(512 * 1024 * 1024))
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
@@ -24,11 +24,11 @@ def main():
                                 capture_output=True, text=True, timeout=180, env=environment)
     assert result.returncode == 0, result
     # release at load completion, a settle delay lets idle gc reclaim the arrays before this probe
-    with tempfile.TemporaryDirectory(prefix="yozora-release-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-release-") as directory:
         released = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                                    f"http://127.0.0.1:{server.server_address[1]}/gc-garbage.html", str(Path(directory) / "page.png")],
                                   capture_output=True, text=True, timeout=120,
-                                  env=dict(os.environ, YOZORA_RENDER_RELEASE="1", YOZORA_RENDER_SETTLE_MS="0"))
+                                  env=dict(os.environ, WEBSIX_RENDER_RELEASE="1", WEBSIX_RENDER_SETTLE_MS="0"))
     server.shutdown()
     assert released.returncode == 0, released
     freed = re.search(r"memory release (\d+) kB -> (\d+) kB", released.stderr)

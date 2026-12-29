@@ -27,10 +27,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def answer(binary, options, port):
-    env = dict(os.environ, YOZORA_RENDER_SETTLE_MS="1500")
-    env.pop("YOZORA_RENDER_OPTIONS", None)
+    env = dict(os.environ, WEBSIX_RENDER_SETTLE_MS="1500")
+    env.pop("WEBSIX_RENDER_OPTIONS", None)
     if options:
-        env["YOZORA_RENDER_OPTIONS"] = options
+        env["WEBSIX_RENDER_OPTIONS"] = options
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{port}/", "/dev/null"],
                             capture_output=True, text=True, env=env, timeout=90)
     assert result.returncode == 0, result
@@ -54,5 +54,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_webgl_option.py yozora-render")
+        sys.exit("usage: test_core_webgl_option.py websix-render")
     main()

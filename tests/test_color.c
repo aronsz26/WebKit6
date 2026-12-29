@@ -1,4 +1,4 @@
-#include "yozora_color.h"
+#include "websix_color.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,7 +10,7 @@ static int failures;
 static int rgb_is(float h, float s, float v, int r, int g, int b)
 {
     uint8_t rgb[3];
-    yozora_color_hsv_to_rgb(h, s, v, rgb);
+    websix_color_hsv_to_rgb(h, s, v, rgb);
     return rgb[0] == r && rgb[1] == g && rgb[2] == b;
 }
 
@@ -39,49 +39,49 @@ int main(void)
     for (size_t i = 0; i < sizeof(samples) / sizeof(samples[0]); ++i) {
         float h = 17, s, v;
         uint8_t back[3];
-        yozora_color_rgb_to_hsv(samples[i], &h, &s, &v);
-        yozora_color_hsv_to_rgb(h, s, v, back);
+        websix_color_rgb_to_hsv(samples[i], &h, &s, &v);
+        websix_color_hsv_to_rgb(h, s, v, back);
         CHECK(memcmp(back, samples[i], 3) == 0);
     }
     /* a grey leaves the hue where it was, a black and a white too */
     float h = 123, s = 9, v = 9;
     const uint8_t grey[3] = { 90, 90, 90 };
-    yozora_color_rgb_to_hsv(grey, &h, &s, &v);
+    websix_color_rgb_to_hsv(grey, &h, &s, &v);
     CHECK(h == 123 && s == 0 && fabsf(v - 90 / 255.0f) < 1e-6f);
     const uint8_t black[3] = { 0, 0, 0 };
-    yozora_color_rgb_to_hsv(black, &h, &s, &v);
+    websix_color_rgb_to_hsv(black, &h, &s, &v);
     CHECK(h == 123 && s == 0 && v == 0);
     const uint8_t blue[3] = { 0, 0, 255 };
-    yozora_color_rgb_to_hsv(blue, &h, &s, &v);
+    websix_color_rgb_to_hsv(blue, &h, &s, &v);
     CHECK(h == 240 && s == 1 && v == 1);
     /* a color between magenta and red has a hue below 360 (329.9 here) */
     const uint8_t rose[3] = { 255, 0, 128 };
-    yozora_color_rgb_to_hsv(rose, &h, &s, &v);
+    websix_color_rgb_to_hsv(rose, &h, &s, &v);
     CHECK(h > 329.5f && h < 330.5f);
     /* null outputs are skipped */
-    yozora_color_rgb_to_hsv(rose, NULL, NULL, NULL);
+    websix_color_rgb_to_hsv(rose, NULL, NULL, NULL);
 
     uint8_t rgb[3] = { 9, 9, 9 };
-    CHECK(yozora_color_parse_hex("#a44bbe", 7, rgb) && rgb[0] == 0xa4 && rgb[1] == 0x4b && rgb[2] == 0xbe);
-    CHECK(yozora_color_parse_hex("A44BBE", 6, rgb) && rgb[0] == 0xa4);
-    CHECK(yozora_color_parse_hex("#fc0", 4, rgb) && rgb[0] == 0xff && rgb[1] == 0xcc && rgb[2] == 0);
-    CHECK(yozora_color_parse_hex("fc0", 3, rgb) && rgb[1] == 0xcc);
+    CHECK(websix_color_parse_hex("#a44bbe", 7, rgb) && rgb[0] == 0xa4 && rgb[1] == 0x4b && rgb[2] == 0xbe);
+    CHECK(websix_color_parse_hex("A44BBE", 6, rgb) && rgb[0] == 0xa4);
+    CHECK(websix_color_parse_hex("#fc0", 4, rgb) && rgb[0] == 0xff && rgb[1] == 0xcc && rgb[2] == 0);
+    CHECK(websix_color_parse_hex("fc0", 3, rgb) && rgb[1] == 0xcc);
     uint8_t keep[3] = { 1, 2, 3 };
-    CHECK(!yozora_color_parse_hex("", 0, keep) && keep[0] == 1);
-    CHECK(!yozora_color_parse_hex("#", 1, keep));
-    CHECK(!yozora_color_parse_hex("12345", 5, keep));
-    CHECK(!yozora_color_parse_hex("1234567", 7, keep));
-    CHECK(!yozora_color_parse_hex("#12345g", 7, keep));
-    CHECK(!yozora_color_parse_hex("12 456", 6, keep));
-    CHECK(!yozora_color_parse_hex(NULL, 6, keep));
+    CHECK(!websix_color_parse_hex("", 0, keep) && keep[0] == 1);
+    CHECK(!websix_color_parse_hex("#", 1, keep));
+    CHECK(!websix_color_parse_hex("12345", 5, keep));
+    CHECK(!websix_color_parse_hex("1234567", 7, keep));
+    CHECK(!websix_color_parse_hex("#12345g", 7, keep));
+    CHECK(!websix_color_parse_hex("12 456", 6, keep));
+    CHECK(!websix_color_parse_hex(NULL, 6, keep));
     CHECK(keep[0] == 1 && keep[1] == 2 && keep[2] == 3);
 
     char text[8];
     const uint8_t sample[3] = { 0xa4, 0x4b, 0x0e };
-    yozora_color_format_hex(sample, text);
+    websix_color_format_hex(sample, text);
     CHECK(strcmp(text, "#A44B0E") == 0);
     const uint8_t zero[3] = { 0, 0, 0 };
-    yozora_color_format_hex(zero, text);
+    websix_color_format_hex(zero, text);
     CHECK(strcmp(text, "#000000") == 0);
 
     if (failures)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""heap_roots.py FILE [CLASS..]: the shortest way from a root to each cell of a class, from the dump that YOZORA_HEAP_DUMP asks for. shows what keeps a closed page"""
+"""heap_roots.py FILE [CLASS..]: the shortest way from a root to each cell of a class, from the dump that WEBSIX_HEAP_DUMP asks for. shows what keeps a closed page"""
 import collections
 import json
 import sys

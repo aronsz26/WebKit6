@@ -7,7 +7,7 @@
 #include <entry_points_gles_3_0_autogen.h>
 #include <entry_points_gles_ext_autogen.h>
 
-#include "yozora_gl.h"
+#include "websix_gl.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -27,13 +27,13 @@ static bool has(const std::string& list, const char* word)
 static void testContext(int version)
 {
     std::fprintf(stderr, "es %d\n", version);
-    auto* context = yozora_gl_context_create(version);
+    auto* context = websix_gl_context_create(version);
     if (!context) {
         std::fprintf(stderr, "no es %d context on this machine, skipped\n", version);
         return;
     }
-    CHECK(yozora_gl_context_make_current(context));
-    CHECK(yozora_gl_context_version(context) == version);
+    CHECK(websix_gl_context_make_current(context));
+    CHECK(websix_gl_context_version(context) == version);
     CHECK(GL_GetError() == GL_NO_ERROR);
 
     std::string extensions = reinterpret_cast<const char*>(GL_GetString(GL_EXTENSIONS));
@@ -138,7 +138,7 @@ static void testContext(int version)
         CHECK(GL_IsVertexArrayOES(array));
         CHECK(GL_GetError() == GL_NO_ERROR);
     }
-    yozora_gl_context_destroy(context);
+    websix_gl_context_destroy(context);
 }
 
 int main()

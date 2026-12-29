@@ -60,7 +60,7 @@ def solid_png(width, height):
 
 def main():
     binary = str(Path(sys.argv[1]).resolve())
-    with tempfile.TemporaryDirectory(prefix="yozora-images-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-images-") as directory:
         site = Path(directory) / "site"
         site.mkdir()
         (site / "photo.jpg").write_bytes((ROOT / "tests/data/gradient-3200x2400.jpg").read_bytes())

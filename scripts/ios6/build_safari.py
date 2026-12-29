@@ -5,11 +5,11 @@ import os, sys, tomllib, subprocess, shutil, shlex, pathlib, concurrent.futures 
 S = pathlib.Path(__file__).resolve().parents[2]; os.chdir(S)
 W = pathlib.Path(os.environ['WEBKIT6_ROOT']).resolve()
 T = tomllib.load(open('build.toml', 'rb'))
-TC, SDK, DEPS = os.environ['YOZORA_TC'], os.environ['YOZORA_SDK_V7'], os.environ['YOZORA_CORE_DEPS']
+TC, SDK, DEPS = os.environ['WEBSIX_TC'], os.environ['WEBSIX_SDK_V7'], os.environ['WEBSIX_CORE_DEPS']
 base = [TC+'/clang', '-target', 'armv7-apple-ios5.0', '-mcpu=cortex-a9', '-B', TC, '-mlinker-version=253', '-isysroot', SDK]
 exp = lambda a: a.replace('${DEPS}', DEPS).replace('${slice}', 'armv7')
 app = T['library']; objdir = W/'work/safariobj'; objdir.mkdir(exist_ok=True); (S/'build/armv7').mkdir(parents=True, exist_ok=True)
-subprocess.run([sys.executable, '-B', 'scripts/export_link_line.py', str(pathlib.Path(os.environ['YOZORA_WEBCORE_IOS_BUILD'])/'armv7'), 'build/armv7/link.rsp'], check=True)
+subprocess.run([sys.executable, '-B', 'scripts/export_link_line.py', str(pathlib.Path(os.environ['WEBSIX_WEBCORE_IOS_BUILD'])/'armv7'), 'build/armv7/link.rsp'], check=True)
 # WEBKIT6_LD_HOST=local links here with an ld64 built from cctools-port (WEBKIT6_LD), nothing travels
 class Here:
     def run(self, a, **k):
@@ -23,12 +23,12 @@ class Here:
 far = Here(); host = os.environ['WEBKIT6_LD_HOST']; R = 'webkit6-link'; LD = os.environ.get('WEBKIT6_LD', '~/theos/toolchain/linux/iphone/bin/ld'); rel = lambda p: os.path.relpath(p, W); out = W/'out/safari'; res = out/'webkit6'; lib = res/'WebKit6Safari.dylib'
 # with the word loader only the small loader is built
 if 'loader' not in sys.argv:
-    files = app['files']+['safari/YZSafariEnvironment.m', 'safari/YZSafariPage.m', 'safari/YZSafariHooks.m', 'safari/YZWarm.m', 'apps/YZWebClip.m', 'apps/YZAppsPage.m', 'apps/YZAppsHooks.m']
+    files = app['files']+['safari/W6SafariEnvironment.m', 'safari/W6SafariPage.m', 'safari/W6SafariHooks.m', 'safari/W6Warm.m', 'apps/W6WebClip.m', 'apps/W6AppsPage.m', 'apps/W6AppsHooks.m']
     hdr = max(p.stat().st_mtime for d in ('app', 'core', 'core/core', 'safari', 'apps') for p in pathlib.Path(d).glob('*.h'))
     def cc(f):
         o = objdir/(f.replace('/', '_')+'.o')
         if o.exists() and o.stat().st_mtime > max(hdr, os.stat(f).st_mtime): return o, 0, ''
-        r = subprocess.run(base+[exp(a) for a in app['cflags']]+['-Wno-cast-function-type-mismatch', '-Wno-deprecated-declarations', '-include', 'safari/YZSafariPrefix.h', '-c', f, '-o', str(o)], capture_output=True, text=True)
+        r = subprocess.run(base+[exp(a) for a in app['cflags']]+['-Wno-cast-function-type-mismatch', '-Wno-deprecated-declarations', '-include', 'safari/W6SafariPrefix.h', '-c', f, '-o', str(o)], capture_output=True, text=True)
         return o, r.returncode, r.stderr
     objs, bad = [], False
     with cf.ThreadPoolExecutor(8) as ex:
@@ -36,7 +36,7 @@ if 'loader' not in sys.argv:
             objs.append(str(o))
             if rc: bad = True; print(err[:4000])
     if bad: sys.exit('compile failed')
-    B = pathlib.Path(os.environ['YOZORA_WEBCORE_IOS_BUILD'])/'armv7'; 
+    B = pathlib.Path(os.environ['WEBSIX_WEBCORE_IOS_BUILD'])/'armv7'; 
     words = [w if not (w.endswith(('.a', '.o')) and not w.startswith('/')) else str(B/w) for w in shlex.split(open('build/armv7/link.rsp').read())]
     dirs = [w[2:] for w in words if w.startswith('-L/')]
     words = [next((d+'/lib'+w[2:]+'.a' for d in dirs if w.startswith('-l') and os.path.exists(d+'/lib'+w[2:]+'.a')), w) for w in words if not w.startswith('-L/')]

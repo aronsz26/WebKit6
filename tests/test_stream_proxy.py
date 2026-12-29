@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """the stream proxy against real servers on the loopback address: http and https origins, ranges, cookies and referers, redirects, HLS playlists, failures
-and a client that goes away. usage: test_stream_proxy.py PATH_TO_yozora-proxy-cli
+and a client that goes away. usage: test_stream_proxy.py PATH_TO_websix-proxy-cli
 
 the https part needs the openssl command to make a root and a server certificate, and says so when it is skipped"""
 import http.client
@@ -188,9 +188,9 @@ def serve(handler, tls=None):
 class Proxy:
     def __init__(self, ca, transmux=False):
         environment = dict(os.environ)
-        environment.pop("YOZORA_PROXY_TRANSMUX", None)
+        environment.pop("WEBSIX_PROXY_TRANSMUX", None)
         if transmux:
-            environment["YOZORA_PROXY_TRANSMUX"] = "1"
+            environment["WEBSIX_PROXY_TRANSMUX"] = "1"
         self.process = subprocess.Popen([CLI, ca], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, env=environment)
         kind, port = self.process.stdout.readline().rstrip("\n").split("\t")
         assert kind == "port", kind
@@ -264,7 +264,7 @@ def make_certificates(directory):
 
 def main():
     global A_PORT, B_PORT
-    work = tempfile.mkdtemp(prefix="yozora-proxy-test-")
+    work = tempfile.mkdtemp(prefix="websix-proxy-test-")
     certs = make_certificates(work)
     a = serve(Origin)
     b = serve(Echo)

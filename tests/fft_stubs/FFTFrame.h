@@ -1,5 +1,5 @@
 #pragma once
-// the shape of WebCore's FFTFrame as far as FFTFrameYozora.cpp uses it
+// the shape of WebCore's FFTFrame as far as FFTFrameWebSix.cpp uses it
 #include <memory>
 #include <span>
 #include <vector>

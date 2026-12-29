@@ -12,7 +12,7 @@ def main():
     binary = str(Path(sys.argv[1]).resolve())
     font = Path(sys.argv[2]).resolve()
     arabic_font = Path(sys.argv[3]).resolve()
-    with tempfile.TemporaryDirectory(prefix="yozora-text-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-text-") as directory:
         root = Path(directory)
 
         def run(text, name, source=font):
@@ -34,7 +34,7 @@ def main():
             assert stat.S_IMODE(image.stat().st_mode) == 0o600
             return data, pixels
 
-        success("Yozora 123", "latin.pgm")
+        success("WebSix 123", "latin.pgm")
         composed, image = success("é", "composed.pgm")
         decomposed, other = success("e\u0301", "decomposed.pgm")
         assert composed["run"] == decomposed["run"] and image == other
@@ -75,7 +75,7 @@ def main():
         os.mkfifo(fifo)
         for index, (source, code) in enumerate([(empty, 2), (malformed, 1), (oversized, 2),
                                               (fifo, 2), (root, 2), (root / "missing", 2)]):
-            result = run("Yozora", f"font-{index}.pgm", source)
+            result = run("WebSix", f"font-{index}.pgm", source)
             assert result.returncode == code and result.stderr and not result.stdout, result
             assert not (root / f"font-{index}.pgm").exists()
         preserved = root / "preserved.pgm"
@@ -83,7 +83,7 @@ def main():
         linked = root / "linked.pgm"
         linked.symlink_to(preserved)
         for name in [preserved.name, linked.name, "missing/output.pgm"]:
-            result = run("Yozora", name)
+            result = run("WebSix", name)
             assert result.returncode == 1 and result.stderr and not result.stdout, result
             assert preserved.read_bytes() == b"keep this file"
         result = subprocess.run([binary], capture_output=True, timeout=15)

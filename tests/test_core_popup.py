@@ -65,20 +65,20 @@ def main():
     try:
         for tap in ("50,25", "50,105", "50,345", "50,430"):
             requests.clear()
-            with tempfile.TemporaryDirectory(prefix="yozora-popup-") as directory:
-                environment = dict(os.environ, YOZORA_RENDER_POPUPS="1", YOZORA_RENDER_ACTIONS=f"tap:{tap};wait:1000")
+            with tempfile.TemporaryDirectory(prefix="websix-popup-") as directory:
+                environment = dict(os.environ, WEBSIX_RENDER_POPUPS="1", WEBSIX_RENDER_ACTIONS=f"tap:{tap};wait:1000")
                 result = subprocess.run([sys.argv[1], str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                                          f"http://127.0.0.1:{server.server_address[1]}/", str(Path(directory) / "page.png"), "320", "480"],
                                         capture_output=True, text=True, timeout=90, env=environment)
             assert result.returncode == 0, result.stderr
-            assert "yozora-render: title signed in" in result.stderr, result.stderr
-            assert "yozora-render: popup closed" in result.stderr, result.stderr
+            assert "websix-render: title signed in" in result.stderr, result.stderr
+            assert "websix-render: popup closed" in result.stderr, result.stderr
             if tap == "50,345":
                 assert "POST /login ticket=42" in requests, requests
         for tap in ("50,185", "50,265"):
             requests.clear()
-            with tempfile.TemporaryDirectory(prefix="yozora-popup-isolated-") as directory:
-                environment = dict(os.environ, YOZORA_RENDER_POPUPS="1", YOZORA_RENDER_ACTIONS=f"tap:{tap};wait:1000")
+            with tempfile.TemporaryDirectory(prefix="websix-popup-isolated-") as directory:
+                environment = dict(os.environ, WEBSIX_RENDER_POPUPS="1", WEBSIX_RENDER_ACTIONS=f"tap:{tap};wait:1000")
                 result = subprocess.run([sys.argv[1], str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                                          f"http://127.0.0.1:{server.server_address[1]}/", str(Path(directory) / "page.png"), "320", "480"],
                                         capture_output=True, text=True, timeout=90, env=environment)

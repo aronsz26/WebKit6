@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""runs scripts that recurse until the stack is full in the render tool on a jailbroken phone, not part of meow test.
+"""runs scripts that recurse until the stack is full in the render tool on a jailbroken phone.
 
 usage: stack_device.py SSH_TARGET HOST_ADDRESS
 SSH_TARGET is the phone, for example root@DEVICE_ADDRESS, HOST_ADDRESS the address of this machine as the phone sees it.
-YOZORA_DEVICE_SSH_CONFIG names an ssh config file for old phones, YOZORA_DEVICE_DIR the directory of yozora-render on the phone
-(default /var/root/yozora-probe), sshpass reads SSHPASS.
+WEBSIX_DEVICE_SSH_CONFIG names an ssh config file for old phones, WEBSIX_DEVICE_DIR the directory of websix-render on the phone
+(default /var/root/websix-probe), sshpass reads SSHPASS.
 
 the stack of the page thread is 8 MB and JavaScriptCore stops scripts at 5 MB. a conditional branch of the interpreter assembly that
 the linker moved off its target crashed the process when the overflow was found by a vm entry, which depends on how deep a frame
@@ -49,16 +49,16 @@ class Handler(BaseHTTPRequestHandler):
 def main(target, address):
     server = ThreadingHTTPServer(("0.0.0.0", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    directory = os.environ.get("YOZORA_DEVICE_DIR", "/var/root/yozora-probe")
+    directory = os.environ.get("WEBSIX_DEVICE_DIR", "/var/root/websix-probe")
     ssh = (["sshpass", "-e"] if "SSHPASS" in os.environ else []) + ["ssh", "-o", "LogLevel=ERROR"]
-    if "YOZORA_DEVICE_SSH_CONFIG" in os.environ:
-        ssh += ["-F", os.environ["YOZORA_DEVICE_SSH_CONFIG"]]
+    if "WEBSIX_DEVICE_SSH_CONFIG" in os.environ:
+        ssh += ["-F", os.environ["WEBSIX_DEVICE_SSH_CONFIG"]]
     failures = 0
-    for name, extra in [("jit", ""), ("interpreter", "YOZORA_NO_JIT=1")]:
+    for name, extra in [("jit", ""), ("interpreter", "WEBSIX_NO_JIT=1")]:
         for limit in LIMITS:
             environment = extra + (f" JSC_maxPerThreadStackUsage={limit * 1024}" if limit else "")
-            command = (f"cd {directory} && {environment} YOZORA_RENDER_TIMEOUT=60 ./yozora-render /Applications/Yozora.app/fonts "
-                       f"/Applications/Yozora.app/ca-bundle.crt http://{address}:{server.server_address[1]}/ stack.png 2>&1; echo exit=$?")
+            command = (f"cd {directory} && {environment} WEBSIX_RENDER_TIMEOUT=60 ./websix-render /Applications/WebSix.app/fonts "
+                       f"/Applications/WebSix.app/ca-bundle.crt http://{address}:{server.server_address[1]}/ stack.png 2>&1; echo exit=$?")
             result = subprocess.run(ssh + [target, command], capture_output=True, text=True, timeout=120)
             lines = result.stdout.splitlines()
             summary = next((line for line in lines if "console: log: stack " in line), "")

@@ -1,5 +1,5 @@
 #include "config.h"
-#include "FontManagerYozora.h"
+#include "FontManagerWebSix.h"
 #include "AXObjectCache.h"
 #include "AXNotifications.h"
 #include "AccessibilityObjectInlines.h"
@@ -26,17 +26,17 @@ WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_END
 using namespace WebCore;
 using namespace WTF::StringLiterals;
 
-void testYozoraServices();
+void testWebSixServices();
 
 int main(int argc, char** argv)
 {
     if (argc != 2 && argc != 3) {
-        std::fputs("usage: yozora-page FONT_FIXTURE_DIRECTORY [OUTPUT.png]\n", stderr);
+        std::fputs("usage: websix-page FONT_FIXTURE_DIRECTORY [OUTPUT.png]\n", stderr);
         return 2;
     }
     char error[160];
-    if (!initializeYozoraFonts(argv[1], error, sizeof(error))) {
-        std::fprintf(stderr, "yozora page: %s\n", error);
+    if (!initializeWebSixFonts(argv[1], error, sizeof(error))) {
+        std::fprintf(stderr, "websix page: %s\n", error);
         return 1;
     }
     JSC::initialize();
@@ -59,11 +59,11 @@ int main(int argc, char** argv)
     auto sandbox_flags = page.frame().effectiveSandboxFlags();
     sandbox_flags.remove(SandboxFlag::Scripts);
     page.frame().updateSandboxFlags(sandbox_flags, Frame::NotifyUIProcess::No);
-    testYozoraServices();
+    testWebSixServices();
     page.loadHTML("<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:white}"
         "#box{position:absolute;left:10px;top:20px;width:80px;height:40px;background:red}"
         "p{position:absolute;top:80px;font:24px sans-serif}</style><div id=box></div>"
-        "<p>Yozora</p><button id=action aria-label='Yozora action' style='position:absolute;top:160px' "
+        "<p>WebSix</p><button id=action aria-label='WebSix action' style='position:absolute;top:160px' "
         "onclick=\"document.getElementById('box').textContent='pressed'\">press</button>"
         "<script>document.getElementById('box').style.backgroundColor='blue';"
         "document.getElementById('box').textContent='ready';</script>"_s);
@@ -90,19 +90,19 @@ int main(int argc, char** argv)
     if (argc == 3) {
         auto png = SkPngEncoder::Encode(pixels, { });
         if (!png) {
-            std::fputs("yozora page: PNG encoding failed\n", stderr);
+            std::fputs("websix page: PNG encoding failed\n", stderr);
             return 1;
         }
         FILE* output = std::fopen(argv[2], "wb");
         if (!output) {
-            std::perror("yozora page: cannot open PNG output");
+            std::perror("websix page: cannot open PNG output");
             return 1;
         }
         bool written = std::fwrite(png->data(), 1, png->size(), output) == png->size();
         if (std::fclose(output))
             written = false;
         if (!written) {
-            std::fputs("yozora page: PNG output write failed\n", stderr);
+            std::fputs("websix page: PNG output write failed\n", stderr);
             return 1;
         }
     }
@@ -114,7 +114,7 @@ int main(int argc, char** argv)
     assert(object && object->wrapper());
     RefPtr wrapper = object->wrapper();
     assert(!wrapper->isDetached() && wrapper->objectID() == object->objectID());
-    assert(wrapper->label() == "Yozora action"_s);
+    assert(wrapper->label() == "WebSix action"_s);
     auto revision = wrapper->revision();
     cache->postNotification(*object, AXNotification::ValueChanged);
     for (unsigned i = 0; i < 16 && wrapper->revision() == revision; ++i)
@@ -138,10 +138,10 @@ int main(int argc, char** argv)
 
     page.loadHTML("<!doctype html><div id=source contenteditable>copy</div><div id=result></div>"
         "<script>document.addEventListener('copy',e=>{"
-        "e.clipboardData.setData('application/x-yozora-test','secret');"
+        "e.clipboardData.setData('application/x-websix-test','secret');"
         "e.clipboardData.setData('text/plain','public');e.preventDefault()});"
         "document.addEventListener('paste',e=>{document.getElementById('result').textContent="
-        "e.clipboardData.getData('application/x-yozora-test')+'|'+e.clipboardData.getData('text/plain');"
+        "e.clipboardData.getData('application/x-websix-test')+'|'+e.clipboardData.getData('text/plain');"
         "e.preventDefault()});const source=document.getElementById('source');source.focus();"
         "const range=document.createRange();range.selectNodeContents(source);"
         "getSelection().removeAllRanges();getSelection().addRange(range);"
@@ -149,7 +149,7 @@ int main(int argc, char** argv)
     assert(page.getElementById("result"_s)->textContent() == "secret|public"_s);
     page.loadHTML("<!doctype html><div id=destination contenteditable>paste</div><div id=result></div>"
         "<script>document.addEventListener('paste',e=>{document.getElementById('result').textContent="
-        "e.clipboardData.getData('application/x-yozora-test')+'|'+e.clipboardData.getData('text/plain');"
+        "e.clipboardData.getData('application/x-websix-test')+'|'+e.clipboardData.getData('text/plain');"
         "e.preventDefault()});document.getElementById('destination').focus();"
         "document.execCommand('paste');</script>"_s);
     assert(page.getElementById("result"_s)->textContent() == "|public"_s);

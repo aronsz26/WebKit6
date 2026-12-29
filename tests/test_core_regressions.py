@@ -75,9 +75,9 @@ def main():
         threading.Thread(target=s.serve_forever, daemon=True).start()
 
         def run(path, actions, private=False, **more):
-            env = dict(os.environ, YOZORA_RENDER_CACHE=str(cache),
-                       YOZORA_RENDER_ACTIONS=actions, YOZORA_RENDER_SETTLE_MS="100",
-                       YOZORA_RENDER_WAIT_MS="0", YOZORA_RENDER_START_PRIVATE=str(int(private)), **more)
+            env = dict(os.environ, WEBSIX_RENDER_CACHE=str(cache),
+                       WEBSIX_RENDER_ACTIONS=actions, WEBSIX_RENDER_SETTLE_MS="100",
+                       WEBSIX_RENDER_WAIT_MS="0", WEBSIX_RENDER_START_PRIVATE=str(int(private)), **more)
             result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"),
                                      base + path, str(Path(tmp) / "out.png"), "320", "400"],
                                     env=env, capture_output=True, text=True, errors="replace", timeout=40)
@@ -165,7 +165,7 @@ def main():
 
         # the clipboard gets all of a long text
         s.pages["/long"] = "<meta charset=utf-8><body>" + "\u044f" * 3000
-        log = run("/long", "wait:100", YOZORA_RENDER_SELECT="all;clear")
+        log = run("/long", "wait:100", WEBSIX_RENDER_SELECT="all;clear")
         assert "selection bytes 6000" in log and "selection bytes 0" in log, log[-2000:]
         s.shutdown()
     print("core regressions: cache policy, private responses, websocket cookies, recovery, edits, wide fingers, expired cookies, pasting, stop, reload and long selections")

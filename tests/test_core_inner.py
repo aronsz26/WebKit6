@@ -48,10 +48,10 @@ class Handler(BaseHTTPRequestHandler):
 def run(binary, url, directory, drags):
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "inner.png"), "320", "480"],
                             capture_output=True, text=True, timeout=120,
-                            env=dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_INNER=drags, YOZORA_RENDER_SETTLE_MS="800"))
+                            env=dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_INNER=drags, WEBSIX_RENDER_SETTLE_MS="800"))
     assert result.returncode == 0, result
     taken = re.findall(r"inner scroll (\d+),(\d+) by (-?\d+),(-?\d+) taken (\d+) rest (-?\d+),(-?\d+) page moved (-?\d+)", result.stderr)
-    titles = re.findall(r"yozora: \[\s*\d+ ms\] (outer=\S+ inner=\S+ page=\S+)", result.stderr)
+    titles = re.findall(r"webkit6: \[\s*\d+ ms\] (outer=\S+ inner=\S+ page=\S+)", result.stderr)
     assert titles, result.stderr
     return [tuple(int(value) for value in row) for row in taken], titles[-1]
 
@@ -59,9 +59,9 @@ def run(binary, url, directory, drags):
 def run_table(binary, url, directory):
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url + "table", str(Path(directory) / "table.png"), "320", "480"],
                             capture_output=True, text=True, timeout=120,
-                            env=dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_INNER="100,40,200,0", YOZORA_RENDER_SETTLE_MS="800"))
+                            env=dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_INNER="100,40,200,0", WEBSIX_RENDER_SETTLE_MS="800"))
     assert result.returncode == 0, result
-    titles = re.findall(r"yozora: \[\s*\d+ ms\] (sideways=\S+)", result.stderr)
+    titles = re.findall(r"webkit6: \[\s*\d+ ms\] (sideways=\S+)", result.stderr)
     assert titles, result.stderr
     return titles[-1]
 
@@ -71,7 +71,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    with tempfile.TemporaryDirectory(prefix="yozora-inner-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-inner-") as directory:
         # over the outer panel but not over the inner one: the outer takes 150
         taken, title = run(binary, url, directory, "30,120,0,150")
         assert taken == [(30, 120, 0, 150, 1, 0, 0, 0)] and title == "outer=150 inner=0 page=0", (taken, title)
@@ -95,5 +95,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_inner.py yozora-render")
+        sys.exit("usage: test_core_inner.py websix-render")
     main()

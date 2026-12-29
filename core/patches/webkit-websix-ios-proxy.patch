@@ -1,0 +1,19 @@
+--- a/Source/WebCore/platform/network/curl/CurlContext.cpp
++++ b/Source/WebCore/platform/network/curl/CurlContext.cpp
+@@ -44,0 +45,3 @@
++#if defined(WEBSIX_DARWIN)
++#include "websix_system_proxy.h"
++#endif
+@@ -410 +413,6 @@
+-    curl_easy_setopt(m_handle, CURLOPT_URL, curlUrl.string().latin1().data());
++    auto address = curlUrl.string().latin1();
++    curl_easy_setopt(m_handle, CURLOPT_URL, address.data());
++#if defined(WEBSIX_DARWIN)
++    if (address.data())
++        websix_apply_system_proxy(m_handle, address.data());
++#endif
+@@ -707,0 +716,4 @@
++#if defined(WEBSIX_DARWIN)
++    // A WebSocket needs a tunnel even when its destination uses plain HTTP.
++    curl_easy_setopt(m_handle, CURLOPT_HTTPPROXYTUNNEL, 1L);
++#endif

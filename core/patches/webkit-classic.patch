@@ -116,7 +116,7 @@
  set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/Source/cmake")
  
 -if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
-+if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND NOT PORT STREQUAL "Yozora")
++if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND NOT PORT STREQUAL "WebSix")
      # Resolve the SDK and pin tools before the call to project().
      include(WebKitXcodeSDK)
  endif ()
@@ -126,9 +126,9 @@
      return true;
  }
  
-+#if PLATFORM(YOZORA) || defined(YOZORA_DARWIN)
++#if PLATFORM(WEBSIX) || defined(WEBSIX_DARWIN)
 +// set by the embedder: true for an inline script that is too large for the phone. a script with an address is refused by the loader
-+bool (*yozoraRefusesInlineScript)(Document&, size_t) { nullptr };
++bool (*websixRefusesInlineScript)(Document&, size_t) { nullptr };
 +#endif
 +
  void ScriptElement::executeClassicScript(const ScriptSourceCode& sourceCode)
@@ -138,8 +138,8 @@
  
          if (!contentSecurityPolicy->allowInlineScript(document->url().string(), m_startPosition, sourceCode.source(), element, element->nonce(), element->isInUserAgentShadowTree()))
              return;
-+#if PLATFORM(YOZORA) || defined(YOZORA_DARWIN)
-+        if (yozoraRefusesInlineScript && yozoraRefusesInlineScript(document, sourceCode.source().length()))
++#if PLATFORM(WEBSIX) || defined(WEBSIX_DARWIN)
++        if (websixRefusesInlineScript && websixRefusesInlineScript(document, sourceCode.source().length()))
 +            return;
 +#endif
      }
@@ -167,9 +167,9 @@
      return platformData;
  }
  
-+#if PLATFORM(YOZORA) || defined(YOZORA_DARWIN)
++#if PLATFORM(WEBSIX) || defined(WEBSIX_DARWIN)
 +// set by the embedder: the plain font inside a woff file, which skia would unpack twice
-+void* (*yozoraUnpackFont)(const void*, size_t, size_t*) { nullptr };
++void* (*websixUnpackFont)(const void*, size_t, size_t*) { nullptr };
 +#endif
 +
  RefPtr<FontCustomPlatformData> FontCustomPlatformData::create(SharedBuffer& buffer, const String& itemInCollection)
@@ -179,9 +179,9 @@
  
 -    const auto bufferData = buffer.createSkData();
 +    auto bufferData = buffer.createSkData();
-+#if PLATFORM(YOZORA) || defined(YOZORA_DARWIN)
++#if PLATFORM(WEBSIX) || defined(WEBSIX_DARWIN)
 +    size_t unpackedSize = 0;
-+    if (void* unpacked = yozoraUnpackFont ? yozoraUnpackFont(buffer.span().data(), buffer.size(), &unpackedSize) : nullptr)
++    if (void* unpacked = websixUnpackFont ? websixUnpackFont(buffer.span().data(), buffer.size(), &unpackedSize) : nullptr)
 +        bufferData = SkData::MakeFromMalloc(unpacked, unpackedSize);
 +#endif
      bool isCollection = spanHasPrefix(buffer.span(), "ttcf"_span);
@@ -193,9 +193,9 @@
      scheduleStyleRecalc();
  }
  
-+#if PLATFORM(YOZORA) || defined(YOZORA_DARWIN)
++#if PLATFORM(WEBSIX) || defined(WEBSIX_DARWIN)
 +// set by the embedder: how long the style of a page that is still loading may wait
-+Seconds (*yozoraStyleDelay)(Document&) { nullptr };
++Seconds (*websixStyleDelay)(Document&) { nullptr };
 +#endif
 +
  void Document::scheduleStyleRecalc()
@@ -205,8 +205,8 @@
  
      ASSERT(childNeedsStyleRecalc() || m_needsFullStyleRebuild);
  
-+#if PLATFORM(YOZORA) || defined(YOZORA_DARWIN)
-+    m_styleRecalcTimer.startOneShot(yozoraStyleDelay ? yozoraStyleDelay(*this) : 0_s);
++#if PLATFORM(WEBSIX) || defined(WEBSIX_DARWIN)
++    m_styleRecalcTimer.startOneShot(websixStyleDelay ? websixStyleDelay(*this) : 0_s);
 +#else
      m_styleRecalcTimer.startOneShot(0_s);
 +#endif

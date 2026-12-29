@@ -202,7 +202,7 @@
 @@ -467,7 +477,9 @@
          && !m_response.expectedContentLength;
  
-     // yozora: a connection that dies before the server said anything is tried once more on a new one, as any browser does. only what may be asked twice
+     // websix: a connection that dies before the server said anything is tried once more on a new one, as any browser does. only what may be asked twice
 -    bool connectionDied = result == CURLE_SEND_ERROR || result == CURLE_RECV_ERROR || result == CURLE_GOT_NOTHING || result == CURLE_HTTP2 || result == CURLE_HTTP2_STREAM;
 +    // all that waited for one connection fails with it, github.com stood there without its style sheets. a wrong certificate is another error
 +    bool connectionDied = result == CURLE_SEND_ERROR || result == CURLE_RECV_ERROR || result == CURLE_GOT_NOTHING || result == CURLE_HTTP2 || result == CURLE_HTTP2_STREAM

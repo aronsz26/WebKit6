@@ -35,8 +35,8 @@ if (CMAKE_SYSTEM_NAME STREQUAL "iOS" AND CMAKE_OSX_ARCHITECTURES STREQUAL "arm64
     set_source_files_properties(${metal_sources} PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     list(APPEND raster_sources ${metal_sources} src/gpu/ganesh/GrUniformDataManager.cpp)
     # the cross toolchain has no ios compiler-rt for clang's @available calls
-    list(APPEND raster_sources "${YOZORA_LLVM_SRC}/compiler-rt/lib/builtins/os_version_check.c")
-    set_source_files_properties("${YOZORA_LLVM_SRC}/compiler-rt/lib/builtins/os_version_check.c" PROPERTIES COMPILE_OPTIONS "-include;stdbool.h")
+    list(APPEND raster_sources "${WEBSIX_LLVM_SRC}/compiler-rt/lib/builtins/os_version_check.c")
+    set_source_files_properties("${WEBSIX_LLVM_SRC}/compiler-rt/lib/builtins/os_version_check.c" PROPERTIES COMPILE_OPTIONS "-include;stdbool.h")
     target_compile_definitions(Skia PRIVATE SK_METAL SK_GANESH)
     target_link_libraries(Skia PRIVATE "-weak_framework Metal" "-framework Foundation")
 else ()

@@ -1,5 +1,5 @@
 # measures the screen rows that had no tile while a scroll ran, on a host made as slow as a phone with the
-# core stand variables (YOZORA_RASTER_TILE_DELAY_US, YOZORA_RECORD_DELAY_MS_PER_1000). not part of meow test,
+# core stand variables (WEBSIX_RASTER_TILE_DELAY_US, WEBSIX_RECORD_DELAY_MS_PER_1000).
 # prints a table to compare two builds
 import os
 from pathlib import Path
@@ -45,20 +45,20 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"tile {tile_us} us, recording {record_ms} ms per 1000 points, 2 raster threads, 16 ms per frame")
-    with tempfile.TemporaryDirectory(prefix="yozora-gaps-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-gaps-") as directory:
         for name, drags in SCENARIOS.items():
             def run(trace):
                 # the trace of the core slows the passes, so the recordings are counted by a run of their own
-                environment = dict(os.environ, YOZORA_RENDER_SCALE="2", YOZORA_RENDER_SCROLL=drags, YOZORA_RENDER_SCROLL_FRAME_MS="16",
-                                   YOZORA_RASTER_TILE_DELAY_US=tile_us, YOZORA_RECORD_DELAY_MS_PER_1000=record_ms, YOZORA_RENDER_BLANK="1")
+                environment = dict(os.environ, WEBSIX_RENDER_SCALE="2", WEBSIX_RENDER_SCROLL=drags, WEBSIX_RENDER_SCROLL_FRAME_MS="16",
+                                   WEBSIX_RASTER_TILE_DELAY_US=tile_us, WEBSIX_RECORD_DELAY_MS_PER_1000=record_ms, WEBSIX_RENDER_BLANK="1")
                 if trace:
-                    environment["YOZORA_TRACE_RENDERING"] = "1"
+                    environment["WEBSIX_TRACE_RENDERING"] = "1"
                 return subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(directory) / "gaps.png"), "320", "480"],
                                       capture_output=True, text=True, timeout=300, env=environment)
             result = run(False)
             gaps = re.search(r"scroll gaps (\d+) of (\d+) frames showed untiled rows, worst (\d+) points", result.stderr)
             versions = {}
-            for m in re.finditer(r"yozora-scene: id=(\d+) .*?version=(\d+)", run(True).stderr):
+            for m in re.finditer(r"websix-scene: id=(\d+) .*?version=(\d+)", run(True).stderr):
                 versions[m.group(1)] = max(versions.get(m.group(1), 0), int(m.group(2)))
             records = max(versions.values() or [0])
             if not gaps:
@@ -70,5 +70,5 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        sys.exit("usage: measure_scroll_gaps.py yozora-render [tile_delay_us] [record_ms_per_1000]")
+        sys.exit("usage: measure_scroll_gaps.py websix-render [tile_delay_us] [record_ms_per_1000]")
     main()

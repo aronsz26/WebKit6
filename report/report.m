@@ -269,7 +269,7 @@ static int Report(NSString *file) {
     [report setObject:@"report" forKey:@"kind"];
     [report setObject:note ? [note length] > 2000 ? [note substringToIndex:2000] : note : @"" forKey:@"note"];
     [report setObject:[NSString stringWithFormat:@"all apps %d, single apps %d, large scripts %d, diagnostics %d", [[settings objectForKey:@"AllApps"] boolValue], apps,
-                       [[settings objectForKey:@"YZLargeScripts"] boolValue], ![settings objectForKey:@"ShareDiagnostics"] || [[settings objectForKey:@"ShareDiagnostics"] boolValue]] forKey:@"settings"];
+                       [[settings objectForKey:@"W6LargeScripts"] boolValue], ![settings objectForKey:@"ShareDiagnostics"] || [[settings objectForKey:@"ShareDiagnostics"] boolValue]] forKey:@"settings"];
     [report setObject:Clean(fault ? fault : @"") forKey:@"fault"];
     [report setObject:Packages() forKey:@"packages"];
     [report setObject:crashes forKey:@"crashReports"];

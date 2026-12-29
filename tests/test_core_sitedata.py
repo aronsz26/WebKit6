@@ -44,7 +44,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def load(binary, url, data, actions=None):
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(Path(data) / "page.png")],
-                            capture_output=True, text=True, timeout=60, env=dict(os.environ, YOZORA_RENDER_SITE_DATA=str(data), **({"YOZORA_RENDER_ACTIONS": actions} if actions else {})))
+                            capture_output=True, text=True, timeout=60, env=dict(os.environ, WEBSIX_RENDER_SITE_DATA=str(data), **({"WEBSIX_RENDER_ACTIONS": actions} if actions else {})))
     assert result.returncode == 0, result
     return re.search(r"found server=\S+ script=\S+ local=\S+ session=\S+ hidden=\S+ enabled=\S+", result.stderr).group(0)
 
@@ -54,7 +54,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    with tempfile.TemporaryDirectory(prefix="yozora-sitedata-") as data:
+    with tempfile.TemporaryDirectory(prefix="websix-sitedata-") as data:
         first = load(binary, url, data)
         storage, before = Path(data) / 'local-storage.txt', Path(data) / 'before.txt'
         os.link(storage, before)

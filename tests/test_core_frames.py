@@ -144,20 +144,20 @@ parent.postMessage('verified', '{self.server.parent_origin}');
 
 
 def render(binary, url, actions="", title="outer", blue=False):
-    with tempfile.TemporaryDirectory(prefix="yozora-frames-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-frames-") as directory:
         output = Path(directory) / "page.png"
         environment = dict(os.environ)
-        environment.pop("YOZORA_RENDER_ACTIONS", None)
+        environment.pop("WEBSIX_RENDER_ACTIONS", None)
         if actions:
-            environment["YOZORA_RENDER_ACTIONS"] = actions
+            environment["WEBSIX_RENDER_ACTIONS"] = actions
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), url, str(output)],
                                 capture_output=True, text=True, timeout=60,
                                 env=environment)
         assert result.returncode == 0, result
-        titles = [line.removeprefix("yozora-render: title ") for line in result.stderr.splitlines()
-                  if line.startswith("yozora-render: title ")]
+        titles = [line.removeprefix("websix-render: title ") for line in result.stderr.splitlines()
+                  if line.startswith("websix-render: title ")]
         assert titles[-1] == title, result.stderr
-        assert f"yozora-render: navigation {url} back=0 forward=0\n" in result.stderr, result.stderr
+        assert f"websix-render: navigation {url} back=0 forward=0\n" in result.stderr, result.stderr
         assert "targetOrigin was ignored" not in result.stderr, result.stderr
         assert "HttpOnly cookie exposed" not in result.stderr, result.stderr
         if blue:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""writes yozora_gles_forward.inc: one GL_* entry point of ANGLE for every declaration in the ES 2.0, 3.0 and extension headers that
-yozora_gles.cpp does not define by hand. each entry calls the function of the system driver with the same name minus the prefix (glFoo for
-GL_Foo), found once with yozora_gl_proc. a function the driver does not have raises INVALID_OPERATION and returns zero, which is what a context
+"""writes websix_gles_forward.inc: one GL_* entry point of ANGLE for every declaration in the ES 2.0, 3.0 and extension headers that
+websix_gles.cpp does not define by hand. each entry calls the function of the system driver with the same name minus the prefix (glFoo for
+GL_Foo), found once with websix_gl_proc. a function the driver does not have raises INVALID_OPERATION and returns zero, which is what a context
 without the extension does for a call that WebGL never makes, since the extension is not advertised. the call into the driver and the error
-check of YOZORA_GL_TRACE pass the gate of yozora_gl_gate.c, so they wait while the app is in the background"""
+check of WEBSIX_GL_TRACE pass the gate of websix_gl_gate.c, so they wait while the app is in the background"""
 import re
 import sys
 from pathlib import Path
@@ -22,7 +22,7 @@ def split_parameters(text):
 def parameter_name(parameter):
     match = re.search(r"(\w+)\s*(\[\s*\d*\s*\])?$", parameter)
     if not match:
-        raise SystemExit(f"yozora: cannot read the parameter {parameter!r}")
+        raise SystemExit(f"webkit6: cannot read the parameter {parameter!r}")
     return match.group(1)
 
 
@@ -66,25 +66,25 @@ def main():
             lines.append(f"    using Function = {returns} (GL_APIENTRY *)({signature});")
             lines.append("    // the entry of each version of context is looked up once")
             lines.append("    static Function cached[2];")
-            lines.append("    Function& function = cached[yozora_gl_slot()];")
+            lines.append("    Function& function = cached[websix_gl_slot()];")
             lines.append(f"    if (!function)")
-            lines.append(f"        function = reinterpret_cast<Function>(yozora_gl_proc_any({list_text}));")
+            lines.append(f"        function = reinterpret_cast<Function>(websix_gl_proc_any({list_text}));")
             if returns == "void":
-                lines.append("    if (!function) { yozora_gl_raise(GL_INVALID_OPERATION); return; }")
-                lines.append("    yozora_gl_enter();")
+                lines.append("    if (!function) { websix_gl_raise(GL_INVALID_OPERATION); return; }")
+                lines.append("    websix_gl_enter();")
                 lines.append(f"    function({arguments});")
-                lines.append(f'    yozora_gl_trace("{function}");')
-                lines.append("    yozora_gl_leave();")
+                lines.append(f'    websix_gl_trace("{function}");')
+                lines.append("    websix_gl_leave();")
             else:
-                lines.append("    if (!function) { yozora_gl_raise(GL_INVALID_OPERATION); return {}; }")
-                lines.append("    yozora_gl_enter();")
+                lines.append("    if (!function) { websix_gl_raise(GL_INVALID_OPERATION); return {}; }")
+                lines.append("    websix_gl_enter();")
                 lines.append(f"    auto result = function({arguments});")
-                lines.append(f'    yozora_gl_trace("{function}");')
-                lines.append("    yozora_gl_leave();")
+                lines.append(f'    websix_gl_trace("{function}");')
+                lines.append("    websix_gl_leave();")
                 lines.append("    return result;")
             lines.append("}")
     output.write_text("\n".join(lines) + "\n")
-    print(f"yozora: {len(seen)} forwarded entry points, {len(overrides)} written by hand")
+    print(f"webkit6: {len(seen)} forwarded entry points, {len(overrides)} written by hand")
 
 
 if __name__ == "__main__":

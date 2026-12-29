@@ -1,6 +1,6 @@
 #include "config.h"
 #include "SharedMemory.h"
-#include "../darwin/yozora_memory.h"
+#include "../darwin/websix_memory.h"
 
 #include <cerrno>
 #include <cstdio>
@@ -16,12 +16,12 @@
 
 namespace WebCore {
 
-static constexpr uint64_t maximum_memory_size = YOZORA_MEMORY_MAX_SIZE;
+static constexpr uint64_t maximum_memory_size = WEBSIX_MEMORY_MAX_SIZE;
 static constexpr int required_seals = F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
 
 static bool memory_failure(const char* operation)
 {
-    WTFLogAlways("yozora shared memory: %s: %s", operation, safeStrerror(errno).data());
+    WTFLogAlways("websix shared memory: %s: %s", operation, safeStrerror(errno).data());
     return false;
 }
 
@@ -68,7 +68,7 @@ RefPtr<SharedMemory> SharedMemory::allocate(size_t size)
     }
     int descriptor;
     do {
-        descriptor = syscall(SYS_memfd_create, "yozora-memory", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        descriptor = syscall(SYS_memfd_create, "websix-memory", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     } while (descriptor < 0 && errno == EINTR);
     UnixFileDescriptor backing { descriptor, UnixFileDescriptor::Adopt };
     if (!backing) {

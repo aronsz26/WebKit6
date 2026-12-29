@@ -1,4 +1,4 @@
-#include "yozora_keys.h"
+#include "websix_keys.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -8,8 +8,8 @@ static int failures;
 
 static void expect(uint32_t character, int windows_code, int shift, const char *code, const char *identifier)
 {
-    yozora_key key;
-    yozora_key_for_character(character, &key);
+    websix_key key;
+    websix_key_for_character(character, &key);
     if (key.windows_code != windows_code || key.shift != shift || strcmp(key.code, code) != 0 || strcmp(key.identifier, identifier) != 0) {
         fprintf(stderr, "test_keys: U+%04X gave %d %d '%s' '%s'\n", (unsigned)character, key.windows_code, key.shift, key.code, key.identifier);
         ++failures;
@@ -36,12 +36,12 @@ int main(void)
     expect(0x043F, 0, 0, "", "U+043F");
     /* above the basic plane there is no four digit identifier */
     expect(0x1F600, 0, 0, "", "");
-    yozora_key key;
-    yozora_key_for_backspace(&key);
+    websix_key key;
+    websix_key_for_backspace(&key);
     CHECK(key.windows_code == 8 && strcmp(key.code, "Backspace") == 0 && strcmp(key.identifier, "U+0008") == 0);
     /* no code is cut: the longest name fits with its terminator */
     for (uint32_t c = 0; c < 0x300; ++c) {
-        yozora_key_for_character(c, &key);
+        websix_key_for_character(c, &key);
         CHECK(memchr(key.code, 0, sizeof key.code) != NULL);
         CHECK(memchr(key.identifier, 0, sizeof key.identifier) != NULL);
     }

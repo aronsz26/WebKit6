@@ -2,7 +2,7 @@
 sign extension, saturating truncation), called with edge values, and the results must be the same bits. a NaN is a NaN whatever its payload, a trap is a trap whatever
 its message
 
-run: python3 -B tests/test_wasm.py   (builds tools/yozora_wasm_run.c itself, needs node)
+run: python3 -B tests/test_wasm.py   (builds tools/websix_wasm_run.c itself, needs node)
 """
 import itertools
 import json
@@ -103,13 +103,13 @@ def main():
     compiler = os.environ.get("HOST_CC", "cc")
     if not node:
         raise SystemExit("node is needed as the reference engine")
-    with tempfile.TemporaryDirectory(prefix="yozora-wasm-") as directory:
+    with tempfile.TemporaryDirectory(prefix="websix-wasm-") as directory:
         directory = Path(directory)
         binary, names = build_module()
         (directory / "ops.wasm").write_bytes(binary)
         runner = directory / "wasm-run"
-        subprocess.run([compiler, "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2", f"-I{ROOT}/core/wasm", str(ROOT / "tools/yozora_wasm_run.c"),
-                        str(ROOT / "core/wasm/yozora_wasm_module.c"), str(ROOT / "core/wasm/yozora_wasm_run.c"), "-lm", "-o", str(runner)], check=True)
+        subprocess.run([compiler, "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2", f"-I{ROOT}/core/wasm", str(ROOT / "tools/websix_wasm_run.c"),
+                        str(ROOT / "core/wasm/websix_wasm_module.c"), str(ROOT / "core/wasm/websix_wasm_run.c"), "-lm", "-o", str(runner)], check=True)
         lines = []
         for (name, params, result, code) in operations():
             lists = [values_for(p) for p in params]

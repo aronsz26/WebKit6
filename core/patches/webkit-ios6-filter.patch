@@ -12,8 +12,8 @@
      auto scaledFilterRegion = scaledByFilterScale(m_geometry.filterRegion);
  
      FloatSize clampingScale(1, 1);
-+#if PLATFORM(YOZORA)
-+    // yozora: a chain of effects makes a buffer for each of them. a large one is made with fewer points on a phone, most of it is blurred anyway
++#if PLATFORM(WEBSIX)
++    // websix: a chain of effects makes a buffer for each of them. a large one is made with fewer points on a phone, most of it is blurred anyway
 +    static const float most = ramSize() < 700 * MB ? 0.8e6f : ramSize() < 1700 * MB ? 2e6f : 0;
 +    float area = scaledFilterRegion.width() * scaledFilterRegion.height();
 +    if (most && area > most) {
@@ -31,7 +31,7 @@
  #include "ImageBufferContextSwitcher.h"
  #include "TransparencyLayerContextSwitcher.h"
  #include <wtf/TZoneMallocInlines.h>
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +#include "CSSFilterRenderer.h"
 +#include "FEColorMatrix.h"
 +#include "FEComponentTransfer.h"
@@ -50,10 +50,10 @@
  
  namespace WebCore {
  
-+#if PLATFORM(YOZORA)
-+// yozora: the page is recorded and drawn tile by tile. a filter as a layer of the recording needs the pixels of one tile while that is drawn, the
++#if PLATFORM(WEBSIX)
++// websix: the page is recorded and drawn tile by tile. a filter as a layer of the recording needs the pixels of one tile while that is drawn, the
 +// buffers of the whole box stayed with the recording: 66 mb for the shadows of meta.com, and ios ended the app of a 4S
-+static sk_sp<SkColorFilter> yozoraColorFilter(const FilterFunction& function)
++static sk_sp<SkColorFilter> websixColorFilter(const FilterFunction& function)
 +{
 +    if (auto* effect = dynamicDowncast<FEComponentTransfer>(function)) {
 +        auto alpha = effect->computeLookupTable(effect->alphaFunction());
@@ -79,7 +79,7 @@
 +    return SkColorFilters::Matrix(matrix);
 +}
 +
-+static sk_sp<SkImageFilter> yozoraImageFilter(const Filter& filter)
++static sk_sp<SkImageFilter> websixImageFilter(const Filter& filter)
 +{
 +    auto* chain = dynamicDowncast<CSSFilterRenderer>(filter);
 +    if (!chain)
@@ -100,7 +100,7 @@
 +            if (effect->edgeMode() != EdgeModeType::None)
 +                return nullptr;
 +            result = SkImageFilters::Blur(effect->stdDeviationX(), effect->stdDeviationY(), WTF::move(result));
-+        } else if (auto colors = yozoraColorFilter(function))
++        } else if (auto colors = websixColorFilter(function))
 +            result = SkImageFilters::ColorFilter(WTF::move(colors), WTF::move(result));
 +        else
 +            return nullptr;
@@ -111,7 +111,7 @@
 +}
 +
 +// how wide the last blur is, when only colors change after it
-+static float yozoraLastBlur(const Filter& filter)
++static float websixLastBlur(const Filter& filter)
 +{
 +    auto* chain = dynamicDowncast<CSSFilterRenderer>(filter);
 +    for (size_t i = chain ? chain->functions().size() : 0; i--;) {
@@ -124,10 +124,10 @@
 +    return 0;
 +}
 +
-+class YozoraFilterLayerSwitcher final : public GraphicsContextSwitcher {
-+    WTF_MAKE_TZONE_ALLOCATED_INLINE(YozoraFilterLayerSwitcher);
++class WebSixFilterLayerSwitcher final : public GraphicsContextSwitcher {
++    WTF_MAKE_TZONE_ALLOCATED_INLINE(WebSixFilterLayerSwitcher);
 +public:
-+    YozoraFilterLayerSwitcher(RefPtr<Filter>&& filter, sk_sp<SkImageFilter>&& effect)
++    WebSixFilterLayerSwitcher(RefPtr<Filter>&& filter, sk_sp<SkImageFilter>&& effect)
 +        : GraphicsContextSwitcher(WTF::move(filter))
 +        , m_effect(WTF::move(effect))
 +    {
@@ -183,7 +183,7 @@
 +            applyAdditionalDestinationClip(context);
 +        context.clip(intersection(m_filter->filterRegion(), clipRect));
 +        auto ctm = context.getCTM(GraphicsContext::DefinitelyIncludeDeviceScale);
-+        float wide = yozoraLastBlur(*m_filter);
++        float wide = websixLastBlur(*m_filter);
 +        if (wide * std::min(ctm.xScale(), ctm.yScale()) >= 8 && beginSmall(intersection(m_filter->filterRegion(), clipRect), 8 / wide)) {
 +            m_opacity = context.alpha();
 +            return;
@@ -231,11 +231,11 @@
      if (filter && filter->filterRenderingModes().contains(FilterRenderingMode::GraphicsContext))
          return makeUnique<TransparencyLayerContextSwitcher>(destinationContext, sourceImageRect, WTF::move(filter));
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    if (filter && !results && destinationContext.hasPlatformContext() && colorSpace == DestinationColorSpace::SRGB() && !destinationContext.hasDropShadow()
 +        && destinationContext.compositeOperation() == CompositeOperator::SourceOver && destinationContext.blendMode() == BlendMode::Normal) {
-+        if (auto effect = yozoraImageFilter(*filter))
-+            return makeUnique<YozoraFilterLayerSwitcher>(WTF::move(filter), WTF::move(effect));
++        if (auto effect = websixImageFilter(*filter))
++            return makeUnique<WebSixFilterLayerSwitcher>(WTF::move(filter), WTF::move(effect));
 +    }
 +#endif
 +
@@ -248,8 +248,8 @@
      };
  
      bool hasUpdatedBackingStore = false;
-+#if PLATFORM(YOZORA)
-+    // yozora: nothing of the last paint is kept, and a new region may need another scale
++#if PLATFORM(WEBSIX)
++    // websix: nothing of the last paint is kept, and a new region may need another scale
 +    m_filter = nullptr;
 +#endif
      if (!m_filter || geometryReferenceGeometryChanged(m_filter->geometry(), geometry) || m_preferredFilterRenderingModes != preferredFilterRenderingModes) {
@@ -259,8 +259,8 @@
  #endif
  
      m_targetSwitcher->endClipAndDrawSourceImage(destinationContext, colorSpace);
-+#if PLATFORM(YOZORA)
-+    // yozora: the recording has the result, the buffer of the source would only wait for the next paint
++#if PLATFORM(WEBSIX)
++    // websix: the recording has the result, the buffer of the source would only wait for the next paint
 +    m_targetSwitcher = nullptr;
 +#endif
  
@@ -280,7 +280,7 @@
  
      LOG(Filters, "LegacyRenderSVGResourceFilter %p applyResource renderer %p", this, &renderer);
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +    if (auto it = m_rendererFilterDataMap.find(renderer); it != m_rendererFilterDataMap.end() && it->value->state == FilterData::Built && !it->value->targetSwitcher)
 +        m_rendererFilterDataMap.remove(it);
 +#endif
@@ -291,8 +291,8 @@
          return { };
      }
  
-+#if PLATFORM(YOZORA)
-+    // yozora: a wide blur at the end leaves no detail, all steps before it can do with fewer points
++#if PLATFORM(WEBSIX)
++    // websix: a wide blur at the end leaves no detail, all steps before it can do with fewer points
 +    if (auto* blur = dynamicDowncast<FEGaussianBlur>(filterData->filter->effects()[filterData->filter->expression().last().index].get())) {
 +        auto size = SVGFilterRenderer::calculateResolvedSize({ blur->stdDeviationX(), blur->stdDeviationY() }, targetBoundingBox, filterData->filter->primitiveUnits());
 +        float wide = std::min(size.width() * filterScale.width(), size.height() * filterScale.height());
@@ -307,8 +307,8 @@
      if (filterData.targetSwitcher) {
          filterData.state = FilterData::Built;
          filterData.targetSwitcher->endDrawSourceImage(*context, DestinationColorSpace::LinearSRGB());
-+#if PLATFORM(YOZORA)
-+        // yozora: the recording has the result. the buffers of all steps stayed for the next paint, 117 mb on calendly.com
++#if PLATFORM(WEBSIX)
++        // websix: the recording has the result. the buffers of all steps stayed for the next paint, 117 mb on calendly.com
 +        filterData.targetSwitcher = nullptr;
 +        filterData.filter = nullptr;
 +#endif
@@ -319,7 +319,7 @@
          // Repaint the image on the screen.
          markClientForInvalidation(objectFilterDataPair.key, RepaintInvalidation);
  
-+#if PLATFORM(YOZORA)
++#if PLATFORM(WEBSIX)
 +        if (!filterData->filter)
 +            continue;
 +#endif
@@ -340,8 +340,8 @@
  
      // Determine scale factor for the mask. The size of intermediate ImageBuffers shouldn't be bigger than kMaxFilterSize.
      ImageBuffer::sizeNeedsClamping(decoratedBounds.size(), scale);
-+#if PLATFORM(YOZORA)
-+    // yozora: the box can be many screens large
++#if PLATFORM(WEBSIX)
++    // websix: the box can be many screens large
 +    static const float most = ramSize() < 700 * MB ? 0.8e6f : ramSize() < 1700 * MB ? 2e6f : 0;
 +    if (float area = decoratedBounds.width() * scale.width() * decoratedBounds.height() * scale.height(); most && area > most)
 +        scale = scale * sqrtf(most / area);
@@ -353,8 +353,8 @@
          return { };
  
      SVGRenderingContext::clipToImageBuffer(*context, decoratedBounds, scale, maskerData->maskImage, missingMaskerData);
-+#if PLATFORM(YOZORA)
-+    // yozora: the recording keeps what it needs
++#if PLATFORM(WEBSIX)
++    // websix: the recording keeps what it needs
 +    maskerData->maskImage = nullptr;
 +#endif
      return { ApplyResult::ResourceApplied };
@@ -366,8 +366,8 @@
  
      Ref filterRenderer = adoptRef(*new CSSFilterRenderer(geometry, renderingOptions, hasFilterThatMovesPixels, hasFilterThatShouldBeRestrictedBySecurityOrigin));
  
-+#if PLATFORM(YOZORA)
-+    // yozora: before the filters of an svg inside take the scale over
++#if PLATFORM(WEBSIX)
++    // websix: before the filters of an svg inside take the scale over
 +    filterRenderer->clampFilterRegionIfNeeded();
 +#endif
 +
@@ -380,8 +380,8 @@
  void ImageBufferBackend::convertToLuminanceMaskUint8()
  {
      IntRect sourceRect { { }, size() };
-+#if PLATFORM(YOZORA)
-+    // yozora: premultiplied colors give the same luma without the way through floats. only alpha is used later
++#if PLATFORM(WEBSIX)
++    // websix: premultiplied colors give the same luma without the way through floats. only alpha is used later
 +    PixelBufferFormat premultiplied { AlphaPremultiplication::Premultiplied, PixelFormat::RGBA8, colorSpace() };
 +    RefPtr mask = ImageBufferAllocator().createPixelBuffer(premultiplied, sourceRect.size());
 +    if (!mask)

@@ -4,8 +4,8 @@
  #if OS(DARWIN)
  #include <mach-o/dyld.h>
  #include <uuid/uuid.h>
-+#if defined(YOZORA_DARWIN)
-+#include "yozora_darwin.h"
++#if defined(WEBSIX_DARWIN)
++#include "websix_darwin.h"
 +#else
  #include <wtf/spi/darwin/dyldSPI.h>
 +#endif
@@ -16,9 +16,9 @@
          void* jsFunctionAddr = std::bit_cast<void*>(&computeJSCBytecodeCacheVersion);
  #if OS(DARWIN)
          uuid_t uuid;
-+#if defined(YOZORA_DARWIN)
-+        int error = yozora_darwin_image_uuid(jsFunctionAddr, uuid, sizeof(uuid));
-+        RELEASE_ASSERT_WITH_MESSAGE(!error, "yozora: bytecode cache image UUID failed: %d", error);
++#if defined(WEBSIX_DARWIN)
++        int error = websix_darwin_image_uuid(jsFunctionAddr, uuid, sizeof(uuid));
++        RELEASE_ASSERT_WITH_MESSAGE(!error, "webkit6: bytecode cache image UUID failed: %d", error);
 +        {
 +#else
          if (const mach_header* header = dyld_image_header_containing_address(jsFunctionAddr); header && _dyld_get_image_uuid(header, uuid)) {
@@ -32,7 +32,7 @@
  namespace JSC {
  namespace MachineContext {
  
-+#if defined(YOZORA_DARWIN) && CPU(ARM)
++#if defined(WEBSIX_DARWIN) && CPU(ARM)
 +// the ios 5 SDK exposes uc_mcontext but omits its mcontext_t typedef
 +using mcontext_t = decltype(ucontext_t::uc_mcontext);
 +#endif
@@ -178,7 +178,7 @@
  add_subdirectory(wtf)
  
 -if (APPLE AND NOT USE_APPLE_INTERNAL_SDK)
-+if (APPLE AND NOT USE_APPLE_INTERNAL_SDK AND NOT YOZORA_ICU_ROOT)
++if (APPLE AND NOT USE_APPLE_INTERNAL_SDK AND NOT WEBSIX_ICU_ROOT)
      file(COPY ${WTF_DIR}/icu/unicode DESTINATION ${ICU_INCLUDE_DIRS})
  endif ()
 --- a/Source/WTF/wtf/CMakeLists.txt
@@ -190,7 +190,7 @@
 -    list(APPEND WTF_SOURCES
 -        darwin/OSLogPrintStream.mm
 -    )
-+    if (NOT YOZORA_DARWIN_ROOT)
++    if (NOT WEBSIX_DARWIN_ROOT)
 +        list(APPEND WTF_SOURCES darwin/OSLogPrintStream.mm)
 +    endif ()
  
@@ -202,8 +202,8 @@
  
  #if OS(DARWIN)
  #include <mach/mach_time.h>
-+#if defined(YOZORA_DARWIN)
-+#include "yozora_darwin.h"
++#if defined(WEBSIX_DARWIN)
++#include "websix_darwin.h"
 +#endif
  #elif OS(WINDOWS)
  #include <windows.h>
@@ -212,19 +212,19 @@
      return static_cast<Int128>(currentTime() * 1'000'000'000);
  }
  
-+#elif defined(YOZORA_DARWIN)
++#elif defined(WEBSIX_DARWIN)
 +
 +Int128 currentTimeInNanoseconds()
 +{
 +    uint64_t value = 0;
-+    RELEASE_ASSERT(yozora_darwin_wall_us(&value) == YOZORA_CLOCK_OK);
++    RELEASE_ASSERT(websix_darwin_wall_us(&value) == WEBSIX_CLOCK_OK);
 +    return static_cast<Int128>(value) * 1000;
 +}
 +
 +static inline double currentTime()
 +{
 +    uint64_t value = 0;
-+    RELEASE_ASSERT(yozora_darwin_wall_us(&value) == YOZORA_CLOCK_OK);
++    RELEASE_ASSERT(websix_darwin_wall_us(&value) == WEBSIX_CLOCK_OK);
 +    return static_cast<double>(value) / 1e6;
 +}
 +
@@ -235,7 +235,7 @@
  #if USE(HARDWARE_UNBARRIERED_MONOTONIC_TIME)
      return ApproximateTime(UnbarrieredMonotonicTime::now().secondsSinceEpoch().value());
  #elif OS(DARWIN)
-+#if defined(YOZORA_DARWIN)
++#if defined(WEBSIX_DARWIN)
 +    return fromMachApproximateTime(mach_absolute_time());
 +#else
      return fromMachApproximateTime(mach_approximate_time());
@@ -247,9 +247,9 @@
  ContinuousTime ContinuousTime::now()
  {
  #if OS(DARWIN)
-+#if defined(YOZORA_DARWIN)
++#if defined(WEBSIX_DARWIN)
 +    uint64_t value = 0;
-+    RELEASE_ASSERT(yozora_darwin_continuous_ns(&value) == YOZORA_CLOCK_OK);
++    RELEASE_ASSERT(websix_darwin_continuous_ns(&value) == WEBSIX_CLOCK_OK);
 +    return fromRawSeconds(static_cast<double>(value) / 1e9);
 +#else
      return fromMachContinuousTime(mach_continuous_time());
@@ -261,7 +261,7 @@
  ContinuousApproximateTime ContinuousApproximateTime::now()
  {
  #if OS(DARWIN)
-+#if defined(YOZORA_DARWIN)
++#if defined(WEBSIX_DARWIN)
 +    return fromRawSeconds(ContinuousTime::now().secondsSinceEpoch().value());
 +#else
      return fromMachContinuousApproximateTime(mach_continuous_approximate_time());
@@ -275,8 +275,8 @@
          list(APPEND WTF_SOURCES
              fuchsia/CPUTimeFuchsia.cpp
          )
-+    elseif (YOZORA_DARWIN_ROOT)
-+        list(APPEND WTF_SOURCES "${YOZORA_DARWIN_ROOT}/CPUTimeDarwin.cpp")
++    elseif (WEBSIX_DARWIN_ROOT)
++        list(APPEND WTF_SOURCES "${WEBSIX_DARWIN_ROOT}/CPUTimeDarwin.cpp")
      else ()
          list(APPEND WTF_SOURCES
              posix/CPUTimePOSIX.cpp
@@ -284,16 +284,16 @@
          win/MemoryFootprintWin.cpp
          win/MemoryPressureHandlerWin.cpp
      )
-+elseif (YOZORA_DARWIN_ROOT)
++elseif (WEBSIX_DARWIN_ROOT)
 +    if (EXISTS "${CMAKE_OSX_SYSROOT}/usr/include/mach/mach_exc.defs")
-+        message(FATAL_ERROR "yozora: this SDK enables Mach exceptions, supply a maintained MIG port before building")
++        message(FATAL_ERROR "webkit6: this SDK enables Mach exceptions, supply a maintained MIG port before building")
 +    endif ()
 +    list(APPEND WTF_SOURCES
-+        "${YOZORA_DARWIN_ROOT}/MemoryFootprintDarwin.cpp"
-+        "${YOZORA_DARWIN_ROOT}/TimeZoneDarwin.cpp"
++        "${WEBSIX_DARWIN_ROOT}/MemoryFootprintDarwin.cpp"
++        "${WEBSIX_DARWIN_ROOT}/TimeZoneDarwin.cpp"
 +        generic/MemoryPressureHandlerGeneric.cpp
 +    )
-+    list(APPEND WTF_PRIVATE_INCLUDE_DIRECTORIES "${YOZORA_DARWIN_ROOT}")
++    list(APPEND WTF_PRIVATE_INCLUDE_DIRECTORIES "${WEBSIX_DARWIN_ROOT}")
 +    list(APPEND WTF_LIBRARIES "-framework CoreFoundation")
  elseif (APPLE)
      file(COPY mac/MachExceptions.defs DESTINATION ${WTF_DERIVED_SOURCES_DIR})
@@ -305,8 +305,8 @@
  #endif
  
 -#if OS(DARWIN)
-+#if defined(YOZORA_DARWIN)
-+#include "yozora_darwin.h"
++#if defined(WEBSIX_DARWIN)
++#include "websix_darwin.h"
 +#elif OS(DARWIN)
  #include <CommonCrypto/CommonCryptor.h>
  #include <CommonCrypto/CommonRandom.h>
@@ -316,8 +316,8 @@
  void RandomDevice::cryptographicallyRandomValues(std::span<uint8_t> buffer)
  {
 -#if OS(DARWIN)
-+#if defined(YOZORA_DARWIN)
-+    RELEASE_ASSERT(!yozora_darwin_random_bytes(buffer.data(), buffer.size()));
++#if defined(WEBSIX_DARWIN)
++    RELEASE_ASSERT(!websix_darwin_random_bytes(buffer.data(), buffer.size()));
 +#elif OS(DARWIN)
      RELEASE_ASSERT(!CCRandomGenerateBytes(buffer.data(), buffer.size()));
  #elif OS(FUCHSIA)
@@ -328,8 +328,8 @@
  #include "config.h"
  #include <wtf/FileSystem.h>
  
-+#if defined(YOZORA_DARWIN)
-+#include "yozora_darwin.h"
++#if defined(WEBSIX_DARWIN)
++#include "websix_darwin.h"
 +#endif
 +
  #include <errno.h>
@@ -339,8 +339,8 @@
      snprintf(buffer.mutableSpan().data(), length, "%s/%s-XXXXXX", directory, prefixUTF8.data());
      IGNORE_CLANG_WARNINGS_END
  
-+#if defined(YOZORA_DARWIN)
-+    auto handle = FileHandle::adopt(yozora_darwin_open_temporary(buffer.mutableSpan().data(), length));
++#if defined(WEBSIX_DARWIN)
++    auto handle = FileHandle::adopt(websix_darwin_open_temporary(buffer.mutableSpan().data(), length));
 +#else
      auto handle = FileHandle::adopt(mkostemp(buffer.mutableSpan().data(), O_CLOEXEC));
 +#endif
@@ -354,7 +354,7 @@
  #endif
  
 -#if BPLATFORM(MAC) || BPLATFORM(IOS_FAMILY)
-+#if (BPLATFORM(MAC) || BPLATFORM(IOS_FAMILY)) && !defined(YOZORA_DARWIN)
++#if (BPLATFORM(MAC) || BPLATFORM(IOS_FAMILY)) && !defined(WEBSIX_DARWIN)
  #define BUSE_OS_LOG 1
  #endif
  
@@ -365,8 +365,8 @@
  #endif
  
 -#if BOS(DARWIN)
-+#if defined(YOZORA_DARWIN)
-+#include "yozora_darwin.h"
++#if defined(WEBSIX_DARWIN)
++#include "websix_darwin.h"
 +#elif BOS(DARWIN)
  #include <CommonCrypto/CommonCryptoError.h>
  #include <CommonCrypto/CommonRandom.h>
@@ -376,8 +376,8 @@
      size_t length = sizeof(randomness);
  
 -#if BOS(DARWIN)
-+#if defined(YOZORA_DARWIN)
-+    RELEASE_BASSERT(!yozora_darwin_random_bytes(randomness, length));
++#if defined(WEBSIX_DARWIN)
++    RELEASE_BASSERT(!websix_darwin_random_bytes(randomness, length));
 +#elif BOS(DARWIN)
      RELEASE_BASSERT(!CCRandomGenerateBytes(randomness, length));
  #elif BOS(WINDOWS)
@@ -423,8 +423,8 @@
  
  #if BOS(DARWIN)
  #include <mach/mach.h>
-+#if defined(YOZORA_DARWIN)
-+#include "yozora_darwin.h"
++#if defined(WEBSIX_DARWIN)
++#include "websix_darwin.h"
 +#else
  #include <mach/vm_page_size.h>
 +#endif
@@ -436,9 +436,9 @@
  inline size_t vmPageSizePhysical()
  {
 -#if BOS(DARWIN) && (BCPU(ARM64) || BCPU(ARM))
-+#if defined(YOZORA_DARWIN)
++#if defined(WEBSIX_DARWIN)
 +    size_t value = 0;
-+    RELEASE_BASSERT(yozora_darwin_kernel_page_size(&value) == YOZORA_CLOCK_OK);
++    RELEASE_BASSERT(websix_darwin_kernel_page_size(&value) == WEBSIX_CLOCK_OK);
 +    return value;
 +#elif BOS(DARWIN) && (BCPU(ARM64) || BCPU(ARM))
      return vm_kernel_page_size;
@@ -451,7 +451,7 @@
  }
  
 -#if BOS(DARWIN)
-+#if BOS(DARWIN) && (!defined(YOZORA_DARWIN) || BENABLE(LIBPAS))
++#if BOS(DARWIN) && (!defined(WEBSIX_DARWIN) || BENABLE(LIBPAS))
  void setScavengerThreadQOSClass(qos_class_t overrideClass)
  {
  #if BENABLE(LIBPAS)
@@ -461,8 +461,8 @@
  
  #include "BPlatform.h"
  
-+#if defined(YOZORA_DARWIN)
-+#include "yozora_darwin.h"
++#if defined(WEBSIX_DARWIN)
++#include "websix_darwin.h"
 +#endif
 +
  BALLOW_UNSAFE_BUFFER_USAGE_BEGIN
@@ -474,8 +474,8 @@
  
 +BINLINE void* trySystemMemalign(size_t alignment, size_t size)
 +{
-+#if defined(YOZORA_DARWIN)
-+    return yozora_darwin_aligned_alloc(alignment, size);
++#if defined(WEBSIX_DARWIN)
++    return websix_darwin_aligned_alloc(alignment, size);
 +#else
 +    return ::aligned_alloc(alignment, size);
 +#endif
@@ -525,7 +525,7 @@
  BEXPORT void commitAlignedPhysical(void* object, size_t, HeapKind = HeapKind::Primary);
  
 -#if BOS(DARWIN)
-+#if BOS(DARWIN) && (!defined(YOZORA_DARWIN) || BENABLE(LIBPAS))
++#if BOS(DARWIN) && (!defined(WEBSIX_DARWIN) || BENABLE(LIBPAS))
  BEXPORT void setScavengerThreadQOSClass(qos_class_t overrideClass);
  #endif
  
@@ -534,7 +534,7 @@
 @@ -1,5 +1,5 @@
  
 -if (APPLE)
-+if (APPLE AND NOT YOZORA_ICU_ROOT)
++if (APPLE AND NOT WEBSIX_ICU_ROOT)
      if (USE_APPLE_INTERNAL_SDK)
          set(ICU_INCLUDE_DIRS ${CMAKE_OSX_SYSROOT}/usr/local/include)
      else ()
@@ -542,20 +542,20 @@
      set(ICU_FOUND ON)
      message(STATUS "Found ICU: ${ICU_LIBRARIES}")
  else ()
-+    if (YOZORA_ICU_ROOT)
-+        set(ICU_ROOT "${YOZORA_ICU_ROOT}")
++    if (WEBSIX_ICU_ROOT)
++        set(ICU_ROOT "${WEBSIX_ICU_ROOT}")
 +        if (NOT EXISTS "${ICU_ROOT}/include/unicode/uvernum.h")
-+            message(FATAL_ERROR "yozora: missing ICU headers at ${ICU_ROOT}")
++            message(FATAL_ERROR "webkit6: missing ICU headers at ${ICU_ROOT}")
 +        endif ()
-+        set(ICU_INCLUDE_DIR "${ICU_ROOT}/include" CACHE PATH "yozora ICU headers" FORCE)
++        set(ICU_INCLUDE_DIR "${ICU_ROOT}/include" CACHE PATH "websix ICU headers" FORCE)
 +        foreach (component IN ITEMS data i18n uc)
 +            string(TOUPPER "${component}" component_upper)
 +            set(library "${ICU_ROOT}/lib/libicu${component}.a")
 +            if (NOT EXISTS "${library}")
-+                message(FATAL_ERROR "yozora: missing static ICU library ${library}")
++                message(FATAL_ERROR "webkit6: missing static ICU library ${library}")
 +            endif ()
-+            set(ICU_${component_upper}_LIBRARY_RELEASE "${library}" CACHE FILEPATH "yozora ICU library" FORCE)
-+            set(ICU_${component_upper}_LIBRARY_DEBUG "ICU_${component_upper}_LIBRARY_DEBUG-NOTFOUND" CACHE FILEPATH "yozora ICU debug library" FORCE)
++            set(ICU_${component_upper}_LIBRARY_RELEASE "${library}" CACHE FILEPATH "websix ICU library" FORCE)
++            set(ICU_${component_upper}_LIBRARY_DEBUG "ICU_${component_upper}_LIBRARY_DEBUG-NOTFOUND" CACHE FILEPATH "websix ICU debug library" FORCE)
 +        endforeach ()
 +    endif ()
      # Defer to CMake's built-in FindICU by removing ourselves
@@ -637,13 +637,13 @@
  
  find_package(ICU 70.1 REQUIRED COMPONENTS data i18n uc)
 -if (APPLE)
-+if (APPLE AND NOT YOZORA_ICU_ROOT)
++if (APPLE AND NOT WEBSIX_ICU_ROOT)
      add_definitions(-DU_DISABLE_RENAMING=1)
-+elseif (YOZORA_ICU_ROOT)
++elseif (WEBSIX_ICU_ROOT)
 +    add_definitions(-DU_STATIC_IMPLEMENTATION)
 +endif ()
 +
-+if (YOZORA_DARWIN_ROOT)
++if (WEBSIX_DARWIN_ROOT)
 +    SET_AND_EXPOSE_TO_BUILD(USE_TIME_ZONE_CHANGE_NOTIFICATIONS 1)
  endif ()
  
@@ -655,7 +655,7 @@
  # HEADERS variables to the inside of the framework bundle.
  set(USE_FRAMEWORK_BUNDLES OFF)
 -if (APPLE)
-+if (APPLE AND NOT PORT STREQUAL "JSCOnly" AND NOT PORT STREQUAL "Yozora")
++if (APPLE AND NOT PORT STREQUAL "JSCOnly" AND NOT PORT STREQUAL "WebSix")
      set(USE_FRAMEWORK_BUNDLES ON)
      if (PORT STREQUAL Mac)
          set(_version "Versions/A/")

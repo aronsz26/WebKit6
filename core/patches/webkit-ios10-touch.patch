@@ -5,7 +5,7 @@
  int Navigator::maxTouchPoints() const
  {
 -#if ENABLE(IOS_TOUCH_EVENTS) && !PLATFORM(MACCATALYST)
-+#if (ENABLE(IOS_TOUCH_EVENTS) || PLATFORM(YOZORA)) && !PLATFORM(MACCATALYST)
++#if (ENABLE(IOS_TOUCH_EVENTS) || PLATFORM(WEBSIX)) && !PLATFORM(MACCATALYST)
      RefPtr document = this->document();
      if (!document || !document->quirks().needsZeroMaxTouchPointsQuirk())
          return 5;

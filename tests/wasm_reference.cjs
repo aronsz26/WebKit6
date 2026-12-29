@@ -1,4 +1,4 @@
-// the reference engine of tests/test_wasm.py: the same protocol as tools/yozora_wasm_run.c, answered by V8
+// the reference engine of tests/test_wasm.py: the same protocol as tools/websix_wasm_run.c, answered by V8
 const fs = require('fs');
 const bytes = fs.readFileSync(process.argv[2]);
 const view = new DataView(new ArrayBuffer(8));

@@ -40,13 +40,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def render(binary, port, actions):
-    with tempfile.TemporaryDirectory(prefix="yozora-input-") as directory:
-        environment = dict(os.environ, YOZORA_RENDER_ACTIONS=actions)
+    with tempfile.TemporaryDirectory(prefix="websix-input-") as directory:
+        environment = dict(os.environ, WEBSIX_RENDER_ACTIONS=actions)
         result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{port}/", str(Path(directory) / "page.png")],
                                 capture_output=True, text=True, timeout=90, env=environment)
     assert result.returncode == 0, result
-    kinds = [int(line.split()[3]) for line in result.stderr.splitlines() if line.startswith("yozora-render: input kind")]
-    title = [line[len("yozora-render: title "):] for line in result.stderr.splitlines() if line.startswith("yozora-render: title ")][-1]
+    kinds = [int(line.split()[3]) for line in result.stderr.splitlines() if line.startswith("websix-render: input kind")]
+    title = [line[len("websix-render: title "):] for line in result.stderr.splitlines() if line.startswith("websix-render: title ")][-1]
     return kinds, title, result.stderr
 
 

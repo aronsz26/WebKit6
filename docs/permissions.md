@@ -16,15 +16,15 @@ a file is a header line that names the kind and its version, then `key<TAB>grant
 - written beside the file and renamed over it, so a crash in the middle keeps the old table
 - the origin `null` (a sandboxed frame, a local file) is the same text for every such page, so no decision is kept for it
 - in the private session nothing is stored, the site asks again
-- `core/yozora_sitegrants.c` is the table, `core/core/YozoraSites.cpp` guards it with a lock because the core thread and the interface both use it
+- `core/websix_sitegrants.c` is the table, `core/core/WebSixSites.cpp` guards it with a lock because the core thread and the interface both use it
 
-the interface lists, removes and clears them (`yozora_site_*`): `Settings > Site permissions`, a segment for each kind, a swipe takes back one site, the bin takes back the list.
+the interface lists, removes and clears them (`websix_site_*`): `Settings > Site permissions`, a segment for each kind, a swipe takes back one site, the bin takes back the list.
 
 ## geolocation
 
-a page that calls `navigator.geolocation` puts a question in the core, the interface asks the person about the site and answers by id (`yozora_core_take_geolocation_request`, `yozora_core_geolocation_answer`). a site that has a decision is not asked again, the answer goes to the page at once.
+a page that calls `navigator.geolocation` puts a question in the core, the interface asks the person about the site and answers by id (`websix_core_take_geolocation_request`, `websix_core_geolocation_answer`). a site that has a decision is not asked again, the answer goes to the page at once.
 
-while a page watches, the interface runs `CLLocationManager` (`app/YZLocation.m`) and passes the fixes on (`yozora_core_geolocation_position`). a value the system does not know is NaN, a position outside the globe or without an accuracy is not passed.
+while a page watches, the interface runs `CLLocationManager` (`app/W6Location.m`) and passes the fixes on (`websix_core_geolocation_position`). a value the system does not know is NaN, a position outside the globe or without an accuracy is not passed.
 
 - ios 8 and later give no position until the app has asked for it, so the manager asks for permission while the app is in use (`NSLocationWhenInUseUsageDescription` is in `Info.plist`), the selector is looked up at run time
 - the system hands over its last known fix first, and it can be hours old: a fix older than 30 seconds is dropped, so a page that asked now is not told the past
@@ -40,8 +40,8 @@ a page that asks for the permission puts a question in the core, the decision is
 
 ## notifications of the app
 
-downloads use the system, see [downloads](downloads.md).
+downloads use the system.
 
 ## tests
 
-`tests/test_sitegrants.c` runs on the host under asan and ubsan: the table, the limit, rejected keys, the file, other headers, missing files, long lines. `tests/test_core_geolocation.py` covers the core with a page that asks for a position, it needs `yozora-render`.
+`tests/test_sitegrants.c` runs on the host under asan and ubsan: the table, the limit, rejected keys, the file, other headers, missing files, long lines. `tests/test_core_geolocation.py` covers the core with a page that asks for a position, it needs `websix-render`.

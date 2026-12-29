@@ -62,4 +62,4 @@ if __name__ == "__main__":
             raise RuntimeError("usage: apply_core_patches.py SOURCE PATCH_NAME")
         apply(Path(sys.argv[1]).resolve(), sys.argv[2])
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-        raise SystemExit(f"yozora: {error}") from error
+        raise SystemExit(f"webkit6: {error}") from error

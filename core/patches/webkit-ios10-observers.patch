@@ -4,7 +4,7 @@
      ASSERT(isMainThread());
      Ref document = mutation->target().document();
  
-+    // yozora: a script of a page that was left can still change its nodes. nobody will hear of it, and the record kept the whole page alive
++    // websix: a script of a page that was left can still change its nodes. nobody will hear of it, and the record kept the whole page alive
 +    // for good: its event loop held the observer, that held the nodes, and those the event loop
 +    RefPtr context = m_callback->scriptExecutionContext();
 +    if (!context || context->activeDOMObjectsAreStopped())

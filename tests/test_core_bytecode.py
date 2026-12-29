@@ -48,7 +48,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def render(binary, cache, port, path, directory, extra=None):
-    environment = dict(os.environ, YOZORA_RENDER_BYTECODE=str(cache))
+    environment = dict(os.environ, WEBSIX_RENDER_BYTECODE=str(cache))
     result = subprocess.run([binary, str(ROOT / "app/fonts"), str(ROOT / "app/ca-bundle.crt"), f"http://127.0.0.1:{port}{path}", str(Path(directory) / "page.png")],
                             capture_output=True, text=True, timeout=90, env=environment)
     return result
@@ -128,5 +128,5 @@ def main(binary):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: test_core_bytecode.py yozora-render")
+        sys.exit("usage: test_core_bytecode.py websix-render")
     main(sys.argv[1])
