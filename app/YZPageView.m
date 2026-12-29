@@ -1028,8 +1028,8 @@ typedef struct {
         [[UIMenuController sharedMenuController] setMenuVisible:NO animated:NO];
     CGFloat scroll = (CGFloat)yozora_core_scroll_y(_core);
     CGPoint finger = [gesture locationInView:self];
-    // the dragged end aims a knob's height above or below the finger on the screen, then everything goes to the viewport
-    CGFloat aimOffset = 22;
+    // the dragged end aims from the knob to the middle of its line on the screen, then everything goes to the viewport
+    CGFloat aimOffset = 7 + handle.caretHeight / 2;
     CGPoint fingerPage = [self viewportPointForScreenPoint:finger];
     CGPoint aimPage = [self viewportPointForScreenPoint:CGPointMake(finger.x, finger.y + (handle.isEnd ? -aimOffset : aimOffset))];
     // the end that stays: the middle of the line at the other end, and the dragged end aims at the line above or below the knob
