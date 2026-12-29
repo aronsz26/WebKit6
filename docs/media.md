@@ -29,6 +29,10 @@ the player is drawn by the app, the state (position, loaded end, buffering, rate
 - a double tap on a side skips ten seconds with a bubble that adds up, a double tap in the middle plays or pauses, a held finger plays at 2x, pulling the picture apart fills the screen and pinching fits it, a vertical stroke on the left half changes the brightness and it is restored on close
 - speed and mute set there belong to the person, the page does not hear of them
 
+## the player of bitmovin
+
+`bitmovinplayer.js` has 2 MB and is over the script limits of both phones. `core/core/websix_bitmovin.js` always answers in its place there, with large scripts allowed too, because the play buttons of the real one do nothing on them (`WebSixScriptLimits::standIn`): the same calls and events over a plain `<video>` with the controls of the browser, hls and mp4 only. there are no advertisements, no drawn controls and no subtitles menu. small scripts inside a page that has it (32 KB each, 200 KB together) run beyond the limits, they start the player. phones with more than 1.7 GB of memory get the real one where the limits let it through. `tests/test_bitmovin.py` runs it with a page made like newsmax.com.
+
 ## the stream proxy
 
 a stream is fetched through a proxy on the loopback address (`core/websix_stream_proxy.c`, started by `app/W6StreamProxy.m` with the first player) because the system player cannot send the cookies of the page or trust the roots of the app.
@@ -42,6 +46,7 @@ a stream is fetched through a proxy on the loopback address (`core/websix_stream
 - limits: 16 streams, 8 connections, 2048 addresses per stream, 1 MiB per playlist
 - a suspended app loses its listening socket, the proxy starts again at the next stream and the streams of the old one fail
 - when the proxy cannot start the system plays the stream directly
+- a radio station (an `icy-` header or an icecast server, sound, no length) is called again when its line breaks or nothing comes for 8 seconds, and goes on in the same answer to the player. it gives up after a minute without sound, then the page gets `ended`
 
 hls playlists, found by content type or by `#EXTM3U`, are rewritten by `core/websix_playlist.c` (rfc 3986 resolution against the final address, every line that is not a tag, every `URI="..."`, line endings kept) so that segments, keys, maps and renditions come back to the proxy.
 

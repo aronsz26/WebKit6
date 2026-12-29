@@ -15,6 +15,7 @@
 #include "WebSixScriptLimits.h"
 #include "websix_debug.h"
 #include "websix_dns.h"
+#include "../websix_log.h"
 #include "WebSixCoreInternal.h"
 #include "WebSixCoreThread.h"
 #include <cstring>
@@ -336,6 +337,8 @@ public:
             return;
         if (!m_started)
             m_started = WTF::MonotonicTime::now();
+        if (play_stand_in())
+            return;
         if (m_script && m_loader->frame() && WebSixScriptLimits::refusedBefore(m_loader->frame()->page(), m_loader->url())) {
             // later, the page is still in the call that asked
             m_failing = true;
@@ -501,12 +504,37 @@ private:
             std::fprintf(stderr, "net: cache %s  %s\n", what, text.data());
         }
     }
+    // the large script is not even fetched
+    bool play_stand_in()
+    {
+        if (!m_script || m_standIn)
+            return false;
+        RefPtr page = m_loader->frame() ? m_loader->frame()->page() : nullptr;
+        const char* script = WebSixScriptLimits::standIn(page.get(), m_loader->request().firstPartyForCookies(), m_loader->url());
+        if (!script)
+            return false;
+        m_cache_checked = m_standIn = m_replaying = true;
+        // later, the page is still in the call that asked
+        RunLoop::currentSingleton().dispatch([job = Ref { *this }, script] {
+            if (!job->m_loader || job->m_loader->reachedTerminalState())
+                return;
+            auto host = job->m_loader->url().host().utf8();
+            websix_log(WEBSIX_LOG_INFO, "script", "a small player answers for the one from %s", host.data());
+            CachedResponse answer;
+            // the next page may be allowed the real one
+            static constexpr auto headers = "Content-Type: text/javascript; charset=utf-8\nAccess-Control-Allow-Origin: *\nCache-Control: no-store\n"_s;
+            answer.headers.append(byteCast<char>(headers.span8()));
+            answer.body.append(byteCast<uint8_t>(unsafeSpan(script)));
+            job->replay(WTF::move(answer), false);
+        });
+        return true;
+    }
     // the stored body goes to the loader the way a network body would
     void replay(CachedResponse&& cached, bool not_modified)
     {
         Ref protectedThis { *this };
         RefPtr loader = m_loader;
-        if (skip_large_script(cached.body.size()))
+        if (play_stand_in() || skip_large_script(cached.body.size()))
             return;
         // servePendingRequests calls start() on every job, this one already has its answer
         m_replaying = true;
@@ -537,7 +565,7 @@ private:
     bool skip_large_script(size_t bytes)
     {
         RefPtr loader = m_loader;
-        if (!m_script || !loader || loader->reachedTerminalState())
+        if (!m_script || m_standIn || !loader || loader->reachedTerminalState())
             return false;
         RefPtr page = loader->frame() ? loader->frame()->page() : nullptr;
         // scripts load side by side: what one is known to bring counts from now on, not only once it is here
@@ -877,6 +905,8 @@ private:
     bool m_lookup { false };
     bool m_counted_lookup { false };
     bool m_replaying { false };
+    // a small script of our own answers for a large one
+    bool m_standIn { false };
     bool m_waitingForRedirect { false };
     bool m_deferred { false };
     bool m_failing { false };

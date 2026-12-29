@@ -63,6 +63,10 @@
 
 using namespace WebCore;
 
+static const char bitmovin_player[] =
+#include "websix_bitmovin_script.inc"
+;
+
 namespace WebCore {
 extern bool (*websixRefusesInlineScript)(Document&, size_t);
 extern bool (*websixRefusesScriptAgain)(Document&, const URL&, size_t);
@@ -272,6 +276,13 @@ bool refuses_inline(Document& document, size_t length)
         WebSixScriptLimits::ran(page.get(), document.url(), length);
         return false;
     }
+    // the player is there, and the few lines that start it stand in the page. on the 4S newsmax.com has used everything up before them
+    auto* core = document.isTopDocument() ? websix_core_for_page(page.get()) : nullptr;
+    if (core && core->has_stand_in && length <= 32 * 1024 && core->stand_in_bytes + length <= 200 * 1024) {
+        core->stand_in_bytes += length;
+        WebSixScriptLimits::ran(page.get(), document.url(), length);
+        return false;
+    }
     WebSixScriptLimits::skipped(page.get(), document.url(), length);
     return true;
 }
@@ -468,6 +479,23 @@ bool refusedBefore(Page* page, const URL& script)
     return core && core->refused_scripts.contains(script.string()) && !allowed(page, { });
 }
 
+const char* standIn(Page* page, const URL& firstParty, const URL& script)
+{
+    // the whole player of bitmovin in one file. its parts by themselves, bitmovinplayer-core.js, are asked for in another way
+    if (!page || !script.protocolIsInHTTPFamily() || (!script.path().endsWith("/bitmovinplayer.js"_s) && !script.path().endsWith("/bitmovinplayer.min.js"_s)))
+        return nullptr;
+    // versions before 8 were made of other calls
+    if (script.host() == "cdn.bitmovin.com"_s && !script.path().startsWith("/player/web/8"_s))
+        return nullptr;
+    // with large scripts allowed the real one comes, but on these phones its play buttons do nothing (newsmax.com)
+    static constexpr size_t usual = 2000 * 1024;
+    if (ramSize() >= 1700 * MB && !refuses(page, firstParty, usual, 0, script))
+        return nullptr;
+    if (auto* core = websix_core_for_page(page))
+        core->has_stand_in = true;
+    return bitmovin_player;
+}
+
 static websix_core* wasmCore(JSDOMGlobalObject* global)
 {
     auto* document = global ? dynamicDowncast<Document>(global->scriptExecutionContext()) : nullptr;
@@ -485,6 +513,8 @@ void reset(websix_core& core)
     core.refused_scripts.clear();
     core.script_bytes = 0;
     core.own_script_bytes = 0;
+    core.has_stand_in = false;
+    core.stand_in_bytes = 0;
     core.cpu_at_commit = CPUTime::forCurrentThread().seconds();
     core.input_at_commit = core.last_input_ms.load();
     core.wasm_seconds = 0;

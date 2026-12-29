@@ -25,6 +25,8 @@ void ran(WebCore::Page*, const WTF::URL& script, size_t bytes);
 void skipped(WebCore::Page*, const WTF::URL& script, size_t bytes);
 // the page asks once more for a script it did not get. google does every second
 bool refusedBefore(WebCore::Page*, const WTF::URL& script);
+// a small script that does the work of a large one, null when there is none or the page gets the large one
+const char* standIn(WebCore::Page*, const WTF::URL& firstParty, const WTF::URL& script);
 // the main frame began to load something else
 void reset(websix_core&);
 // the page has loaded: puts in the pictures a skipped script would have loaded

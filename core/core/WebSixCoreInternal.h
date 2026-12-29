@@ -54,6 +54,9 @@ struct websix_core {
     // what the scripts of the page have in bytes so far, and those that were left out. see WebSixScriptLimits.cpp
     size_t script_bytes { 0 };
     size_t own_script_bytes { 0 };
+    // a small player of ours stands in for a large one (WebSixScriptLimits::standIn), and what the small scripts in the page took beyond the limits since
+    bool has_stand_in { false };
+    size_t stand_in_bytes { 0 };
     // what the core thread had worked when the page came
     double cpu_at_commit { 0 };
     long long input_at_commit { 0 };

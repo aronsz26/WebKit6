@@ -88,8 +88,9 @@ function(websix_add_core)
     file(READ "${websix_root}/core/core/websix_translate.js" websix_translate_js)
     file(WRITE "${CMAKE_BINARY_DIR}/websix_translate_script.inc" "R\"W6JS(${websix_translate_js})W6JS\"")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${websix_root}/core/core/websix_translate.js")
-    # reader mode and saving a page: Readability (Apache 2.0, core/core/websix_readability.js) and the two scripts that use it, the same way
-    foreach (websix_tool_script readability reader snapshot gamepad)
+    # reader mode and saving a page: Readability (Apache 2.0, core/core/websix_readability.js) and the two scripts that use it, the same way.
+    # and the small player for pages that bring a large one, core/core/websix_bitmovin.js
+    foreach (websix_tool_script readability reader snapshot gamepad bitmovin)
         file(READ "${websix_root}/core/core/websix_${websix_tool_script}.js" websix_tool_js)
         file(WRITE "${CMAKE_BINARY_DIR}/websix_${websix_tool_script}_script.inc" "R\"W6JS(${websix_tool_js})W6JS\"")
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${websix_root}/core/core/websix_${websix_tool_script}.js")
