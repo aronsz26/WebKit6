@@ -552,7 +552,7 @@ public:
             }
             break;
         case WEBSIX_MEDIA_ENDED:
-            m_playing = false;
+            freezeTime();
             m_systemPlaying = false;
             m_paused = true;
             m_ended = true;
@@ -560,6 +560,11 @@ public:
                 m_time = duration().toDouble();
             else if (m_hasDuration && std::isfinite(m_duration))
                 m_time = m_duration;
+            else if (m_hasDuration) {
+                // a stream without a length has one now that it is over, WebCore sends no ended event before
+                m_duration = m_time;
+                player->durationChanged();
+            }
             player->timeChanged();
             break;
         case WEBSIX_MEDIA_ERROR:

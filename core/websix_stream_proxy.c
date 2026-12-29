@@ -20,6 +20,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -35,6 +36,9 @@
 /* the rewritten playlist is larger than the source, every relative address becomes a full one */
 #define REWRITTEN_MAX (4 * 1024 * 1024)
 #define SEND_CHUNK 65536
+/* a radio station: this long without a byte and the line is taken for dead, and for this long another one is tried */
+#define LIVE_SILENCE 8.0
+#define LIVE_PATIENCE 60.0
 
 typedef struct {
     char *url;
@@ -518,7 +522,18 @@ typedef struct {
     /* keep any body whole up to cap, for segments to convert */
     int collect;
     size_t cap;
+    /* a radio station, it has no end of its own: icecast and shoutcast say so in their headers */
+    int station;
+    int live;
+    double heard;
+    char live_type[160];
 } transfer;
+
+static double seconds_now(void) {
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    return (double)now.tv_sec + (double)now.tv_usec / 1000000.0;
+}
 
 static const char *status_text(int status) {
     switch (status) {
@@ -612,6 +627,7 @@ static size_t header_callback(char *buffer, size_t size, size_t count, void *use
         t->status = space ? atoi(space + 1) : 0;
         t->ctype[0] = t->clength[0] = t->crange[0] = t->location[0] = '\0';
         t->accepts_ranges = 0;
+        t->station = 0;
         return size * count;
     }
     colon = strchr(line, ':');
@@ -619,6 +635,7 @@ static size_t header_callback(char *buffer, size_t size, size_t count, void *use
     name_length = (size_t)(colon - line);
     value = colon + 1;
     while (*value == ' ' || *value == '\t') ++value;
+    if (has_prefix_nocase(line, "icy-") || (name_length == 6 && has_prefix_nocase(line, "server") && has_prefix_nocase(value, "icecast"))) t->station = 1;
     if (name_length == 12 && has_prefix_nocase(line, "content-type") && strlen(value) < sizeof t->ctype) snprintf(t->ctype, sizeof t->ctype, "%s", value);
     else if (name_length == 14 && has_prefix_nocase(line, "content-length") && strlen(value) < sizeof t->clength && digits_only(value)) snprintf(t->clength, sizeof t->clength, "%s", value);
     else if (name_length == 13 && has_prefix_nocase(line, "content-range") && strlen(value) < sizeof t->crange) snprintf(t->crange, sizeof t->crange, "%s", value);
@@ -635,6 +652,12 @@ static int playlist_type(const char *ctype) {
 static size_t write_callback(char *data, size_t size, size_t count, void *user) {
     transfer *t = user;
     size_t length = size * count;
+    if (t->mode == MODE_UNDECIDED && t->live) {
+        /* the player is in the middle of the station already: only more of the same goes on to it */
+        if (is_redirect(t->status) && t->location[0]) t->mode = MODE_DISCARD;
+        else if (t->status == 200 && t->station && !strcmp(t->ctype, t->live_type)) t->mode = MODE_STREAM;
+        else return 0;
+    }
     if (t->mode == MODE_UNDECIDED) {
         if ((is_redirect(t->status) && t->location[0]) || !passes_through(t->status)) {
             t->mode = MODE_DISCARD;
@@ -645,6 +668,10 @@ static size_t write_callback(char *data, size_t size, size_t count, void *user) 
         } else {
             t->mode = MODE_STREAM;
             if (!send_head(t, t->status, t->ctype, t->clength, t->crange, t->status == 206 || t->accepts_ranges)) return 0;
+            if (t->station && t->status == 200 && !t->clength[0] && has_prefix_nocase(t->ctype, "audio/")) {
+                t->live = 1;
+                snprintf(t->live_type, sizeof t->live_type, "%s", t->ctype);
+            }
         }
     }
     if (t->mode == MODE_DISCARD) return length;
@@ -668,6 +695,7 @@ static size_t write_callback(char *data, size_t size, size_t count, void *user) 
         t->send_failed = 1;
         return 0;
     }
+    if (t->live) t->heard = seconds_now();
     return length;
 }
 
@@ -679,7 +707,31 @@ static int progress_callback(void *user, curl_off_t a, curl_off_t b, curl_off_t 
     pthread_mutex_lock(&t->proxy->lock);
     stop = t->proxy->stopping;
     pthread_mutex_unlock(&t->proxy->lock);
+    if (t->live && t->mode == MODE_STREAM && seconds_now() - t->heard > LIVE_SILENCE) return 1;
     return stop || !stream_is_live(t->proxy, t->stream_id) ? 1 : 0;
+}
+
+/* 0 when nobody listens any more: the player hung up, the page let the stream go or the proxy stops */
+static int live_wait(transfer *t, double seconds) {
+    double until = seconds_now() + seconds;
+    for (;;) {
+        struct pollfd player = { t->fd, POLLIN, 0 };
+        int stop;
+        double left = until - seconds_now();
+        pthread_mutex_lock(&t->proxy->lock);
+        stop = t->proxy->stopping;
+        pthread_mutex_unlock(&t->proxy->lock);
+        if (stop || !stream_is_live(t->proxy, t->stream_id)) return 0;
+        /* a clock that was set back must not hold the thread */
+        if (left <= 0 || left > seconds) return 1;
+        if (poll(&player, 1, left > 0.25 ? 250 : (int)(left * 1000) + 1) > 0) {
+            char byte;
+            ssize_t n = recv(t->fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT);
+            if (n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN)) return 0;
+            /* more of a request that nobody reads would wake every poll */
+            if (n > 0 && recv(t->fd, &byte, 1, MSG_DONTWAIT) == 0) return 0;
+        }
+    }
 }
 
 typedef struct {
@@ -821,6 +873,7 @@ static CURLcode fetch_once(transfer *t, CURL *easy, const websix_proxy_request *
     t->status = 0;
     t->ctype[0] = t->clength[0] = t->crange[0] = t->location[0] = '\0';
     t->accepts_ranges = 0;
+    t->station = 0;
     t->mode = MODE_UNDECIDED;
     t->buffered = 0;
     t->too_large = 0;
@@ -856,6 +909,25 @@ static CURLcode fetch_once(transfer *t, CURL *easy, const websix_proxy_request *
     curl_easy_setopt(easy, CURLOPT_XFERINFOFUNCTION, progress_callback);
     curl_easy_setopt(easy, CURLOPT_XFERINFODATA, t);
     return curl_easy_perform(easy);
+}
+
+/* the line to a radio station broke. the player holds what it has for some seconds and would end there for good, so the station is
+   called again from its first address and goes on in the same answer. mp3 and aac find their next frame themselves */
+static void keep_station(transfer *t, CURL *easy, const websix_proxy_request *request, const stream_copy *copy, char *current, char *next) {
+    double wait = 0.2;
+    while (!t->send_failed && seconds_now() - t->heard < LIVE_PATIENCE) {
+        double before = t->heard;
+        int hop;
+        if (!live_wait(t, wait)) return;
+        snprintf(current, WEBSIX_URL_MAX, "%s", copy->url);
+        for (hop = 0; hop <= MAX_REDIRECTS; ++hop) {
+            if (fetch_once(t, easy, request, copy, current, t->proxy->user_agent, t->proxy->ca_bundle) != CURLE_OK || t->mode == MODE_STREAM) break;
+            if (!is_redirect(t->status) || !t->location[0] || websix_url_resolve(current, t->location, next, WEBSIX_URL_MAX) != WEBSIX_PLAYLIST_OK) break;
+            memcpy(current, next, strlen(next) + 1);
+        }
+        /* a server that takes the call and hangs up again is not asked without a pause */
+        wait = t->heard > before + 5 ? 0.2 : wait < 4 ? wait * 2 : 4;
+    }
 }
 
 /* local streams */
@@ -1123,6 +1195,10 @@ static void serve(websix_proxy *proxy, int fd) {
     for (hop = 0; hop <= MAX_REDIRECTS; ++hop) {
         CURLcode code = fetch_once(&t, easy, &request, copy, current, proxy->user_agent, proxy->ca_bundle);
         if (t.send_failed) goto done;
+        if (t.live) {
+            keep_station(&t, easy, &request, copy, current, next);
+            goto done;
+        }
         if (code != CURLE_OK) {
             if (!t.head_sent) send_text_answer(fd, 502);
             goto done;

@@ -28,7 +28,7 @@ FMP4_PLAYLIST = (b"#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:6\n#EXT-X-MA
 KEY = bytes(range(16))
 COOKIE = "sid=abc"
 REFERER = "http://page.example/"
-seen = {"echo": [], "cookie": []}
+seen = {"echo": [], "cookie": [], "radio": 0, "silent": 0}
 
 
 class Origin(http.server.BaseHTTPRequestHandler):
@@ -136,6 +136,29 @@ class Origin(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(b"s" * 10000)
                 self.wfile.flush()
                 time.sleep(0.02)
+            return
+        if path in ("/radio", "/silent"):
+            # a station whose line breaks, or on which nothing comes any more, and one that turns the second call away
+            name = path[1:]
+            seen[name] += 1
+            call = seen[name]
+            if name == "radio" and call == 2:
+                return self.reply(503, b"busy")
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("icy-name", "test")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            try:
+                for _ in range(3 if call == 1 else 400):
+                    self.wfile.write(bytes([96 + call]) * 10000)
+                    self.wfile.flush()
+                    time.sleep(0.02)
+                if name == "silent" and call == 1:
+                    time.sleep(12)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
             return
         if path == "/big":
             self.send_response(200)
@@ -349,6 +372,37 @@ def main():
     status, headers, body = proxy.get(proxy.register(base + "/empty")[0])
     check(status == 200 and body == b"" and headers["content-length"] == "0", "empty")
     passed.append("unsized streams, statuses, empty bodies")
+
+    # a radio station goes on in the same answer when its line breaks or falls silent, whatever else has no length ends as it did
+    def listen(path, enough):
+        url, stream = proxy.register(base + path)
+        s = socket.create_connection(("127.0.0.1", proxy.port), timeout=20)
+        s.sendall(b"GET /" + url.split("/", 3)[3].encode() + b" HTTP/1.1\r\nHost: x\r\n\r\n")
+        got = b""
+        while len(got) < enough:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            got += chunk
+        return s, stream, got
+
+    s, station, got = listen("/radio", 90000)
+    head, _, sound = got.partition(b"\r\n\r\n")
+    check(sound.startswith(b"a" * 30000 + b"c") and len(got) >= 90000, "broken line: %d %r" % (len(got), sound[29990:30010]))
+    check(b"HTTP/1.1" not in sound and b"busy" not in sound and seen["radio"] == 3, "calls %d" % seen["radio"])
+    s.close()
+    proxy.command("release", str(station))
+    began = time.time()
+    s, stream, got = listen("/silent", 90000)
+    sound = got.partition(b"\r\n\r\n")[2]
+    check(sound.startswith(b"a" * 30000 + b"b") and 7 < time.time() - began < 13, "silence: %d after %.1f s" % (len(got), time.time() - began))
+    # nobody listens: no more calls
+    proxy.command("release", str(stream))
+    calls = seen["silent"]
+    s.close()
+    time.sleep(2)
+    check(seen["silent"] == calls, "a released station is still called")
+    passed.append("radio stations")
 
     # fmp4 hls for a player without it: segments become transport streams, what cannot convert is left or refused
     plain = Proxy(ca)

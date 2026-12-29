@@ -519,7 +519,8 @@ static NSUInteger W6SessionHolders;
             break;
         }
     }
-    if (_item.playbackBufferEmpty && _wantPlaying) {
+    // ios 6 says of a radio station that its buffer is empty while it plays from it
+    if (_item.playbackBufferEmpty && !_item.playbackLikelyToKeepUp && _wantPlaying) {
         [self send:WEBSIX_MEDIA_READY value:0 extra:0];
     } else if (_item.playbackLikelyToKeepUp || _item.playbackBufferFull) {
         [self send:WEBSIX_MEDIA_READY value:1 extra:0];
