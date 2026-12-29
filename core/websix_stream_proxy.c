@@ -37,8 +37,13 @@
 #define REWRITTEN_MAX (4 * 1024 * 1024)
 #define SEND_CHUNK 65536
 /* a radio station: this long without a byte and the line is taken for dead, and for this long another one is tried */
-#define LIVE_SILENCE 8.0
+#define LIVE_SILENCE 3.0
+#define LIVE_ANSWER 8.0
 #define LIVE_PATIENCE 60.0
+/* the end of what the player has, looked for in what the station sends first on the next call (npr: six seconds that it had sent before) */
+#define LIVE_SEAM 4096
+#define LIVE_SEAM_SEARCH (512 * 1024)
+#define LIVE_SEAM_TIME 1.5
 
 typedef struct {
     char *url;
@@ -500,7 +505,7 @@ static int stream_is_live(websix_proxy *proxy, unsigned stream_id) {
 
 /* transfer */
 
-enum { MODE_UNDECIDED = 0, MODE_DISCARD, MODE_BUFFER, MODE_STREAM };
+enum { MODE_UNDECIDED = 0, MODE_DISCARD, MODE_BUFFER, MODE_STREAM, MODE_SEAM };
 
 typedef struct {
     websix_proxy *proxy;
@@ -526,7 +531,12 @@ typedef struct {
     int station;
     int live;
     double heard;
+    double called;
+    double began;
     char live_type[160];
+    /* the last bytes the player got, the newest at the end */
+    char *seam;
+    size_t seam_length;
 } transfer;
 
 static double seconds_now(void) {
@@ -649,14 +659,44 @@ static int playlist_type(const char *ctype) {
            has_prefix_nocase(ctype, "audio/mpegurl") || has_prefix_nocase(ctype, "audio/x-mpegurl");
 }
 
+static int send_live(transfer *t, const char *data, size_t length) {
+    if (!send_all(t->fd, data, length)) {
+        t->send_failed = 1;
+        return 0;
+    }
+    if (t->seam) {
+        size_t taken = length < LIVE_SEAM ? length : LIVE_SEAM, kept = LIVE_SEAM - taken;
+        if (kept > t->seam_length) kept = t->seam_length;
+        memmove(t->seam, t->seam + t->seam_length - kept, kept);
+        memcpy(t->seam + kept, data + length - taken, taken);
+        t->seam_length = kept + taken;
+    }
+    return 1;
+}
+
+/* the place in the first bytes of a new call where the player stands, NULL when it is not in them */
+static const char *find_seam(const transfer *t, size_t from) {
+    const char *at = t->buffer + from, *stop = t->buffer + t->buffered;
+    if (t->seam_length < LIVE_SEAM) return NULL;
+    while ((size_t)(stop - at) >= LIVE_SEAM) {
+        at = memchr(at, t->seam[0], (size_t)(stop - at) - LIVE_SEAM + 1);
+        if (!at) return NULL;
+        if (!memcmp(at, t->seam, LIVE_SEAM)) return at + LIVE_SEAM;
+        ++at;
+    }
+    return NULL;
+}
+
 static size_t write_callback(char *data, size_t size, size_t count, void *user) {
     transfer *t = user;
     size_t length = size * count;
     if (t->mode == MODE_UNDECIDED && t->live) {
         /* the player is in the middle of the station already: only more of the same goes on to it */
         if (is_redirect(t->status) && t->location[0]) t->mode = MODE_DISCARD;
-        else if (t->status == 200 && t->station && !strcmp(t->ctype, t->live_type)) t->mode = MODE_STREAM;
-        else return 0;
+        else if (t->status == 200 && t->station && !strcmp(t->ctype, t->live_type)) {
+            t->mode = t->seam_length == LIVE_SEAM ? MODE_SEAM : MODE_STREAM;
+            t->began = seconds_now();
+        } else return 0;
     }
     if (t->mode == MODE_UNDECIDED) {
         if ((is_redirect(t->status) && t->location[0]) || !passes_through(t->status)) {
@@ -671,10 +711,34 @@ static size_t write_callback(char *data, size_t size, size_t count, void *user) 
             if (t->station && t->status == 200 && !t->clength[0] && has_prefix_nocase(t->ctype, "audio/")) {
                 t->live = 1;
                 snprintf(t->live_type, sizeof t->live_type, "%s", t->ctype);
+                t->began = seconds_now();
+                t->seam = malloc(LIVE_SEAM);
             }
         }
     }
     if (t->mode == MODE_DISCARD) return length;
+    if (t->mode == MODE_SEAM) {
+        size_t from = t->buffered >= LIVE_SEAM ? t->buffered - LIVE_SEAM + 1 : 0;
+        const char *rest;
+        char *bigger = realloc(t->buffer, t->buffered + length);
+        if (!bigger) return 0;
+        t->buffer = bigger;
+        memcpy(t->buffer + t->buffered, data, length);
+        t->buffered += length;
+        t->heard = seconds_now();
+        rest = find_seam(t, from);
+        /* too long away, the station is further on: what it has now is the best there is */
+        if (!rest && (t->buffered >= LIVE_SEAM_SEARCH || t->heard - t->began > LIVE_SEAM_TIME)) rest = t->buffer;
+        if (rest) {
+            size_t left = (size_t)(t->buffer + t->buffered - rest);
+            t->mode = MODE_STREAM;
+            if (left && !send_live(t, rest, left)) return 0;
+            free(t->buffer);
+            t->buffer = NULL;
+            t->buffered = 0;
+        }
+        return length;
+    }
     if (t->mode == MODE_BUFFER) {
         char *bigger;
         if (t->buffered + length > (t->collect ? t->cap : (size_t)WEBSIX_PROXY_PLAYLIST_MAX)) {
@@ -691,10 +755,7 @@ static size_t write_callback(char *data, size_t size, size_t count, void *user) 
         t->buffered += length;
         return length;
     }
-    if (!send_all(t->fd, data, length)) {
-        t->send_failed = 1;
-        return 0;
-    }
+    if (!send_live(t, data, length)) return 0;
     if (t->live) t->heard = seconds_now();
     return length;
 }
@@ -707,7 +768,10 @@ static int progress_callback(void *user, curl_off_t a, curl_off_t b, curl_off_t 
     pthread_mutex_lock(&t->proxy->lock);
     stop = t->proxy->stopping;
     pthread_mutex_unlock(&t->proxy->lock);
-    if (t->live && t->mode == MODE_STREAM && seconds_now() - t->heard > LIVE_SILENCE) return 1;
+    if (t->live) {
+        int comes = t->mode == MODE_STREAM || t->mode == MODE_SEAM;
+        if (seconds_now() - (comes ? t->heard : t->called) > (comes ? LIVE_SILENCE : LIVE_ANSWER)) return 1;
+    }
     return stop || !stream_is_live(t->proxy, t->stream_id) ? 1 : 0;
 }
 
@@ -897,7 +961,8 @@ static CURLcode fetch_once(transfer *t, CURL *easy, const websix_proxy_request *
         curl_easy_setopt(easy, CURLOPT_COOKIE, copy->cookie);
     if (request->range[0]) curl_easy_setopt(easy, CURLOPT_RANGE, request->range);
     if (request->head_only) curl_easy_setopt(easy, CURLOPT_NOBODY, 1L);
-    curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 15L);
+    curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, t->live ? 6L : 15L);
+    t->called = seconds_now();
     curl_easy_setopt(easy, CURLOPT_LOW_SPEED_LIMIT, 1L);
     curl_easy_setopt(easy, CURLOPT_LOW_SPEED_TIME, 30L);
     curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
@@ -912,21 +977,23 @@ static CURLcode fetch_once(transfer *t, CURL *easy, const websix_proxy_request *
 }
 
 /* the line to a radio station broke. the player holds what it has for some seconds and would end there for good, so the station is
-   called again from its first address and goes on in the same answer. mp3 and aac find their next frame themselves */
+   called again from its first address and goes on in the same answer, at the byte where it broke off when that comes once more.
+   where it does not, mp3 and aac find their next frame themselves */
 static void keep_station(transfer *t, CURL *easy, const websix_proxy_request *request, const stream_copy *copy, char *current, char *next) {
     double wait = 0.2;
     while (!t->send_failed && seconds_now() - t->heard < LIVE_PATIENCE) {
         double before = t->heard;
         int hop;
+        t->began = 0;
         if (!live_wait(t, wait)) return;
         snprintf(current, WEBSIX_URL_MAX, "%s", copy->url);
         for (hop = 0; hop <= MAX_REDIRECTS; ++hop) {
-            if (fetch_once(t, easy, request, copy, current, t->proxy->user_agent, t->proxy->ca_bundle) != CURLE_OK || t->mode == MODE_STREAM) break;
+            if (fetch_once(t, easy, request, copy, current, t->proxy->user_agent, t->proxy->ca_bundle) != CURLE_OK || t->mode == MODE_STREAM || t->mode == MODE_SEAM) break;
             if (!is_redirect(t->status) || !t->location[0] || websix_url_resolve(current, t->location, next, WEBSIX_URL_MAX) != WEBSIX_PLAYLIST_OK) break;
             memcpy(current, next, strlen(next) + 1);
         }
         /* a server that takes the call and hangs up again is not asked without a pause */
-        wait = t->heard > before + 5 ? 0.2 : wait < 4 ? wait * 2 : 4;
+        wait = t->heard > before && t->began > 0 && t->heard - t->began > 2 ? 0.2 : wait < 1.5 ? wait * 2 : 3;
     }
 }
 
@@ -1229,6 +1296,7 @@ static void serve(websix_proxy *proxy, int fd) {
     }
 done:
     free(t.buffer);
+    free(t.seam);
     if (easy) curl_easy_cleanup(easy);
     free(copy);
 }

@@ -46,7 +46,7 @@ a stream is fetched through a proxy on the loopback address (`core/websix_stream
 - limits: 16 streams, 8 connections, 2048 addresses per stream, 1 MiB per playlist
 - a suspended app loses its listening socket, the proxy starts again at the next stream and the streams of the old one fail
 - when the proxy cannot start the system plays the stream directly
-- a radio station (an `icy-` header or an icecast server, sound, no length) is called again when its line breaks or nothing comes for 8 seconds, and goes on in the same answer to the player. it gives up after a minute without sound, then the page gets `ended`
+- a radio station (an `icy-` header or an icecast server, sound, no length) is called again when its line breaks or nothing comes for 3 seconds, and goes on in the same answer to the player. a station begins every call with some seconds it has sent before, so the last 4 KB the player got are looked for in them and it goes on right behind, nothing twice and nothing left out. when the break was longer than those seconds it goes on with what the station sends now. it gives up after a minute without sound, then the page gets `ended`
 
 hls playlists, found by content type or by `#EXTM3U`, are rewritten by `core/websix_playlist.c` (rfc 3986 resolution against the final address, every line that is not a tag, every `URI="..."`, line endings kept) so that segments, keys, maps and renditions come back to the proxy.
 

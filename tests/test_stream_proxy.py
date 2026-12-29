@@ -3,6 +3,7 @@
 and a client that goes away. usage: test_stream_proxy.py PATH_TO_websix-proxy-cli
 
 the https part needs the openssl command to make a root and a server certificate, and says so when it is skipped"""
+import hashlib
 import http.client
 import http.server
 import os
@@ -28,7 +29,17 @@ FMP4_PLAYLIST = (b"#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:6\n#EXT-X-MA
 KEY = bytes(range(16))
 COOKIE = "sid=abc"
 REFERER = "http://page.example/"
-seen = {"echo": [], "cookie": [], "radio": 0, "silent": 0}
+seen = {"echo": [], "cookie": [], "radio": 0, "silent": 0, "cut": 0, "late": 0}
+
+
+STATION = time.time()
+
+
+def sound(begin, end):
+    """a station: every byte has its place, no two seconds alike"""
+    first = begin // 32
+    data = b"".join(hashlib.sha256(b"%d" % i).digest() for i in range(first, end // 32 + 1))
+    return data[begin - first * 32:end - first * 32]
 
 
 class Origin(http.server.BaseHTTPRequestHandler):
@@ -160,6 +171,31 @@ class Origin(http.server.BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
             return
+        if path in ("/cut", "/late"):
+            # 40 KB a second. a call begins with the 100 KB before now, /cut breaks after two seconds each time, /late is away for longer than that
+            name = path[1:]
+            seen[name] += 1
+            call = seen[name]
+            now = lambda: int((time.time() - STATION) * 40000) + 100000
+            if name == "late" and call == 2:
+                time.sleep(4)
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Server", "Icecast 2")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            began, at = time.time(), now() - 100000
+            try:
+                while time.time() - began < (2.3 if name == "cut" or call == 1 else 30):
+                    upto = now()
+                    self.wfile.write(sound(at, upto))
+                    self.wfile.flush()
+                    at = upto
+                    time.sleep(0.05)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if path == "/big":
             self.send_response(200)
             self.send_header("Content-Type", "video/mp4")
@@ -285,6 +321,16 @@ def make_certificates(directory):
     return {k: os.path.join(directory, k + ".pem") for k in ("ca", "other", "server")} | {"key": os.path.join(directory, "server.key")}
 
 
+station_sound = sound
+
+
+def station_place(piece):
+    """where in the station these bytes are"""
+    upto = int((time.time() - STATION) * 40000) + 200000
+    at = station_sound(0, upto).find(piece)
+    return at if at >= 0 else None
+
+
 def main():
     global A_PORT, B_PORT
     work = tempfile.mkdtemp(prefix="websix-proxy-test-")
@@ -395,7 +441,7 @@ def main():
     began = time.time()
     s, stream, got = listen("/silent", 90000)
     sound = got.partition(b"\r\n\r\n")[2]
-    check(sound.startswith(b"a" * 30000 + b"b") and 7 < time.time() - began < 13, "silence: %d after %.1f s" % (len(got), time.time() - began))
+    check(sound.startswith(b"a" * 30000 + b"b") and 2 < time.time() - began < 8, "silence: %d after %.1f s" % (len(got), time.time() - began))
     # nobody listens: no more calls
     proxy.command("release", str(stream))
     calls = seen["silent"]
@@ -403,6 +449,29 @@ def main():
     time.sleep(2)
     check(seen["silent"] == calls, "a released station is still called")
     passed.append("radio stations")
+
+    # a line that breaks every two seconds: the player gets the station byte for byte, nothing twice and nothing left out
+    s, station, got = listen("/cut", 420000)
+    s.close()
+    proxy.command("release", str(station))
+    got = got.partition(b"\r\n\r\n")[2]
+    place = station_place(got[:64])
+    check(seen["cut"] >= 4 and place is not None, "calls %d" % seen["cut"])
+    check(got == station_sound(place, place + len(got)), "a seam in %d calls" % seen["cut"])
+    # away for longer than the station looks back: it goes on further ahead, once
+    s, station, got = listen("/late", 420000)
+    s.close()
+    proxy.command("release", str(station))
+    got = got.partition(b"\r\n\r\n")[2]
+    place = station_place(got[:64])
+    same = 0
+    whole = station_sound(place, place + len(got))
+    while same < len(got) and got[same] == whole[same]:
+        same += 1
+    later = station_place(got[same:same + 64])
+    check(100000 < same < len(got) and later is not None and later > place + same, "%d of %d, then %s" % (same, len(got), later))
+    check(got[same:] == station_sound(later, later + len(got) - same), "more than one jump")
+    passed.append("radio stations without a seam")
 
     # fmp4 hls for a player without it: segments become transport streams, what cannot convert is left or refused
     plain = Proxy(ca)
