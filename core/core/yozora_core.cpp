@@ -3441,9 +3441,11 @@ static TapTarget tap_target(LocalFrame& frame, const IntPoint& point)
     for (RefPtr element = first; element && element != frame.document()->bodyOrFrameset() && element != frame.document()->documentElement(); element = element->parentElementInComposedTree()) {
         if (element->isLink() || is<HTMLLabelElement>(*element) || (is<HTMLFormControlElement>(*element) && !is<HTMLFieldSetElement>(*element)))
             return TapTarget::Something;
-        if (element->willRespondToMouseClickEvents() || element->willRespondToTouchEvents()) {
+        // what listens to fingers only gets nothing from the click
+        bool clicks = element->willRespondToMouseClickEvents();
+        if (clicks || element->willRespondToTouchEvents()) {
             if (small(*element))
-                return TapTarget::Something;
+                return clicks ? TapTarget::Something : TapTarget::Closed;
             // the dark back of a menu, a tap on it closes the menu
             if (element == first)
                 return TapTarget::Closed;
