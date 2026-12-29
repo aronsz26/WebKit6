@@ -11,11 +11,6 @@ yozora_flags=(-std=c99 -Wall -Wextra -Werror -pedantic -O2 -I"${yozora_root}/cor
 mkdir -p "${yozora_out}"
 cd "${yozora_root}"
 case "${1:?tool}" in
-    store)
-        yozora_core=(core/yozora_types.c core/yozora_navigation.c core/yozora_store.c)
-        "${yozora_cc}" "${yozora_flags[@]}" tools/yozora_store_cli.c "${yozora_core[@]}" -lsqlite3 -o "${yozora_out}/yozora-store"
-        python3 -B "${2:?test}" "${yozora_out}/yozora-store"
-        ;;
     jit-probe)
         "${yozora_cc}" "${yozora_flags[@]}" tools/yozora_jit_probe.c -o "${yozora_out}/yozora-jit-probe"
         python3 -B "${2:?test}" "${yozora_out}/yozora-jit-probe"

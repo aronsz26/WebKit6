@@ -1,7 +1,6 @@
 #import <UIKit/UIKit.h>
 #import "YZSettings.h"
 #import "YZStrings.h"
-#import "YZStore.h"
 #include "yozora_core.h"
 #include "yozora_translate.h"
 #include <math.h>
@@ -278,7 +277,7 @@ static BOOL YZReadAccent(BOOL isPrivate, yozora_accent *accent) {
 static const NSUInteger YZAdblockRulesLimit = 256 * 1024;
 
 static NSString *YZAdblockRulesPath(void) {
-    return [[YZStore profileDirectory] stringByAppendingPathComponent:@"adblock-rules.txt"];
+    return [[YZSettings profileDirectory] stringByAppendingPathComponent:@"adblock-rules.txt"];
 }
 
 + (NSString *)adblockRules {
@@ -298,10 +297,21 @@ static NSString *YZAdblockRulesPath(void) {
     return [NSString stringWithUTF8String:url];
 }
 
++ (NSString *)profileDirectory {
+    static NSString *directory;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        directory = [[NSHomeDirectory() stringByAppendingPathComponent:@"Library/WebKit6"] copy];
+        NSDictionary *mode = [NSDictionary dictionaryWithObject:[NSNumber numberWithUnsignedShort:0700] forKey:NSFilePosixPermissions];
+        [[NSFileManager defaultManager] createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:mode error:NULL];
+    });
+    return directory;
+}
+
 + (NSString *)userscriptsDirectory {
     NSArray *roots = NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES);
     NSString *library = [roots count] ? [roots objectAtIndex:0] : [NSHomeDirectory() stringByAppendingPathComponent:@"Library"];
-    return [library stringByAppendingPathComponent:@"YozoraScripts"];
+    return [library stringByAppendingPathComponent:@"WebKit6Scripts"];
 }
 
 + (NSString *)userAgent {

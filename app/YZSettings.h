@@ -91,8 +91,9 @@ extern NSString *const YZSettingsDidChangeNotification;
    profile page is parked */
 + (BOOL)incognito;
 /* the user's rules for the blocker in adblock plus syntax (core/yozora_filter.h), kept in
-   Library/Yozora/adblock-rules.txt. setting them gives them to the core and fills the report. NO with an
+   the profile folder. setting them gives them to the core and fills the report. NO with an
    error text when the file cannot be written */
++ (NSString *)profileDirectory;
 + (NSString *)adblockRules;
 /* the server pages are resolved through, as the DNS over HTTPS address the core asks (@"" is the resolver of the system) */
 + (NSString *)dnsServer;

@@ -2,7 +2,7 @@
 [library]
 files = [
   "app/YZPageView.m", "app/YZSceneView.m", "app/YZTheme.m", "app/YZMotion.m",
-  "app/YZControls.m", "app/YZStore.m", "app/YZClassic.m", 
+  "app/YZControls.m", "app/YZClassic.m", 
   "app/YZSettings.m", "app/YZStrings.m", "app/YZLocation.m", "app/YZVideoController.m",
   "app/YZWaveSeekBar.m", "app/YZPlayerViews.m", "app/YZStreamProxy.m", "app/YZMediaPlayer.m",
   "app/YZSheets.m", "app/YZCertificates.m",
@@ -26,7 +26,7 @@ run = ["python3", "-B", "tests/test_japanese_font.py"]
 
 [test.types]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -39,7 +39,7 @@ sanitize = "address,undefined"
 
 [test.navigation]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -50,22 +50,9 @@ cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "
 libs = ["sqlite3", "m"]
 sanitize = "address,undefined"
 
-[test.store]
-src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
-  "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
-  "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
-  "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
-  "core/yozora_motion.c", "core/yozora_zoom.c", "core/yozora_debug.c", "core/yozora_transfer.c", "core/yozora_color.c",
-  "core/yozora_render_plan.c", "core/core/yozora_scene_animation.c", "tests/test_store.c",
-]
-cflags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O1", "-g", "-Icore"]
-libs = ["sqlite3", "m"]
-sanitize = "address,undefined"
-
 [test.address]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -78,7 +65,7 @@ sanitize = "address,undefined"
 
 [test.playlist]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -112,7 +99,7 @@ sanitize = "address,undefined"
 
 [test.mp4-ts]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -125,7 +112,7 @@ sanitize = "address,undefined"
 
 [test.fmp4-ts]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -138,7 +125,7 @@ sanitize = "address,undefined"
 
 [test.hls]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -151,7 +138,7 @@ sanitize = "address,undefined"
 
 [test.log]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -164,7 +151,7 @@ sanitize = "address,undefined"
 
 [test.blocklist]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -177,7 +164,7 @@ sanitize = "address,undefined"
 
 [test.filter]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -190,7 +177,7 @@ sanitize = "address,undefined"
 
 [test.sitegrants]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -203,7 +190,7 @@ sanitize = "address,undefined"
 
 [test.budget]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -216,7 +203,7 @@ sanitize = "address,undefined"
 
 [test.httpcache]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -229,7 +216,7 @@ sanitize = "address,undefined"
 
 [test.keys]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -242,7 +229,7 @@ sanitize = "address,undefined"
 
 [test.motion]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -255,7 +242,7 @@ sanitize = "address,undefined"
 
 [test.zoom]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -268,7 +255,7 @@ sanitize = "address,undefined"
 
 [test.debug]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -281,7 +268,7 @@ sanitize = "address,undefined"
 
 [test.transfer]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -294,7 +281,7 @@ sanitize = "address,undefined"
 
 [test.translate]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -307,7 +294,7 @@ sanitize = "address,undefined"
 
 [test.color]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -320,7 +307,7 @@ sanitize = "address,undefined"
 
 [test.render-plan]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -333,7 +320,7 @@ sanitize = "address,undefined"
 
 [test.scene-animation]
 src = [
-  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_store.c", "core/yozora_address.c",
+  "core/yozora_types.c", "core/yozora_navigation.c", "core/yozora_address.c",
   "core/yozora_accent.c", "core/yozora_playlist.c", "core/yozora_mp4.c", "core/yozora_ts.c", "core/yozora_hls.c",
   "core/yozora_log.c", "core/yozora_blocklist.c", "core/yozora_filter.c", "core/yozora_sitegrants.c",
   "core/yozora_budget.c", "core/yozora_translate.c", "core/yozora_httpcache.c", "core/yozora_keys.c",
@@ -401,17 +388,11 @@ libs = ["stdc++", "m"]
 
 # the python tests that need nothing from webkit
 
-[test.cli]
-run = ["bash", "scripts/host_tool_test.sh", "store", "tests/test_cli.py"]
-
 [test.jit-probe]
 run = ["bash", "scripts/host_tool_test.sh", "jit-probe", "tests/test_jit_probe.py"]
 
 [test.render-trace]
 run = ["python3", "-B", "tests/test_render_trace.py"]
-
-[test.crash-record]
-run = ["python3", "-B", "tests/test_crash_record.py"]
 
 [test.core-source]
 run = ["python3", "-B", "tests/test_core_source.py"]
