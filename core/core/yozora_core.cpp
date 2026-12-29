@@ -110,6 +110,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #if defined(__APPLE__)
@@ -371,8 +372,27 @@ void yozora_initialize_javascript(void)
 // page.c of mimalloc
 #if defined(__APPLE__) && defined(__arm__)
 extern "C" int yozora_address_room(void);
+extern "C" int yozora_address_drop(void);
+
+// new() of the system heap wants 8 mb of addresses at a time and ended the app when there were none, the reserve helps here too
+static std::atomic<int> new_failed { 0 };
+static void room_for_new()
+{
+    if (yozora_address_drop())
+        new_failed = 0;
+    else if (++new_failed > 20)
+        std::set_new_handler(nullptr);
+    else
+        usleep(1000);
+}
+static void watch_new()
+{
+    new_failed = 0;
+    std::set_new_handler(room_for_new);
+}
 #else
 static int yozora_address_room() { return 2; }
+static void watch_new() { }
 #endif
 
 static bool initialize_process(const char* fonts, const char* roots, char* error, size_t capacity)
@@ -433,6 +453,7 @@ static bool initialize_process(const char* fonts, const char* roots, char* error
     }
     ready = true;
     yozora_address_room();
+    watch_new();
     YozoraCookies::start();
     return true;
 }
@@ -1096,6 +1117,7 @@ static void start_load(yozora_core& core, const char* address, LoadKind kind, co
 {
     static long long lastTrim;
     auto now = steady_ms();
+    watch_new();
     if ((!lastTrim || now - lastTrim >= 15000) && yozora_address_room() < 2) {
         lastTrim = now;
         core.raster->trimUnused();
