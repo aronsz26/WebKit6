@@ -305,6 +305,8 @@ bool yozora_tap_multiple_select(yozora_core& core, LocalFrame& frame, const IntP
     // the list items as the select holds them: options, group labels and rules. an index of the answer is an index into this vector
     Vector<RefPtr<HTMLElement>> items;
     for (auto& weak : select->listItems()) {
+        if (items.size() >= YOZORA_CHOICE_MAX)
+            break;
         if (RefPtr item = weak.get())
             items.append(WTF::move(item));
     }
@@ -336,7 +338,7 @@ bool yozora_tap_multiple_select(yozora_core& core, LocalFrame& frame, const IntP
         bool changed = false;
         for (size_t i = 0; i < items.size(); ++i) {
             RefPtr option = dynamicDowncast<HTMLOptionElement>(items[i].get());
-            if (!option || option->isDisabledFormControl())
+            if (!option || option->ownerSelectElement() != select.get() || option->isDisabledFormControl())
                 continue;
             bool wanted = std::find(chosen.begin(), chosen.end(), static_cast<int>(i)) != chosen.end();
             if (option->selected() != wanted) {

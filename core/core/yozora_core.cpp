@@ -2749,11 +2749,17 @@ extern "C" void yozora_core_find(yozora_core* core, const char* text, int direct
             FindOptions options { FindOption::CaseInsensitive, FindOption::WrapAround };
             if (step < 0)
                 options.add(FindOption::Backwards);
-            if (core->page->findString(query, options).range) {
-                // the first match after the selection is the one right behind the current match, none means the current match is the last
+            if (auto found = core->page->findString(query, options).range) {
                 auto matches = core->page->findTextMatches(query, { FindOption::CaseInsensitive }, YOZORA_FIND_MAX, false);
                 core->find_count = static_cast<int>(matches.ranges.size());
                 core->find_index = matches.indexForSelection ? static_cast<int>(*matches.indexForSelection) : core->find_count;
+                // adjacent matches share a boundary
+                for (int i = 0; i < core->find_count; ++i) {
+                    if (matches.ranges[i] == *found) {
+                        core->find_index = i + 1;
+                        break;
+                    }
+                }
                 core->find_index = std::clamp(core->find_index, core->find_count ? 1 : 0, core->find_count);
             }
         }
