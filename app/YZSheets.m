@@ -10,6 +10,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
 #include "yozora_core.h"
+#include <math.h>
 
 BOOL YZSheetSystemLook = NO;
 static const CGFloat YZSheetMaxWidth = 560;
@@ -735,7 +736,7 @@ static NSDate *YZWeekDate(NSString *value) {
             picker.maximumDate = [NSDate dateWithTimeIntervalSince1970:maximum / 1000.0];
     }
     // the step of a time field is in milliseconds, the wheels count minutes and take only the divisors of an hour
-    if (isTime && step >= 60000) {
+    if (isTime && step >= 60000 && !fmod(step, 60000)) {
         int minutes = (int)(step / 60000);
         if (minutes <= 30 && 60 % minutes == 0)
             picker.minuteInterval = minutes;

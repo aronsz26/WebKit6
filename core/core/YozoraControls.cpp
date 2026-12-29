@@ -26,6 +26,7 @@
 #include "PopupMenu.h"
 #include "PopupMenuClient.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <wtf/CheckedPtr.h>
@@ -157,7 +158,8 @@ public:
         copy_utf8(request.value, sizeof(request.value), parameters.currentValue);
         request.minimum = parameters.minimum;
         request.maximum = parameters.maximum;
-        request.step = parameters.step;
+        // the minute wheel starts at zero
+        request.step = parameters.step > 0 && !std::fmod(parameters.stepBase, parameters.step) ? parameters.step : 0;
         request.x = parameters.anchorRectInRootView.x();
         request.y = parameters.anchorRectInRootView.y();
         request.width = parameters.anchorRectInRootView.width();
