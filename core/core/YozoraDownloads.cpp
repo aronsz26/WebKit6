@@ -288,6 +288,7 @@ private:
     void restart_from_zero()
     {
         m_received = 0;
+        m_knownTotal = 0;
         m_resumable = false;
         if (m_file) {
             std::fclose(m_file);
@@ -417,14 +418,18 @@ private:
             if (std::sscanf(range.data(), "bytes %lld-%lld/%lld", &first, &last, &total) < 2 || packed || last < first || first != static_cast<long long>(m_received))
                 return fail("The server sent another part of the file");
             if (total <= 0)
-                total = 0;
-            // without a total the part itself still has a size
-            m_rangeTotal = total ? total : last + 1;
+                total = m_knownTotal;
+            // the part must reach the end of the same file
+            if (total <= 0 || last != total - 1
+                || (m_knownTotal && total != m_knownTotal))
+                return fail("The server did not send the whole file");
+            m_rangeTotal = total;
         } else {
             // a server that ignored the range, or an entity that changed, sends the whole file again
             if (m_received > 0)
                 restart_from_zero();
             total = !packed && parsed.expectedContentLength() > 0 ? parsed.expectedContentLength() : 0;
+            m_knownTotal = total;
             // an entity can be continued later when its validator is a strong one and the server takes ranges
             auto etag = parsed.httpHeaderField(HTTPHeaderName::ETag).utf8();
             auto modified = parsed.httpHeaderField(HTTPHeaderName::LastModified).utf8();
@@ -491,6 +496,7 @@ private:
     // the request in flight asks for the rest of the file, and a 416 to it has already been tried again once
     bool m_ranged { false };
     bool m_rangeRetried { false };
+    long long m_knownTotal { 0 };
     unsigned long long m_rangeTotal { 0 };
     std::optional<Vector<uint8_t>> m_local;
     String m_localType;
