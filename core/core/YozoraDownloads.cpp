@@ -406,27 +406,31 @@ private:
         if (status < 200 || status >= 300 || status == 204 || status == 205 || (status == 206 && !m_ranged))
             return fail("The server did not give the file");
         bool partial = status == 206 && m_ranged;
+        // curl unpacks these, so our size is not the server's and no range fits
+        auto encoding = parsed.httpHeaderField(HTTPHeaderName::ContentEncoding);
+        bool packed = !encoding.isEmpty() && !equalLettersIgnoringASCIICase(encoding, "identity"_s);
         long long total = 0;
         if (partial) {
             // the server must continue exactly where the file ends
             long long first = -1, last = -1;
             auto range = parsed.httpHeaderField(HTTPHeaderName::ContentRange).utf8();
-            if (std::sscanf(range.data(), "bytes %lld-%lld/%lld", &first, &last, &total) < 2 || first != static_cast<long long>(m_received))
+            if (std::sscanf(range.data(), "bytes %lld-%lld/%lld", &first, &last, &total) < 2 || packed || last < first || first != static_cast<long long>(m_received))
                 return fail("The server sent another part of the file");
             if (total <= 0)
                 total = 0;
-            m_rangeTotal = total;
+            // without a total the part itself still has a size
+            m_rangeTotal = total ? total : last + 1;
         } else {
             // a server that ignored the range, or an entity that changed, sends the whole file again
             if (m_received > 0)
                 restart_from_zero();
-            total = parsed.expectedContentLength() > 0 ? parsed.expectedContentLength() : 0;
+            total = !packed && parsed.expectedContentLength() > 0 ? parsed.expectedContentLength() : 0;
             // an entity can be continued later when its validator is a strong one and the server takes ranges
             auto etag = parsed.httpHeaderField(HTTPHeaderName::ETag).utf8();
             auto modified = parsed.httpHeaderField(HTTPHeaderName::LastModified).utf8();
             bool strongTag = etag.length() && std::strncmp(etag.data(), "W/", 2);
             m_validator = strongTag ? std::string(etag.data()) : (modified.length() ? std::string(modified.data()) : std::string());
-            m_resumable = !m_validator.empty() && parsed.httpHeaderField(HTTPHeaderName::AcceptRanges).convertToASCIILowercase().contains("bytes"_s);
+            m_resumable = !packed && !m_validator.empty() && parsed.httpHeaderField(HTTPHeaderName::AcceptRanges).convertToASCIILowercase().contains("bytes"_s);
         }
         if (!openPart(parsed.mimeType(), std::string(parsed.suggestedFilename().utf8().data()), total, partial))
             return;
@@ -453,7 +457,7 @@ private:
         if (!m_file)
             return fail("The server sent no file");
         // a server may send less than the rest that was asked for
-        if (m_rangeTotal && m_received < m_rangeTotal)
+        if (m_rangeTotal && m_received != m_rangeTotal)
             return fail("The server did not send the whole file");
         finish(YOZORA_DOWNLOAD_DONE, nullptr);
     }

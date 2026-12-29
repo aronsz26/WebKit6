@@ -427,7 +427,7 @@ public:
     {
         // codeberg.org says its files can not be loaded when we leave out a large script
         auto* window = toJSDOMWindow(frame, mainThreadNormalWorldSingleton());
-        if (RefPtr event = window ? window->currentEvent() : nullptr; event && event->type() == eventNames().errorEvent) {
+        if (RefPtr event = window ? window->currentEvent() : nullptr; event && event->isTrusted() && event->type() == eventNames().errorEvent) {
             if (RefPtr script = dynamicDowncast<HTMLScriptElement>(event->target()); script && m_core.refused_scripts.contains(script->src()))
                 return;
         }
