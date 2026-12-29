@@ -1055,6 +1055,8 @@ static void YZStartEngine(void) {
     }
     // the core knows only a part of a long list, its end is not the end of the list
     BOOL arrived = _goingTo == _base + entry;
+    // a reload or a failed load keeps the current entry
+    BOOL stayed = entry == _current && count == _entries;
     if (committed)
         _goingTo = -1;
     [_entryURL release];
@@ -1075,7 +1077,7 @@ static void YZStartEngine(void) {
     if (same == count) {
         target = [items objectAtIndex:_base + entry];
         // a new page ends the way forward, also when it is the one that was there
-        if (committed && !arrived && !yozora_core_can_go_forward(_core)) {
+        if (committed && !arrived && !stayed && !yozora_core_can_go_forward(_core)) {
             for (NSUInteger i = _base + count; i < [items count]; ++i)
                 [list removeItem:[items objectAtIndex:i]];
         }

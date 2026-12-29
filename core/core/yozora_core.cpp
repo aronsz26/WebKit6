@@ -30,6 +30,7 @@
 #include "Element.h"
 #include "FocusController.h"
 #include "FrameSelection.h"
+#include "HTMLAreaElement.h"
 #include "HTMLCanvasElement.h"
 #include "HTMLFieldSetElement.h"
 #include "HTMLFormControlElement.h"
@@ -1485,8 +1486,9 @@ static int reload_as(yozora_core* core, LoadKind kind)
             });
         }
         auto status = yozora_navigation_reload(core->navigation, &core->token);
-        // a first load that failed left no history entry
-        if (status == YOZORA_NOT_FOUND && core->state == YOZORA_LOAD_FAILED && core->url.length())
+        // a failed or stopped first load has no entry yet
+        if (status == YOZORA_NOT_FOUND && core->url.length()
+            && (core->state == YOZORA_LOAD_FAILED || core->state == YOZORA_LOAD_IDLE))
             status = yozora_navigation_begin(core->navigation, core->url.data(), &core->token);
         if (status != YOZORA_OK)
             return;
@@ -3429,6 +3431,9 @@ static TapTarget tap_target(LocalFrame& frame, const IntPoint& point)
         return TapTarget::Nothing;
     auto hit = frame.eventHandler().hitTestResultAtPoint(point, { HitTestRequest::Type::ReadOnly, HitTestRequest::Type::DisallowUserAgentShadowContent, HitTestRequest::Type::AllowChildFrameContent });
     RefPtr node = hit.innerNode();
+    // image map areas have no renderer of their own
+    if (node && is<HTMLAreaElement>(*node))
+        return TapTarget::Closed;
     if (!node || !node->renderer())
         return TapTarget::Nothing;
     // these look at the place themselves
