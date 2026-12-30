@@ -131,6 +131,15 @@ void websix_view_zoom_pinch(const websix_view_zoom *start, float start_x, float 
         *scroll_y = excess_y;
 }
 
+void websix_view_zoom_double_tap(websix_view_zoom *zoom, float x, float y, float width, float height)
+{
+    if (zoom->scale > 1.0f) {
+        websix_view_zoom_reset(zoom);
+        return;
+    }
+    websix_view_zoom_pinch(zoom, x, y, 2.0f, x, y, width, height, zoom, 0);
+}
+
 void websix_view_zoom_pan(websix_view_zoom *zoom, float dx, float dy, float width, float height, float *rest_x, float *rest_y)
 {
     float excess_x, excess_y;
