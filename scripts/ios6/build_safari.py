@@ -8,13 +8,17 @@ T = tomllib.load(open('build.toml', 'rb'))
 TC, SDK, DEPS = os.environ['WEBSIX_TC'], os.environ['WEBSIX_SDK_V7'], os.environ['WEBSIX_CORE_DEPS']
 base = [TC+'/clang', '-target', 'armv7-apple-ios5.0', '-mcpu=cortex-a9', '-B', TC, '-mlinker-version=253', '-isysroot', SDK]
 exp = lambda a: a.replace('${DEPS}', DEPS).replace('${slice}', 'armv7')
-app = T['library']; objdir = W/'work/safariobj'; objdir.mkdir(exist_ok=True); (S/'build/armv7').mkdir(parents=True, exist_ok=True)
-subprocess.run([sys.executable, '-B', 'scripts/export_link_line.py', str(pathlib.Path(os.environ['WEBSIX_WEBCORE_IOS_BUILD'])/'armv7'), 'build/armv7/link.rsp'], check=True)
+app = T['library']; objdir = W/'work/safariobj'; objdir.mkdir(parents=True, exist_ok=True)
 # WEBKIT6_LD_HOST=local links here with an ld64 built from cctools-port (WEBKIT6_LD), nothing travels
 class Here:
     def run(self, a, **k):
         if host != 'local': return subprocess.run(a, **k)
-        if a[0] == 'ssh': return subprocess.run(['bash', '-c', a[2].replace('cd '+R, 'cd '+shlex.quote(str(W)), 1)], **k)
+        if a[0] == 'ssh':
+            command = shlex.split(a[2])
+            if command[:3] != ['cd', R, '&&']:
+                sys.exit('unexpected linker command')
+            command[3] = os.path.expanduser(command[3])
+            return subprocess.run(command[3:], cwd=W, **k)
         src, dst = a[-2], a[-1]
         if dst.startswith(host+':'):
             if '--files-from' in a or src.endswith('/'): return subprocess.CompletedProcess(a, 0)
@@ -22,17 +26,46 @@ class Here:
         return subprocess.run(['cp', str(W/src.split(R+'/', 1)[1]), dst], **k)
 def hide(f):
     data = f.read_bytes()
-    for here in (str(S).encode(), str(W).encode()): data = data.replace(here, b'/build'.ljust(len(here), b'/'))
+    roots = {S, W, pathlib.Path(DEPS).resolve()}
+    for name in ('WEBSIX_CORE_SOURCES', 'WEBSIX_WEB_DEPS_BUILD'):
+        if os.environ.get(name):
+            roots.add(pathlib.Path(os.environ[name]).resolve())
+    for root in sorted(roots, key=lambda path: len(path.parts), reverse=True):
+        here = os.fsencode(root) + b'/'
+        if here not in data:
+            continue
+        if len(here) < len(b'/build/'):
+            sys.exit('build root too short to remove from binary')
+        data = data.replace(here, b'/build/'.ljust(len(here), b'/'))
     f.write_bytes(data)
 far = Here(); host = os.environ['WEBKIT6_LD_HOST']; R = 'webkit6-link'; LD = os.environ.get('WEBKIT6_LD', '~/theos/toolchain/linux/iphone/bin/ld'); rel = lambda p: os.path.relpath(p, W); out = W/'out/safari'; res = out/'webkit6'; lib = res/'WebKit6Safari.dylib'
-# with the word loader only the small loader is built
-if 'loader' not in sys.argv:
+def sync_sdk():
+    if host == 'local':
+        return
+    sdk = pathlib.Path(SDK).resolve()
+    if not sdk.is_relative_to(W) or sdk == W:
+        sys.exit('remote linking needs WEBSIX_SDK_V7 inside WEBKIT6_ROOT')
+    subprocess.run(['rsync', '-aR', '--exclude', '*.h', str(W)+'/./'+rel(sdk)+'/', host+':'+R+'/'], check=True)
+
+if sys.argv[1:] not in ([], ['loader']):
+    sys.exit('usage: build_safari.py [loader]')
+if LD.startswith('~/'):
+    LD = '~/' + shlex.quote(LD[2:])
+else:
+    LD = shlex.quote(LD)
+if not sys.argv[1:]:
+    B = pathlib.Path(os.environ['WEBSIX_WEBCORE_IOS_BUILD'])/'armv7'
+    if not (B/'build.ninja').is_file():
+        sys.exit(f'missing {B}/build.ninja, run scripts/build_webcore_ios.sh graphics first')
+    subprocess.run([sys.executable, '-B', 'scripts/export_link_line.py', str(B), 'build/armv7/link.rsp'], check=True)
     files = app['files']+['safari/W6SafariEnvironment.m', 'safari/W6SafariPage.m', 'safari/W6SafariHooks.m', 'safari/W6Warm.m', 'apps/W6WebClip.m', 'apps/W6AppsPage.m', 'apps/W6AppsHooks.m']
-    hdr = max(p.stat().st_mtime for d in ('app', 'core', 'core/core', 'safari', 'apps') for p in pathlib.Path(d).glob('*.h'))
+    headers = [p for d in ('app', 'core', 'core/core', 'safari', 'apps') for p in pathlib.Path(d).glob('*.h')]
+    hdr = max(p.stat().st_mtime_ns for p in headers + [pathlib.Path('build.toml'), pathlib.Path(__file__)])
     def cc(f):
         o = objdir/(f.replace('/', '_')+'.o')
-        if o.exists() and o.stat().st_mtime > max(hdr, os.stat(f).st_mtime): return o, 0, ''
-        r = subprocess.run(base+[exp(a) for a in app['cflags']]+['-Wno-cast-function-type-mismatch', '-Wno-deprecated-declarations', '-include', 'safari/W6SafariPrefix.h', '-c', f, '-o', str(o)], capture_output=True, text=True)
+        if o.exists() and o.stat().st_mtime_ns > max(hdr, os.stat(f).st_mtime_ns):
+            return o, 0, ''
+        r = subprocess.run(base+[exp(a) for a in app['cflags']]+['-Wno-deprecated-declarations', '-include', 'safari/W6SafariPrefix.h', '-c', f, '-o', str(o)], capture_output=True, text=True)
         return o, r.returncode, r.stderr
     objs, bad = [], False
     with cf.ThreadPoolExecutor(8) as ex:
@@ -40,16 +73,13 @@ if 'loader' not in sys.argv:
             objs.append(str(o))
             if rc: bad = True; print(err[:4000])
     if bad: sys.exit('compile failed')
-    B = pathlib.Path(os.environ['WEBSIX_WEBCORE_IOS_BUILD'])/'armv7'; 
     words = [w if not (w.endswith(('.a', '.o')) and not w.startswith('/')) else str(B/w) for w in shlex.split(open('build/armv7/link.rsp').read())]
     dirs = [w[2:] for w in words if w.startswith('-L/')]
     words = [next((d+'/lib'+w[2:]+'.a' for d in dirs if w.startswith('-l') and os.path.exists(d+'/lib'+w[2:]+'.a')), w) for w in words if not w.startswith('-L/')]
     need = objs+[w for w in words if w.startswith('/')]
     listing = W/'work/link-safari.txt'; listing.write_text('\n'.join(sorted({rel(p) for p in need}))+'\n')
     far.run(['rsync', '-aL', '--files-from', str(listing), str(W)+'/', host+':'+R+'/'], check=True)
-    stamp = W/'work/link-sdk.stamp'
-    if not stamp.exists() or stamp.read_text() != SDK:
-        far.run(['rsync', '-a', '--exclude', '*.h', SDK+'/', host+':'+R+'/'+rel(SDK)+'/'], check=True); stamp.write_text(SDK)
+    sync_sdk()
     # only the entry points are exported, or dyld merges our weak c++ symbols with those of apple's javascriptcore
     args = ['-dylib', '-install_name', '/private/var/lib/webkit6/WebKit6Safari.dylib', '-exported_symbol', '_webkit6_safari_start', '-exported_symbol', '_webkit6_apps_start',
             '-arch', 'armv7', '-iphoneos_version_min', '5.0', '-sdk_version', '6.1', '-syslibroot', rel(SDK), '-search_paths_first', '-headerpad_max_install_names', '-dead_strip',
@@ -64,7 +94,11 @@ if 'loader' not in sys.argv:
     lines = [l for l in r.stderr.splitlines() if 'was built for newer' not in l and 'was built for iOS' not in l]
     print('\n'.join(l[:300] for l in lines[:60]))
     if r.returncode: sys.exit('link failed')
-    shutil.rmtree(out, ignore_errors=True); res.mkdir(parents=True)
+    if (res/'data').exists():
+        sys.exit('refusing to remove a profile from the staging folder')
+    if out.exists():
+        shutil.rmtree(out)
+    res.mkdir(parents=True)
     # the last build is still here, so only what changed travels
     far.run(['rsync', '-az', host+':'+R+'/WebKit6Safari.dylib', 'build/armv7/WebKit6Safari.unstripped'], check=True)
     subprocess.run(['cp', 'build/armv7/WebKit6Safari.unstripped', str(lib)], check=True)
@@ -77,15 +111,19 @@ if 'loader' not in sys.argv:
     shutil.copy('LICENSE', res/'LICENSE')
     # apple's emoji may not be passed on, NotoColorEmoji.ttf takes their place
     (res/'fonts/AppleColorEmoji.ttf').unlink(missing_ok=True)
+else:
+    sync_sdk()
+
 # the small loader for substrate
-sub = out/'DynamicLibraries'; sub.mkdir(exist_ok=True); small = sub/'WebKit6Safari.dylib'
+sub = out/'DynamicLibraries'; sub.mkdir(parents=True, exist_ok=True); small = sub/'WebKit6Safari.dylib'
 o = objdir/'loader.o'
 subprocess.run(base+['-fno-objc-arc', '-fPIC', '-Os', '-Wall', '-Wextra', '-c', 'loader/WebKit6.m', '-o', str(o)], check=True)
 far.run(['rsync', '-a', str(o), host+':'+R+'/loader.o'], check=True)
 far.run(['ssh', host, 'cd '+R+' && '+LD+' -dylib -install_name /Library/MobileSubstrate/DynamicLibraries/WebKit6Safari.dylib -arch armv7 -iphoneos_version_min 5.0 -sdk_version 6.1 -syslibroot '+shlex.quote(rel(SDK))+' -o loader.dylib loader.o -framework Foundation -framework UIKit -lobjc -lSystem'], check=True)
 far.run(['rsync', '-a', host+':'+R+'/loader.dylib', str(small)], check=True); subprocess.run([TC+'/ldid', '-S', str(small)], check=True)
 (sub/'WebKit6Safari.plist').write_text('{ Filter = { Bundles = ( "com.apple.UIKit" ); }; }\n')
-shutil.rmtree(out/'PreferenceBundles', ignore_errors=True)
+if (out/'PreferenceBundles').exists():
+    shutil.rmtree(out/'PreferenceBundles')
 pane = out/'Preferences'; pane.mkdir(exist_ok=True); [shutil.copy('loader/'+n, pane/n) for n in ('WebKit6.plist', 'WebKit6.png', 'WebKit6@2x.png')]
 # the page in the settings
 for name in ('WebKit6Prefs',):
@@ -116,4 +154,7 @@ far.run(['rsync', '-a', host+':'+R+'/webkit6-report', str(tool)], check=True); s
 hide(tool)
 subprocess.run([TC+'/ldid', '-S', str(tool)], check=True)
 shutil.copy('report/com.aronsz26.webkit6.diagnostics.plist', relay)
-print(res, sum(p.stat().st_size for p in res.rglob('*') if p.is_file())//1024//1024, 'MB, library', lib.stat().st_size//1024//1024, 'MB')
+if not sys.argv[1:]:
+    print(res, sum(p.stat().st_size for p in res.rglob('*') if p.is_file())//1024//1024, 'MB, library', lib.stat().st_size//1024//1024, 'MB')
+else:
+    print('loader, preferences and helpers:', out)

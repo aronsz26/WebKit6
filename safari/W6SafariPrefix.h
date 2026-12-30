@@ -1,6 +1,9 @@
 // force-included into every file of the library that goes into Safari: the files of the app ask for their bundle and their settings,
 // which are not Safari's
 #ifdef __OBJC__
+#if __has_warning("-Wcast-function-type-mismatch")
+#pragma clang diagnostic ignored "-Wcast-function-type-mismatch"
+#endif
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 @interface NSBundle (W6Safari)
