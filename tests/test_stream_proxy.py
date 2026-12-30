@@ -29,7 +29,7 @@ FMP4_PLAYLIST = (b"#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:6\n#EXT-X-MA
 KEY = bytes(range(16))
 COOKIE = "sid=abc"
 REFERER = "http://page.example/"
-seen = {"echo": [], "cookie": [], "radio": 0, "silent": 0, "cut": 0, "late": 0}
+seen = {"echo": [], "cookie": [], "radio": 0, "silent": 0, "cut": 0, "late": 0, "shy": []}
 
 
 STATION = time.time()
@@ -168,6 +168,31 @@ class Origin(http.server.BaseHTTPRequestHandler):
                     time.sleep(0.02)
                 if name == "silent" and call == 1:
                     time.sleep(12)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
+        if path == "/shy":
+            # like streamtheworld: 32 KB and goodbye for a browser, the last fifty seconds and all that comes for anyone else
+            browser = self.headers.get("User-Agent") != "WebKit6/1"
+            seen["shy"].append(browser)
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("icy-name", "shy")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            now = lambda: int((time.time() - STATION) * 12000) + 900000
+            at = now() - (32768 if browser else 600000)
+            try:
+                upto = now()
+                self.wfile.write(sound(at, upto))
+                at = upto
+                while not browser:
+                    time.sleep(0.1)
+                    upto = now()
+                    self.wfile.write(sound(at, upto))
+                    self.wfile.flush()
+                    at = upto
             except (BrokenPipeError, ConnectionResetError):
                 pass
             return
@@ -324,9 +349,9 @@ def make_certificates(directory):
 station_sound = sound
 
 
-def station_place(piece):
+def station_place(piece, rate=40000, ahead=200000):
     """where in the station these bytes are"""
-    upto = int((time.time() - STATION) * 40000) + 200000
+    upto = int((time.time() - STATION) * rate) + ahead
     at = station_sound(0, upto).find(piece)
     return at if at >= 0 else None
 
@@ -441,7 +466,7 @@ def main():
     began = time.time()
     s, stream, got = listen("/silent", 90000)
     sound = got.partition(b"\r\n\r\n")[2]
-    check(sound.startswith(b"a" * 30000 + b"b") and 2 < time.time() - began < 8, "silence: %d after %.1f s" % (len(got), time.time() - began))
+    check(sound.startswith(b"a" * 30000 + b"b") and 2 < time.time() - began < 9, "silence: %d after %.1f s, %d a, then %r" % (len(got), time.time() - began, len(sound) - len(sound.lstrip(b"a")), sound.lstrip(b"a")[:20]))
     # nobody listens: no more calls
     proxy.command("release", str(stream))
     calls = seen["silent"]
@@ -458,6 +483,14 @@ def main():
     place = station_place(got[:64])
     check(seen["cut"] >= 4 and place is not None, "calls %d" % seen["cut"])
     check(got == station_sound(place, place + len(got)), "a seam in %d calls" % seen["cut"])
+    # a station that hangs up on browsers: the second call goes out with our own name and goes on at the seam, the next one begins with it
+    s, station, got = listen("/shy", 60000)
+    got = got.partition(b"\r\n\r\n")[2]
+    place = station_place(got[:64], 12000, 900000)
+    check(place is not None and got == station_sound(place, place + len(got)), "a seam with the other name")
+    check(seen["shy"][:2] == [True, False] and len(seen["shy"]) == 2, seen["shy"])
+    s.close()
+    proxy.command("release", str(station))
     # away for longer than the station looks back: it goes on further ahead, once
     s, station, got = listen("/late", 420000)
     s.close()

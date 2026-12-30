@@ -38,12 +38,21 @@
 #define SEND_CHUNK 65536
 /* a radio station: this long without a byte and the line is taken for dead, and for this long another one is tried */
 #define LIVE_SILENCE 3.0
+/* a line that fell silent once is not waited for that long again, the player has only some seconds left */
+#define LIVE_SILENCE_AGAIN 1.8
 #define LIVE_ANSWER 8.0
 #define LIVE_PATIENCE 60.0
 /* the end of what the player has, looked for in what the station sends first on the next call (npr: six seconds that it had sent before) */
 #define LIVE_SEAM 4096
-#define LIVE_SEAM_SEARCH (512 * 1024)
+#define LIVE_SEAM_SEARCH (1024 * 1024)
 #define LIVE_SEAM_TIME 1.5
+/* the first seconds come as fast as the line goes, some stations send fifty of them. they are over when no more than this comes in such a time,
+   sound itself has 40 KB a second at most */
+#define LIVE_SEAM_PAUSE 0.7
+#define LIVE_SEAM_FAST (48 * 1024)
+/* some stations give everything that calls itself safari or apple's player a few seconds and hang up. with our own name they go on */
+#define LIVE_SHORT 5.0
+#define LIVE_NAME "WebKit6/1"
 
 typedef struct {
     char *url;
@@ -59,6 +68,8 @@ typedef struct {
     char *referer;
     char host[256];
     int https;
+    /* a radio station that wants to hear LIVE_NAME */
+    int plain;
     entry *entries;
     size_t count;
     size_t capacity;
@@ -294,6 +305,7 @@ typedef struct {
     char referer[WEBSIX_PROXY_MAX_REFERER + 1];
     char host[256];
     int https;
+    int plain;
 } stream_copy;
 
 static stream *find_by_token(websix_proxy *proxy, const char *token) {
@@ -487,6 +499,7 @@ static int copy_entry(websix_proxy *proxy, const websix_proxy_request *request, 
         snprintf(copy->referer, sizeof copy->referer, "%s", s->referer);
         snprintf(copy->host, sizeof copy->host, "%s", s->host);
         copy->https = s->https;
+        copy->plain = s->plain;
         *stream_id = s->id;
         found = 1;
     }
@@ -537,6 +550,10 @@ typedef struct {
     /* the last bytes the player got, the newest at the end */
     char *seam;
     size_t seam_length;
+    double marked;
+    size_t mark;
+    int silences;
+    int plain;
 } transfer;
 
 static double seconds_now(void) {
@@ -687,6 +704,19 @@ static const char *find_seam(const transfer *t, size_t from) {
     return NULL;
 }
 
+/* what a new call has brought so far goes to the player, from the seam on when there is one */
+static int end_seam(transfer *t, const char *rest) {
+    size_t left;
+    if (!rest) rest = t->buffer;
+    left = t->buffered - (size_t)(rest - t->buffer);
+    t->mode = MODE_STREAM;
+    if (left && !send_live(t, rest, left)) return 0;
+    free(t->buffer);
+    t->buffer = NULL;
+    t->buffered = 0;
+    return 1;
+}
+
 static size_t write_callback(char *data, size_t size, size_t count, void *user) {
     transfer *t = user;
     size_t length = size * count;
@@ -719,6 +749,7 @@ static size_t write_callback(char *data, size_t size, size_t count, void *user) 
     if (t->mode == MODE_DISCARD) return length;
     if (t->mode == MODE_SEAM) {
         size_t from = t->buffered >= LIVE_SEAM ? t->buffered - LIVE_SEAM + 1 : 0;
+        int over = 0;
         const char *rest;
         char *bigger = realloc(t->buffer, t->buffered + length);
         if (!bigger) return 0;
@@ -727,16 +758,13 @@ static size_t write_callback(char *data, size_t size, size_t count, void *user) 
         t->buffered += length;
         t->heard = seconds_now();
         rest = find_seam(t, from);
-        /* too long away, the station is further on: what it has now is the best there is */
-        if (!rest && (t->buffered >= LIVE_SEAM_SEARCH || t->heard - t->began > LIVE_SEAM_TIME)) rest = t->buffer;
-        if (rest) {
-            size_t left = (size_t)(t->buffer + t->buffered - rest);
-            t->mode = MODE_STREAM;
-            if (left && !send_live(t, rest, left)) return 0;
-            free(t->buffer);
-            t->buffer = NULL;
-            t->buffered = 0;
+        if (t->buffered == length || t->heard - t->marked > LIVE_SEAM_PAUSE) {
+            over = t->heard - t->began > LIVE_SEAM_TIME && t->buffered - t->mark < LIVE_SEAM_FAST;
+            t->marked = t->heard;
+            t->mark = t->buffered;
         }
+        /* too long away, the station is further on: what it has now is the best there is */
+        if ((rest || t->buffered >= LIVE_SEAM_SEARCH || over) && !end_seam(t, rest)) return 0;
         return length;
     }
     if (t->mode == MODE_BUFFER) {
@@ -770,7 +798,12 @@ static int progress_callback(void *user, curl_off_t a, curl_off_t b, curl_off_t 
     pthread_mutex_unlock(&t->proxy->lock);
     if (t->live) {
         int comes = t->mode == MODE_STREAM || t->mode == MODE_SEAM;
-        if (seconds_now() - (comes ? t->heard : t->called) > (comes ? LIVE_SILENCE : LIVE_ANSWER)) return 1;
+        /* a call that brings its first seconds and no more has to give them away too */
+        if (t->mode == MODE_SEAM && t->buffered && seconds_now() - t->began > LIVE_SEAM_TIME && seconds_now() - t->heard > LIVE_SEAM_PAUSE && !end_seam(t, NULL)) return 1;
+        if (seconds_now() - (comes ? t->heard : t->called) > (comes ? t->silences ? LIVE_SILENCE_AGAIN : LIVE_SILENCE : LIVE_ANSWER)) {
+            ++t->silences;
+            return 1;
+        }
     }
     return stop || !stream_is_live(t->proxy, t->stream_id) ? 1 : 0;
 }
@@ -954,7 +987,7 @@ static CURLcode fetch_once(transfer *t, CURL *easy, const websix_proxy_request *
     /* the checks that make https worth using: set out loud so that no default of a build can lower them */
     curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 2L);
-    curl_easy_setopt(easy, CURLOPT_USERAGENT, user_agent);
+    curl_easy_setopt(easy, CURLOPT_USERAGENT, t->plain ? LIVE_NAME : user_agent);
     if (copy->referer[0]) curl_easy_setopt(easy, CURLOPT_REFERER, copy->referer);
     /* the cookie goes to the host it was made for, over the scheme it was made for, and not along a redirect to another host */
     if (copy->cookie[0] && host_of(url, host, sizeof host, &https) && !strcmp(host, copy->host) && https == copy->https)
@@ -976,6 +1009,16 @@ static CURLcode fetch_once(transfer *t, CURL *easy, const websix_proxy_request *
     return curl_easy_perform(easy);
 }
 
+/* the station hung up by itself after a few seconds: it is asked with the other name from now on, by this call and by the next ones of the player */
+static void change_name(transfer *t) {
+    int i;
+    t->plain = !t->plain;
+    pthread_mutex_lock(&t->proxy->lock);
+    for (i = 0; i < WEBSIX_PROXY_MAX_STREAMS; ++i)
+        if (t->proxy->streams[i].live && t->proxy->streams[i].id == t->stream_id) t->proxy->streams[i].plain = t->plain;
+    pthread_mutex_unlock(&t->proxy->lock);
+}
+
 /* the line to a radio station broke. the player holds what it has for some seconds and would end there for good, so the station is
    called again from its first address and goes on in the same answer, at the byte where it broke off when that comes once more.
    where it does not, mp3 and aac find their next frame themselves */
@@ -983,17 +1026,23 @@ static void keep_station(transfer *t, CURL *easy, const websix_proxy_request *re
     double wait = 0.2;
     while (!t->send_failed && seconds_now() - t->heard < LIVE_PATIENCE) {
         double before = t->heard;
-        int hop;
+        int hop, silences = t->silences;
         t->began = 0;
         if (!live_wait(t, wait)) return;
         snprintf(current, WEBSIX_URL_MAX, "%s", copy->url);
         for (hop = 0; hop <= MAX_REDIRECTS; ++hop) {
-            if (fetch_once(t, easy, request, copy, current, t->proxy->user_agent, t->proxy->ca_bundle) != CURLE_OK || t->mode == MODE_STREAM || t->mode == MODE_SEAM) break;
+            CURLcode code = fetch_once(t, easy, request, copy, current, t->proxy->user_agent, t->proxy->ca_bundle);
+            if (t->mode == MODE_STREAM || t->mode == MODE_SEAM) {
+                if (code == CURLE_OK && seconds_now() - t->began < LIVE_SHORT) change_name(t);
+                break;
+            }
+            if (code != CURLE_OK) break;
             if (!is_redirect(t->status) || !t->location[0] || websix_url_resolve(current, t->location, next, WEBSIX_URL_MAX) != WEBSIX_PLAYLIST_OK) break;
             memcpy(current, next, strlen(next) + 1);
         }
+        if (t->mode == MODE_SEAM && t->buffered && !end_seam(t, NULL)) return;
         /* a server that takes the call and hangs up again is not asked without a pause */
-        wait = t->heard > before && t->began > 0 && t->heard - t->began > 2 ? 0.2 : wait < 1.5 ? wait * 2 : 3;
+        wait = t->heard > before && t->began > 0 && (t->silences > silences || t->heard - t->began > 2) ? 0.2 : wait < 1.5 ? wait * 2 : 3;
     }
 }
 
@@ -1249,6 +1298,7 @@ static void serve(websix_proxy *proxy, int fd) {
         send_text_answer(fd, 404);
         goto done;
     }
+    t.plain = copy->plain;
     easy = curl_easy_init();
     if (!easy) {
         send_text_answer(fd, 503);
@@ -1263,6 +1313,7 @@ static void serve(websix_proxy *proxy, int fd) {
         CURLcode code = fetch_once(&t, easy, &request, copy, current, proxy->user_agent, proxy->ca_bundle);
         if (t.send_failed) goto done;
         if (t.live) {
+            if (code == CURLE_OK && seconds_now() - t.began < LIVE_SHORT) change_name(&t);
             keep_station(&t, easy, &request, copy, current, next);
             goto done;
         }
