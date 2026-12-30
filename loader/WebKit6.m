@@ -32,23 +32,27 @@ static BOOL WriteGuard(int starts) {
         [state setObject:[NSNumber numberWithDouble:Open] forKey:@"open"];
     if ([Ended count])
         [state setObject:Ended forKey:@"ended"];
-    return [state writeToFile:Guard atomically:YES];
+    if ([state writeToFile:Guard atomically:YES])
+        return YES;
+    NSLog(@"webkit6: could not save startup state");
+    return NO;
 }
 
 @interface WK6Guard : NSObject
 @end
 @implementation WK6Guard
 + (void)fine { WriteGuard(0); }
-+ (void)left {
++ (void)left:(NSNotification *)notification {
     Open = 0;
     WriteGuard(0);
 }
-+ (void)back {
++ (void)back:(NSNotification *)notification {
     Open = Safari ? [[NSDate date] timeIntervalSince1970] : 0;
     WriteGuard(0);
 }
-+ (void)tellOff {
-    BOOL german = [[[NSLocale preferredLanguages] objectAtIndex:0] hasPrefix:@"de"];
++ (void)tellOff:(NSNotification *)notification {
+    NSArray *languages = [NSLocale preferredLanguages];
+    BOOL german = [languages count] && [[languages objectAtIndex:0] hasPrefix:@"de"];
     NSString *name = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"];
     if (Safari || ![name length])
         name = Safari ? @"Safari" : [[NSProcessInfo processInfo] processName];
@@ -73,11 +77,12 @@ static BOOL Wanted(NSString *app, NSDictionary *settings) {
         return NO;
     id value = Safari ? [settings objectForKey:@"Enabled"] : [settings objectForKey:[@"App-" stringByAppendingString:app]];
     if (value)
-        return [value boolValue];
+        return [value isKindOfClass:[NSNumber class]] && [value boolValue];
     if (Safari || [app isEqualToString:@"com.apple.WebSheet"] || [app isEqualToString:@"com.apple.webapp"])
         return YES;
     // the switch for all takes the apps nobody decided about. those of apple show their pages past UIWebView
-    return [[settings objectForKey:@"AllApps"] boolValue] && ![app hasPrefix:@"com.apple."];
+    id all = [settings objectForKey:@"AllApps"];
+    return [all isKindOfClass:[NSNumber class]] && [all boolValue] && ![app hasPrefix:@"com.apple."];
 }
 
 static void Load(void) {
@@ -88,13 +93,13 @@ static void Load(void) {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
     NSDictionary *last = [NSDictionary dictionaryWithContentsOfFile:Guard];
-    int starts = [[last objectForKey:@"starts"] intValue];
+    id count = [last objectForKey:@"starts"];
+    int starts = [count isKindOfClass:[NSNumber class]] ? MAX(0, [count intValue]) : 0;
     if (Safari) {
-        Ended = [[last objectForKey:@"ended"] mutableCopy];
-        if (!Ended)
-            Ended = [[NSMutableArray alloc] init];
+        NSArray *ended = [last objectForKey:@"ended"];
+        Ended = [ended isKindOfClass:[NSArray class]] ? [ended mutableCopy] : [[NSMutableArray alloc] init];
         double now = [[NSDate date] timeIntervalSince1970];
-        if ([last objectForKey:@"open"])
+        if ([[last objectForKey:@"open"] isKindOfClass:[NSNumber class]])
             [Ended addObject:[NSArray arrayWithObjects:[last objectForKey:@"open"], [NSNumber numberWithDouble:now], nil]];
         while ([Ended count] > 30)
             [Ended removeObjectAtIndex:0];
@@ -105,14 +110,17 @@ static void Load(void) {
         starts = 0;
     if (starts >= 3) {
         if ([[UIApplication sharedApplication] keyWindow])
-            [WK6Guard performSelector:@selector(tellOff) withObject:nil afterDelay:0];
+            [WK6Guard performSelector:@selector(tellOff:) withObject:nil afterDelay:0];
         else
-            [center addObserver:[WK6Guard class] selector:@selector(tellOff) name:UIApplicationDidFinishLaunchingNotification object:nil];
+            [center addObserver:[WK6Guard class] selector:@selector(tellOff:) name:UIApplicationDidFinishLaunchingNotification object:nil];
         [pool drain];
         return;
     }
-    if (!Safari)
-        [[NSFileManager defaultManager] createDirectoryAtPath:Folder withIntermediateDirectories:YES attributes:nil error:NULL];
+    if (!Safari && ![[NSFileManager defaultManager] createDirectoryAtPath:Folder withIntermediateDirectories:YES attributes:nil error:NULL]) {
+        NSLog(@"webkit6: could not create the app data folder");
+        [pool drain];
+        return;
+    }
     // counted before anything can go wrong, forgotten when the app ran for a while or was left
     if (!WriteGuard(starts + 1)) {
         // nothing would stop a crash that comes back at every start
@@ -121,34 +129,39 @@ static void Load(void) {
         return;
     }
     // an existing file asks for the messages of the engine, for looking into a fault
-    int log = open([[Folder stringByAppendingPathComponent:@"log.txt"] fileSystemRepresentation], O_WRONLY | O_TRUNC);
+    int log = open([[Folder stringByAppendingPathComponent:@"log.txt"] fileSystemRepresentation], O_WRONLY | O_NOFOLLOW | O_NONBLOCK);
+    BOOL tracing = NO;
     if (log >= 0) {
-        dup2(log, 2);
-        close(log);
+        struct stat info;
+        if (!fstat(log, &info) && S_ISREG(info.st_mode) && info.st_nlink == 1 && !ftruncate(log, 0))
+            tracing = dup2(log, STDERR_FILENO) >= 0;
+        if (log != STDERR_FILENO || !tracing)
+            close(log);
     }
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     void *engine = dlopen(ENGINE, RTLD_NOW | RTLD_LOCAL);
-    Loaded = engine != NULL;
-    if (!engine) {
+    const char *entry = Safari ? "webkit6_safari_start" : "webkit6_apps_start";
+    void *start = engine ? dlsym(engine, entry) : NULL;
+    if (!start) {
         const char *text = dlerror();
-        Fault = [[NSString alloc] initWithUTF8String:text ? text : "no reason given"];
+        Fault = [[NSString alloc] initWithUTF8String:text ? text : "missing engine entry point"];
         NSLog(@"webkit6: %@", Fault);
+        if (engine)
+            dlclose(engine);
+        Open = 0;
         WriteGuard(starts);
-    } else if (Safari) {
-        void (*start)(void) = NULL;
-        *(void **)&start = dlsym(engine, "webkit6_safari_start");
-        if (start)
-            start();
-    } else {
-        void (*start)(const char *) = NULL;
-        *(void **)&start = dlsym(engine, "webkit6_apps_start");
-        if (start)
-            start([Folder fileSystemRepresentation]);
+        [pool drain];
+        return;
     }
-    if (log >= 0)
+    if (Safari)
+        ((void (*)(void))start)();
+    else
+        ((void (*)(const char *))start)([Folder fileSystemRepresentation]);
+    Loaded = YES;
+    if (tracing)
         NSLog(@"webkit6: the engine came up in %d ms", (int)((CFAbsoluteTimeGetCurrent() - began) * 1000));
-    [center addObserver:[WK6Guard class] selector:@selector(left) name:UIApplicationDidEnterBackgroundNotification object:nil];
-    [center addObserver:[WK6Guard class] selector:@selector(back) name:UIApplicationWillEnterForegroundNotification object:nil];
+    [center addObserver:[WK6Guard class] selector:@selector(left:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [center addObserver:[WK6Guard class] selector:@selector(back:) name:UIApplicationWillEnterForegroundNotification object:nil];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [WK6Guard fine]; });
     [pool drain];
 }
@@ -167,7 +180,11 @@ static id new_allocWithZone(id self, SEL _cmd, NSZone *zone) {
     return old_allocWithZone(self, _cmd, zone);
 }
 static IMP Take(Class type, SEL message, IMP replacement) {
-    Method method = class_getInstanceMethod(type, message);
+    Method method = type ? class_getInstanceMethod(type, message) : NULL;
+    if (!method) {
+        NSLog(@"webkit6: missing %@", NSStringFromSelector(message));
+        return NULL;
+    }
     IMP old = method_getImplementation(method);
     if (!class_addMethod(type, message, replacement, method_getTypeEncoding(method)))
         method_setImplementation(method, replacement);
@@ -177,9 +194,11 @@ static IMP Take(Class type, SEL message, IMP replacement) {
 // Settings > Safari > Clear Cookies and Data knows nothing of this engine. a file tells safari to clear its own the next time it is seen
 static void (*old_deleteAllData)(id, SEL, id);
 static void new_deleteAllData(id self, SEL _cmd, id sender) {
-    int asked = open("/private/var/lib/webkit6/data/clear", O_WRONLY | O_CREAT, 0600);
+    int asked = open("/private/var/lib/webkit6/data/clear", O_WRONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0600);
     if (asked >= 0)
         close(asked);
+    else
+        NSLog(@"webkit6: could not request clearing Safari data");
     old_deleteAllData(self, _cmd, sender);
 }
 
