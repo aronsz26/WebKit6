@@ -20,6 +20,9 @@ typedef struct {
     int touch;
 } websix_icon_link;
 
+/* dimensions of the largest complete width x height pair, zero when none match */
+unsigned websix_icon_size(const char *sizes, unsigned *width, unsigned *height);
+
 /* the icons that the head of an http or https page declares with <link rel="icon">, "shortcut icon",
    "apple-touch-icon" and "apple-touch-icon-precomposed", best first (the largest, a home screen picture when
    sizes are equal). addresses are resolved against base and an address appears once. vector icons (svg), data:
