@@ -46,7 +46,9 @@ static void new_loadRequest(id self, SEL _cmd, NSURLRequest *request, BOOL userD
             return;
         }
         NSString *method = [request HTTPMethod];
-        if (W6SafariHandlesURL(url) && ![[request HTTPBody] length] && (!method || [method isEqualToString:@"GET"])) {
+        if (W6SafariHandlesURL(url) && ![request HTTPBodyStream] && ![[request HTTPBody] length] &&
+            [request HTTPShouldHandleCookies] && ![request valueForHTTPHeaderField:@"Cookie"] &&
+            ![request valueForHTTPHeaderField:@"Authorization"] && (!method || [method isEqualToString:@"GET"])) {
             [document browserLoadingController:self willLoadRequest:request userDriven:userDriven];
             [[W6SafariPage takeOverDocument:document] loadURL:url];
             return;

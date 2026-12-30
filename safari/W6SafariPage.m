@@ -12,6 +12,7 @@
 #import <objc/runtime.h>
 #include "W6Warm.h"
 #include <dlfcn.h>
+#include <errno.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -54,7 +55,8 @@ void W6WebLock(void) {
 
 BOOL W6SafariHandlesURL(NSURL *url) {
     NSString *scheme = [[url scheme] lowercaseString];
-    return ([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"]) && [[url host] length];
+    return ([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"]) && [[url host] length] &&
+        ![url user] && ![url password] && [[url absoluteString] lengthOfBytesUsingEncoding:NSUTF8StringEncoding] < 4096;
 }
 
 NSString *W6SafariText(NSString *english) {
@@ -221,7 +223,27 @@ static NSString *W6ScriptsFile(void) { return [W6SafariData stringByAppendingPat
 
 static NSMutableDictionary *W6Scripts(void) {
     NSMutableDictionary *state = [NSMutableDictionary dictionaryWithContentsOfFile:W6ScriptsFile()];
-    return state ? state : [NSMutableDictionary dictionary];
+    if (!state)
+        return [NSMutableDictionary dictionary];
+    for (NSString *key in @[@"pass", @"ask"]) {
+        NSArray *hosts = [state objectForKey:key];
+        if (![hosts isKindOfClass:[NSArray class]]) {
+            [state removeObjectForKey:key];
+            continue;
+        }
+        NSMutableArray *valid = [NSMutableArray array];
+        NSUInteger first = [hosts count] > 200 ? [hosts count] - 200 : 0;
+        for (NSUInteger i = first; i < [hosts count]; ++i) {
+            NSString *host = [hosts objectAtIndex:i];
+            if ([host isKindOfClass:[NSString class]] && [host length] && [host length] <= 253)
+                [valid addObject:host];
+        }
+        [state setObject:valid forKey:key];
+    }
+    NSString *tried = [state objectForKey:@"tried"];
+    if (![tried isKindOfClass:[NSString class]] || ![tried length] || [tried length] > 253)
+        [state removeObjectForKey:@"tried"];
+    return state;
 }
 
 static void W6ScriptsAdd(NSMutableDictionary *state, NSString *host, NSString *list) {
@@ -239,7 +261,8 @@ static void W6ScriptsWentWell(void) {
     W6TriedAt = 0;
     NSMutableDictionary *state = W6Scripts();
     [state removeObjectForKey:@"tried"];
-    [state writeToFile:W6ScriptsFile() atomically:YES];
+    if (![state writeToFile:W6ScriptsFile() atomically:YES])
+        NSLog(@"webkit6: could not save large script settings");
 }
 
 // not without a question any more
@@ -250,7 +273,8 @@ static void W6ScriptsAsk(NSString *host) {
     [state setObject:hosts forKey:@"pass"];
     [state removeObjectForKey:@"tried"];
     W6ScriptsAdd(state, host, @"ask");
-    [state writeToFile:W6ScriptsFile() atomically:YES];
+    if (![state writeToFile:W6ScriptsFile() atomically:YES])
+        NSLog(@"webkit6: could not save large script settings");
 }
 
 static void W6ScriptsOfLastRun(void) {
@@ -263,7 +287,8 @@ static void W6ScriptsOfLastRun(void) {
 
 static void W6ScriptsForget(void) {
     W6TriedAt = 0;
-    unlink([W6ScriptsFile() fileSystemRepresentation]);
+    if (unlink([W6ScriptsFile() fileSystemRepresentation]) && errno != ENOENT)
+        NSLog(@"webkit6: could not remove large script settings (%d)", errno);
     websix_large_scripts_pass_site(NULL);
 }
 
@@ -873,7 +898,7 @@ static void W6StartEngine(void) {
 - (BOOL)isShown { return _shown && _core; }
 
 - (websix_core *)core { return _core; }
-- (NSString *)host { return [[NSURL URLWithString:_url] host]; }
+- (NSString *)host { return _url ? [[NSURL URLWithString:_url] host] : nil; }
 
 #pragma mark loading
 
@@ -1674,7 +1699,7 @@ static void W6StartEngine(void) {
 - (BOOL)tryLargeScripts {
     NSString *host = [self host];
     // a private page asks, nothing of it is written down
-    if (![host length] || websix_private_session())
+    if (![host length] || W6TriedAt || websix_private_session())
         return NO;
     NSMutableDictionary *state = W6Scripts();
     // it has them already and stays empty
@@ -1682,8 +1707,10 @@ static void W6StartEngine(void) {
         return NO;
     W6ScriptsAdd(state, host, @"pass");
     [state setObject:host forKey:@"tried"];
-    if (![state writeToFile:W6ScriptsFile() atomically:YES])
+    if (![state writeToFile:W6ScriptsFile() atomically:YES]) {
+        NSLog(@"webkit6: could not save the large script retry");
         return NO;
+    }
     _triedAt = W6TriedAt = CACurrentMediaTime();
     _triedPage = websix_core_navigations(_core) + 1;
     if ([[NSProcessInfo processInfo] physicalMemory] < 700ULL * 1024 * 1024)
@@ -1718,15 +1745,17 @@ static void W6StartEngine(void) {
     if (![[state objectForKey:@"pass"] containsObject:host])
         return;
     [state setObject:host forKey:@"tried"];
-    if (![state writeToFile:W6ScriptsFile() atomically:YES])
+    if (![state writeToFile:W6ScriptsFile() atomically:YES]) {
+        NSLog(@"webkit6: could not save the large script retry");
         return;
+    }
     _triedAt = W6TriedAt = CACurrentMediaTime();
     _triedPage = page;
 }
 
 - (void)toggleLargeScripts {
     const char *host = [[self host] UTF8String];
-    if (!host || !_core)
+    if (!host || !*host || !_core)
         return;
     BOOL allowed = websix_large_scripts_site(host) != 0;
     websix_large_scripts_set_site(host, !allowed);
