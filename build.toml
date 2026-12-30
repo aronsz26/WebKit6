@@ -436,3 +436,7 @@ cflags = ["-DW6_WRITE_TIMEOUT_MS=50", "-Wall", "-Wextra", "-Werror"]
 src = ["core/websix_icons.c", "core/websix_playlist.c", "tests/test_icons.c"]
 cflags = ["-std=c99", "-Icore", "-Wall", "-Wextra", "-Werror"]
 libs = ["m"]
+
+[test.report-client]
+src = ["tests/test_report_client.c"]
+cflags = ["-Wall", "-Wextra", "-Werror"]

@@ -1,5 +1,6 @@
 // the page in the settings, and behind it one switch for each app that may use the engine
 #import <UIKit/UIKit.h>
+#include "report_client.h"
 
 #define SETTINGS CFSTR("com.aronsz26.webkit6.safari")
 
@@ -46,11 +47,11 @@ enum { SwitchCell = 6 };
 - (id)specifiers {
     if (!_specifiers) {
         NSMutableArray *list = [NSMutableArray array];
-        id group = [PSSpecifier groupSpecifierWithName:nil];
+        PSSpecifier *group = [PSSpecifier groupSpecifierWithName:nil];
         [group setProperty:@"After changing a switch, close the app in the app switcher and open it again." forKey:@"footerText"];
         [list addObject:group];
         for (NSArray *app in [self apps]) {
-            id row = [PSSpecifier preferenceSpecifierNamed:[app objectAtIndex:0] target:self set:@selector(set:for:) get:@selector(valueFor:) detail:Nil cell:SwitchCell edit:Nil];
+            PSSpecifier *row = [PSSpecifier preferenceSpecifierNamed:[app objectAtIndex:0] target:self set:@selector(set:for:) get:@selector(valueFor:) detail:Nil cell:SwitchCell edit:Nil];
             [row setProperty:[@"App-" stringByAppendingString:[app objectAtIndex:1]] forKey:@"key"];
             UIImage *icon = [UIImage respondsToSelector:@selector(_applicationIconImageForBundleIdentifier:format:scale:)]
                 ? [UIImage _applicationIconImageForBundleIdentifier:[app objectAtIndex:1] format:0 scale:[[UIScreen mainScreen] scale]] : nil;
@@ -72,25 +73,30 @@ enum { SwitchCell = 6 };
 }
 - (void)set:(id)value for:(PSSpecifier *)row {
     CFPreferencesSetAppValue((CFStringRef)[row propertyForKey:@"key"], value, SETTINGS);
-    CFPreferencesAppSynchronize(SETTINGS);
+    if (!CFPreferencesAppSynchronize(SETTINGS))
+        NSLog(@"webkit6: could not save app preferences");
 }
 @end
 
 #define REPORT "/private/var/lib/webkit6/webkit6-report"
 
-// what the program for the developer says. it may take a while, not on the main thread
-static NSString *Ask(const char *command) {
-    NSMutableData *said = [NSMutableData data];
-    FILE *pipe = popen(command, "r");
-    char bytes[4096];
-    for (size_t n; pipe && (n = fread(bytes, 1, sizeof bytes, pipe)) > 0;)
-        [said appendBytes:bytes length:n];
-    if (pipe)
-        pclose(pipe);
-    NSString *text = [[[NSString alloc] initWithData:said encoding:NSUTF8StringEncoding] autorelease];
-    return [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+static NSString *W6SendNote(NSString *note) {
+    NSData *data = [note dataUsingEncoding:NSUTF8StringEncoding];
+    if (!data)
+        return @"error note";
+    FILE *file = tmpfile();
+    if (!file)
+        return @"error note";
+    char reply[256];
+    BOOL saved = (![data length] || fwrite([data bytes], 1, [data length], file) == [data length]) && fflush(file) == 0;
+    int status = saved ? w6_report_run(REPORT, fileno(file), reply, sizeof reply) : -1;
+    fclose(file);
+    if (!saved)
+        return @"error note";
+    if (status < 0 || (status && strncmp(reply, "error ", 6)))
+        return nil;
+    return [NSString stringWithUTF8String:reply];
 }
-
 
 // the page itself, its rows are in Root.plist
 @interface WK6RootController : PSListController {
@@ -109,9 +115,12 @@ static NSString *Ask(const char *command) {
         // the switch had another name before 1.1
         id old = [(id)CFPreferencesCopyAppValue(CFSTR("YZLargeScripts"), SETTINGS) autorelease];
         if (old) {
-            CFPreferencesSetAppValue(CFSTR("W6LargeScripts"), old, SETTINGS);
+            id current = [(id)CFPreferencesCopyAppValue(CFSTR("W6LargeScripts"), SETTINGS) autorelease];
+            if (!current)
+                CFPreferencesSetAppValue(CFSTR("W6LargeScripts"), old, SETTINGS);
             CFPreferencesSetAppValue(CFSTR("YZLargeScripts"), NULL, SETTINGS);
-            CFPreferencesAppSynchronize(SETTINGS);
+            if (!CFPreferencesAppSynchronize(SETTINGS))
+                NSLog(@"webkit6: could not migrate script settings");
         }
         _specifiers = [[self loadSpecifiersFromPlistName:@"Root" target:self] copy];
     }
@@ -140,10 +149,7 @@ static NSString *Ask(const char *command) {
     [_sending show];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-        NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"webkit6-note.txt"];
-        BOOL saved = [note ? note : @"" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-        NSString *answer = [(saved ? Ask([[NSString stringWithFormat:@REPORT " report '%@'", file] fileSystemRepresentation]) : @"error note") retain];
-        [[NSFileManager defaultManager] removeItemAtPath:file error:NULL];
+        NSString *answer = [W6SendNote(note ? note : @"") retain];
         dispatch_async(dispatch_get_main_queue(), ^{
             [_sending dismissWithClickedButtonIndex:0 animated:NO];
             [_sending release];

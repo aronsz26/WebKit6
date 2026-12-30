@@ -1,4 +1,5 @@
 // webkit6-report: what the developer gets to know. on its own and with its own curl, so it works when the engine or safari do not.
+//   report -      read the note from stdin
 //   show          the numbers of the page in the settings, as json
 //   diagnostics   the same to the developer, once a day unless somebody switched it off. launchd starts it
 //   report FILE   everything that helps with a fault, FILE is what the person wrote. prints the number of the report
@@ -134,12 +135,23 @@ static NSString *Replace(NSString *text, NSString *pattern, NSString *with) {
 }
 
 // the reports of ios carry a key that is the same for ever on one iphone, that would undo the number by chance. addresses do not belong in here either
+static NSString *Limited(NSString *text, NSUInteger limit) {
+    if ([text length] <= limit)
+        return text;
+    unichar last = [text characterAtIndex:limit - 1];
+    if (last >= 0xd800 && last <= 0xdbff)
+        --limit;
+    return [text substringToIndex:limit];
+}
+
 static NSString *Clean(NSString *text) {
+    if (![text isKindOfClass:[NSString class]])
+        return @"";
     text = Replace(text, @"(CrashReporter Key|Incident Identifier):[^\r\n]*(\r\n|[\r\n]|$)", @"");
     text = Replace(text, @"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", @"<id>");
     text = Replace(text, @"\\b(https?|ftp|file)://[^\\s\"'<>]+", @"<address>");
     text = Replace(text, @"[A-Z0-9._%+-]+@[A-Z0-9-]+\\.[A-Z0-9.-]+", @"<mail>");
-    return [text length] > 60000 ? [text substringToIndex:60000] : text;
+    return Limited(text, 60000);
 }
 
 static NSArray *Packages(void) {
@@ -180,7 +192,7 @@ static NSData *Pack(NSData *data) {
 
 static size_t Collect(char *bytes, size_t size, size_t count, void *into) {
     NSMutableData *answer = into;
-    if ([answer length] + size * count > 65536)
+    if (!size || [answer length] > 65536 || count > (65536 - [answer length]) / size)
         return 0;
     [answer appendBytes:bytes length:size * count];
     return size * count;
@@ -194,6 +206,10 @@ static long Send(NSDictionary *what, NSDictionary **answer) {
         return 0;
     NSMutableData *got = [NSMutableData data];
     struct curl_slist *headers = curl_slist_append(NULL, "Content-Type: application/gzip");
+    if (!headers) {
+        curl_easy_cleanup(curl);
+        return 0;
+    }
     char proxy[300];
     NSDictionary *system = [(id)CFNetworkCopySystemProxySettings() autorelease];
     if ([[system objectForKey:@"HTTPEnable"] intValue] && [[system objectForKey:@"HTTPProxy"] length]) {
@@ -233,6 +249,8 @@ static int Diagnostics(void) {
     if (!settings && (!stat([prefs fileSystemRepresentation], &info) || errno != ENOENT))
         return 1;
     id share = [settings objectForKey:@"ShareDiagnostics"];
+    if (share && ![share isKindOfClass:[NSNumber class]])
+        return 1;
     if (share && ![share boolValue])
         return 0;
     NSString *path = [PREFS stringByAppendingString:@".sent.plist"];
@@ -247,7 +265,21 @@ static int Diagnostics(void) {
 }
 
 static int Report(NSString *file) {
-    NSString *note = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:NULL];
+    NSString *note = nil;
+    if ([file isEqualToString:@"-"]) {
+        // 2000 utf-16 units and room for a character crossing the byte limit
+        unsigned char bytes[8004];
+        size_t count = fread(bytes, 1, sizeof bytes, stdin);
+        if (!ferror(stdin)) {
+            if (count == sizeof bytes) {
+                --count;
+                while (count && (bytes[count] & 0xc0) == 0x80)
+                    --count;
+            }
+            note = [[[NSString alloc] initWithBytes:bytes length:count encoding:NSUTF8StringEncoding] autorelease];
+        }
+    } else if (file)
+        note = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:NULL];
     if (!note) {
         printf("error note\n");
         return 1;
@@ -267,7 +299,7 @@ static int Report(NSString *file) {
         apps += [key hasPrefix:@"App-"] && ![key hasPrefix:@"App-com.apple."] && [[settings objectForKey:key] boolValue];
     NSString *fault = [Plist([PREFS stringByAppendingString:@".guard.plist"]) objectForKey:@"fault"];
     [report setObject:@"report" forKey:@"kind"];
-    [report setObject:note ? [note length] > 2000 ? [note substringToIndex:2000] : note : @"" forKey:@"note"];
+    [report setObject:Limited(note, 2000) forKey:@"note"];
     [report setObject:[NSString stringWithFormat:@"all apps %d, single apps %d, large scripts %d, diagnostics %d", [[settings objectForKey:@"AllApps"] boolValue], apps,
                        [[settings objectForKey:@"W6LargeScripts"] boolValue], ![settings objectForKey:@"ShareDiagnostics"] || [[settings objectForKey:@"ShareDiagnostics"] boolValue]] forKey:@"settings"];
     [report setObject:Clean(fault ? fault : @"") forKey:@"fault"];
@@ -277,7 +309,9 @@ static int Report(NSString *file) {
     NSDictionary *answer = nil;
     long status = Send(report, &answer);
     NSString *number = [answer objectForKey:@"id"];
-    if (status == 200 && [number isKindOfClass:[NSString class]]) {
+    if (status == 200 && [number isKindOfClass:[NSString class]] && [number hasPrefix:@"WK6-"] &&
+        [number length] > 4 && [number length] <= 128 &&
+        [number rangeOfCharacterFromSet:[NSCharacterSet controlCharacterSet]].location == NSNotFound) {
         printf("%s\n", [number UTF8String]);
         return 0;
     }
@@ -288,14 +322,20 @@ static int Report(NSString *file) {
 int main(int count, char **words) {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     int result = 2;
-    curl_global_init(CURL_GLOBAL_DEFAULT);
+    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
+        [pool drain];
+        return 1;
+    }
     if (count == 2 && !strcmp(words[1], "show")) {
         NSData *json = [NSJSONSerialization dataWithJSONObject:Numbers() options:0 error:NULL];
-        result = fwrite([json bytes], 1, [json length], stdout) != [json length];
+        result = ![json length] || fwrite([json bytes], 1, [json length], stdout) != [json length];
     } else if (count == 2 && !strcmp(words[1], "diagnostics"))
         result = Diagnostics();
     else if (count == 3 && !strcmp(words[1], "report"))
         result = Report([NSString stringWithUTF8String:words[2]]);
+    if (fflush(stdout))
+        result = 1;
+    curl_global_cleanup();
     [pool drain];
     return result;
 }
