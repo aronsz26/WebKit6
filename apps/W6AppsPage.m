@@ -1,5 +1,6 @@
 #import "../app/W6Compat.h"
 #import "W6Apps.h"
+#import "../safari/W6Safari.h"
 #import "../app/W6Settings.h"
 #import "../app/W6Strings.h"
 #import "../app/W6SceneView.h"
@@ -68,6 +69,7 @@ static CADisplayLink *W6Link;
     websix_core *_core;
     W6PageView *_view;
     BOOL _active;
+    BOOL _restorePinch;
     BOOL _shown;
     void (^_pending)(void);
     BOOL _creating;
@@ -273,8 +275,7 @@ static void W6CookiesCame(const websix_cookie *list, int count) {
 @synthesize sizing = _syncing;
 
 + (BOOL)handlesURL:(NSURL *)url {
-    NSString *scheme = [[url scheme] lowercaseString];
-    return ([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"]) && [[url host] length];
+    return W6SafariHandlesURL(url);
 }
 
 + (void)start {
@@ -598,7 +599,8 @@ static void W6CookiesCame(const websix_cookie *list, int count) {
     _active = YES;
     _coreSize = CGSizeZero;
     [_scroll addSubview:_view];
-    if ([_scroll respondsToSelector:@selector(pinchGestureRecognizer)])
+    _restorePinch = [_scroll respondsToSelector:@selector(pinchGestureRecognizer)] && _scroll.pinchGestureRecognizer.enabled;
+    if (_restorePinch)
         _scroll.pinchGestureRecognizer.enabled = NO;
 }
 
@@ -613,7 +615,16 @@ static void W6CookiesCame(const websix_cookie *list, int count) {
     _url = nil;
     [_title release];
     _title = nil;
-    if ([_scroll respondsToSelector:@selector(pinchGestureRecognizer)])
+    [self setAgreed:nil];
+    [_asked release];
+    [_askedURL release];
+    _asked = _askedURL = nil;
+    [_kept release];
+    _kept = nil;
+    [_rows removeAllObjects];
+    _restoreScroll = 0;
+    _arrived = _stopping = NO;
+    if (_restorePinch)
         _scroll.pinchGestureRecognizer.enabled = YES;
 }
 
@@ -656,7 +667,7 @@ static void W6CookiesCame(const websix_cookie *list, int count) {
     _loading = _stopping = NO;
     // the login of a hotspot must come up in any case. the system knows what to do about a certificate of its own making, for example
     if (error && !_arrived && [error code] != NSURLErrorCancelled && [_web.delegate isKindOfClass:NSClassFromString(@"WebSheetView")]) {
-        NSLog(@"webkit6: the system takes over: %@", [error localizedDescription]);
+        NSLog(@"webkit6: the system takes over after error %ld", (long)[error code]);
         NSURLRequest *request = [self requestForAddress:_agreed ? _agreed : _url];
         _systemOnly = YES;
         [self leave];
@@ -758,6 +769,8 @@ static NSString *W6Address(NSURL *url) {
 }
 
 - (void)loadRequest:(NSURLRequest *)request {
+    // the caller can reuse a mutable request before the delegate gets its turn
+    request = [[request copy] autorelease];
     NSString *method = [request HTTPMethod];
     NSMutableString *lines = [NSMutableString string];
     NSDictionary *fields = [request allHTTPHeaderFields];
@@ -767,7 +780,7 @@ static NSString *W6Address(NSURL *url) {
             [lines appendFormat:@"%@: %@\n", name, [fields objectForKey:name]];
     }
     NSData *body = [[[request HTTPBody] retain] autorelease];
-    BOOL plain = (!method || [method isEqualToString:@"GET"]) && ![lines length];
+    BOOL plain = (!method || [method isEqualToString:@"GET"]) && ![lines length] && ![body length];
     [self beginWith:request work:^BOOL {
         char error[256] = { 0 };
         W6GiveCookies([[NSHTTPCookieStorage sharedHTTPCookieStorage] cookiesForURL:[request URL]]);
@@ -785,9 +798,10 @@ static NSString *W6Address(NSURL *url) {
 }
 
 - (void)loadHTML:(NSString *)html address:(NSURL *)url {
+    html = [[html copy] autorelease];
     [self beginWith:[self requestForAddress:[url absoluteString]] work:^BOOL {
         const char *text = [html UTF8String];
-        return text && websix_core_load_html(_core, text, strlen(text), [[url absoluteString] UTF8String]);
+        return text && websix_core_load_html(_core, text, [html lengthOfBytesUsingEncoding:NSUTF8StringEncoding], [[url absoluteString] UTF8String]);
     }];
 }
 
@@ -833,16 +847,15 @@ static NSString *W6Address(NSURL *url) {
 
 - (void)stop {
     ++_loads;
-    if (!_loading)
-        return;
-    if (_core && !_pending) {
+    if (_loading && _core && !_pending) {
         _stopping = YES;
         websix_core_stop(_core);
         return;
     }
     [_pending release];
     _pending = nil;
-    [self finishWithError:W6Error(NSURLErrorCancelled, _agreed, nil)];
+    if (_loading)
+        [self finishWithError:W6Error(NSURLErrorCancelled, _agreed, nil)];
 }
 
 - (BOOL)canGo:(int)offset {
@@ -870,7 +883,7 @@ static NSString *W6Address(NSURL *url) {
 
 // what the app knows the page by
 - (NSString *)address {
-    if (!_askedURL)
+    if (!_url || !_askedURL)
         return _url;
     // the page writes itself other addresses for the same search
     NSURL *now = [NSURL URLWithString:_url];
@@ -878,17 +891,6 @@ static NSString *W6Address(NSURL *url) {
 }
 
 - (NSURLRequest *)request { return [self requestForAddress:[self address]]; }
-
-static NSString *W6JSONText(NSString *text) {
-    NSMutableString *safe = [NSMutableString stringWithString:text ? text : @""];
-    NSRange all;
-    static NSString *const pairs[] = { @"\\", @"\\\\", @"\"", @"\\\"", @"\n", @"\\n", @"\r", @"\\r", @"\t", @"\\t" };
-    for (size_t i = 0; i < sizeof pairs / sizeof pairs[0]; i += 2) {
-        all = NSMakeRange(0, [safe length]);
-        [safe replaceOccurrencesOfString:pairs[i] withString:pairs[i + 1] options:NSLiteralSearch range:all];
-    }
-    return safe;
-}
 
 - (NSString *)evaluate:(NSString *)script {
     if (![script length])
@@ -899,7 +901,9 @@ static NSString *W6JSONText(NSString *text) {
         NSRange hash = [address rangeOfString:@"#"];
         if (hash.length)
             address = [address substringToIndex:hash.location];
-        return [NSString stringWithFormat:@"{\"url\":\"%@\",\"title\":\"%@\"}", W6JSONText(address), W6JSONText(_url ? _title : nil)];
+        NSDictionary *state = @{ @"url": address, @"title": _url && _title ? _title : @"" };
+        NSData *json = [NSJSONSerialization dataWithJSONObject:state options:0 error:NULL];
+        return json ? [[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] autorelease] : @"";
     }
     BOOL wipe = [script isEqualToString:@"document.body.innerHTML = ''"];
     if (wipe) {
@@ -917,7 +921,7 @@ static NSString *W6JSONText(NSString *text) {
     NSString *answer = text ? [NSString stringWithUTF8String:text] : nil;
     free(text);
     if (CACurrentMediaTime() - began > 0.25)
-        NSLog(@"webkit6: a script of the app took %.2f s: %@", CACurrentMediaTime() - began, [script substringToIndex:MIN([script length], (NSUInteger)60)]);
+        NSLog(@"webkit6: a script of the app took %.2f s", CACurrentMediaTime() - began);
     return answer ? answer : @"";
 }
 
@@ -1393,7 +1397,7 @@ static int W6ErrorCode(websix_page_error error) {
         [request setHTTPBody:[NSData dataWithBytesNoCopy:body length:length]];
     }
     unsigned load = _loads;
-    BOOL wanted = !request || [self askDelegate:request type:type];
+    BOOL wanted = request && [self askDelegate:request type:type];
     if (!_core)
         return;
     // the delegate may have sent the view elsewhere meanwhile
@@ -1413,7 +1417,9 @@ static int W6ErrorCode(websix_page_error error) {
     NSMutableURLRequest *request = (NSMutableURLRequest *)[self requestForAddress:address];
     [request setMainDocumentURL:_url ? [NSURL URLWithString:_url] : nil];
     BOOL tapped = websix_core_external_kind(_core) == WEBSIX_NAVIGATION_LINK;
-    if (!request || ![self askDelegate:request type:tapped ? UIWebViewNavigationTypeLinkClicked : UIWebViewNavigationTypeOther])
+    unsigned load = _loads;
+    if (!request || ![self askDelegate:request type:tapped ? UIWebViewNavigationTypeLinkClicked : UIWebViewNavigationTypeOther] ||
+        !_web || !_core || load != _loads)
         return;
     // most of these are words from the page to its app, only a tap opens another one
     if (!tapped)
