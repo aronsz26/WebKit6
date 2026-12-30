@@ -10,41 +10,79 @@
 
 #define SOCKET "/private/var/lib/webkit6/data/stream"
 
+#ifndef W6_WRITE_TIMEOUT_MS
+#define W6_WRITE_TIMEOUT_MS 10000
+#endif
+
+enum { failed = -1, finished = 0, active = 1 };
+
 static int pass(int from, int to) {
     char bytes[32768];
-    ssize_t n = read(from, bytes, sizeof bytes);
-    if (n < 0) return errno == EINTR || errno == EAGAIN;
+    ssize_t n = recv(from, bytes, sizeof bytes, MSG_DONTWAIT);
+    if (n < 0)
+        return errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK ? active : failed;
+    if (!n)
+        return finished;
+
     for (ssize_t at = 0; at < n;) {
-        ssize_t sent = write(to, bytes + at, (size_t)(n - at));
-        if (sent < 0 && errno == EINTR) continue;
-        if (sent < 0 && errno == EAGAIN) {
+        ssize_t sent = send(to, bytes + at, (size_t)(n - at), MSG_DONTWAIT);
+        if (sent < 0 && errno == EINTR)
+            continue;
+        if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
             struct pollfd room = { to, POLLOUT, 0 };
-            poll(&room, 1, 10000);
+            int ready;
+            do {
+                ready = poll(&room, 1, W6_WRITE_TIMEOUT_MS);
+            } while (ready < 0 && errno == EINTR);
+            if (ready <= 0 || !(room.revents & POLLOUT))
+                return failed;
             continue;
         }
-        if (sent <= 0) return 0;
+        if (sent <= 0)
+            return failed;
         at += sent;
     }
-    return n > 0;
+    return active;
+}
+
+static int relay(int out) {
+    struct pollfd ends[2] = { { 0, POLLIN, 0 }, { out, POLLIN, 0 } };
+    for (;;) {
+        int ready = poll(ends, 2, 120000);
+        if (ready < 0 && errno == EINTR)
+            continue;
+        if (ready <= 0)
+            return 1;
+        if (ends[1].revents) {
+            int result = pass(out, 0);
+            if (result != active)
+                return result == failed;
+        }
+        if (ends[0].revents) {
+            int result = pass(0, out);
+            if (result == failed)
+                return 1;
+            if (result == finished) {
+                // the player can close its request and still read the response
+                ends[0].fd = -1;
+                if (shutdown(out, SHUT_WR) != 0)
+                    return 1;
+            }
+        }
+    }
 }
 
 int main(void) {
     struct sockaddr_un file = { 0 };
-    int out = socket(AF_UNIX, SOCK_STREAM, 0), client_open = 1;
+    int out = socket(AF_UNIX, SOCK_STREAM, 0);
+    int status = 1;
+    if (out < 0)
+        return 1;
     signal(SIGPIPE, SIG_IGN);
     file.sun_family = AF_UNIX;
     strncpy(file.sun_path, SOCKET, sizeof file.sun_path - 1);
-    if (out < 0 || connect(out, (struct sockaddr *)&file, sizeof file) != 0) return 1;
-    for (;;) {
-        struct pollfd ends[2] = { { client_open ? 0 : -1, POLLIN, 0 }, { out, POLLIN, 0 } };
-        int ready = poll(ends, 2, 120000);
-        if (ready < 0 && errno == EINTR) continue;
-        if (ready <= 0) return 0;
-        if (ends[1].revents && !pass(out, 0)) return 0;
-        if (client_open && ends[0].revents && !pass(0, out)) {
-            // the player hung up its side, what is under way still goes out
-            client_open = 0;
-            shutdown(out, SHUT_WR);
-        }
-    }
+    if (connect(out, (struct sockaddr *)&file, sizeof file) == 0)
+        status = relay(out);
+    close(out);
+    return status;
 }
