@@ -203,6 +203,9 @@ void websix_core_touch(websix_core *core, int phase, int x, int y);
    leaves scrolling to the page. the answer comes one core pass after the event, so the first points of a drag
    can have scrolled already */
 int websix_core_touch_claimed(websix_core *core);
+/* 1 when the touch in progress or the last one began on a button, where touch-action rules out the zoom of a double tap, or where the page
+   called preventDefault: quick taps are that many taps. 0 until the core has seen the touch */
+int websix_core_tap_at_once(websix_core *core);
 /* two fingers at once: 0 is the one websix_core_touch began, 1 the one beside it. the phases are those of
    websix_core_touch, 4 is a finger that rests, -1 one that is not there */
 void websix_core_two_touches(websix_core *core, int phase, int x, int y, int second_phase, int second_x, int second_y);

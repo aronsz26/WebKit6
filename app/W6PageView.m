@@ -5,6 +5,7 @@
 #import "W6Theme.h"
 #import "W6Strings.h"
 #import <QuartzCore/QuartzCore.h>
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #include "websix_zoom.h"
 #include <stdlib.h>
 
@@ -130,6 +131,24 @@ typedef struct {
     CGRect frame;
 } W6VideoPlace;
 
+// the first tap waits for a second one only where a double tap zooms
+@interface W6DoubleTap : UITapGestureRecognizer {
+@public
+    BOOL (^atOnce)(void);
+}
+@end
+@implementation W6DoubleTap
+- (void)dealloc {
+    [atOnce release];
+    [super dealloc];
+}
+- (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
+    [super touchesEnded:touches withEvent:event];
+    if (self.state == UIGestureRecognizerStatePossible && atOnce())
+        self.state = UIGestureRecognizerStateFailed;
+}
+@end
+
 @implementation W6PageView
 @synthesize selectionHidden = _selectionHidden;
 @synthesize core = _core;
@@ -169,8 +188,10 @@ typedef struct {
     [self addGestureRecognizer:pinch];
     [pinch release];
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tap:)];
-    UITapGestureRecognizer *doubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(doubleTap:)];
+    W6DoubleTap *doubleTap = [[W6DoubleTap alloc] initWithTarget:self action:@selector(doubleTap:)];
     doubleTap.numberOfTapsRequired = 2;
+    __block W6PageView *view = self;
+    doubleTap->atOnce = [^BOOL { return view->_core && !view->_touchStopped && websix_core_tap_at_once(view->_core); } copy];
     [self addGestureRecognizer:doubleTap];
     [tap requireGestureRecognizerToFail:doubleTap];
     [doubleTap release];
@@ -936,6 +957,12 @@ typedef struct {
 - (void)doubleTap:(UITapGestureRecognizer *)gesture {
     if (!_core || _pinching || _panning)
         return;
+    // a busy page answered late: both taps are for it
+    if (!_touchStopped && !_selectionActive && websix_core_tap_at_once(_core)) {
+        [self tap:gesture];
+        [self tap:gesture];
+        return;
+    }
     [self stopFling];
     [self endTouchWithPhase:3];
     if (_selectionActive) {

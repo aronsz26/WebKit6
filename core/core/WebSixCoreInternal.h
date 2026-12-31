@@ -247,6 +247,8 @@ struct websix_core {
         // the page called preventDefault on a touch event of the gesture in progress: the interface must not scroll under the finger
         bool touch_claimed { false };
         bool pinch_claimed { false };
+        // every tap here counts at once, a second one does not zoom
+        bool tap_at_once { false };
         uint64_t scroll_revision { 0 };
         // questions for the user that the interface has not taken yet
         std::deque<websix_auth_request> auth_requests;

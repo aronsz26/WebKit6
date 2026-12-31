@@ -3422,6 +3422,31 @@ static void find_touch_action(websix_core& core, LocalFrame& frame, const IntPoi
     }
 }
 
+// two quick taps on the key of a calculator are two digits. a link keeps the zoom, that is where the letters are small
+static bool tap_at_once(LocalFrame& frame, const IntPoint& point)
+{
+    auto hit = frame.eventHandler().hitTestResultAtPoint(point, { HitTestRequest::Type::ReadOnly, HitTestRequest::Type::DisallowUserAgentShadowContent, HitTestRequest::Type::AllowChildFrameContent });
+    RefPtr node = hit.innerNode();
+    if (!node)
+        return false;
+    if (node->renderer() && !node->renderer()->style().usedTouchAction().isAuto())
+        return true;
+    RefPtr element = dynamicDowncast<Element>(*node);
+    if (!element)
+        element = node->parentElementInComposedTree();
+    for (; element; element = element->parentElementInComposedTree()) {
+        if (equalLettersIgnoringASCIICase(element->getAttribute(HTMLNames::roleAttr), "button"_s))
+            return true;
+        if (element->isLink())
+            return false;
+        if (RefPtr control = dynamicDowncast<HTMLFormControlElement>(*element)) {
+            RefPtr input = dynamicDowncast<HTMLInputElement>(*control);
+            return !is<HTMLFieldSetElement>(*control) && !is<HTMLTextAreaElement>(*control) && !(input && input->isTextField());
+        }
+    }
+    return false;
+}
+
 enum class TapTarget { Nothing, Something, Closed };
 
 // what a tap at this point of the document would reach. a box that takes clicks for half of the screen or more takes them for its children and is nothing itself
@@ -3551,6 +3576,12 @@ extern "C" void websix_core_touch(websix_core* core, int phase, int x, int y)
     if (!core || phase < 0 || phase > 3)
         return;
     int document_y = websix_core_scroll_y(core) + y;
+    if (!phase) {
+        // the answer of the touch before is not for this one
+        pthread_mutex_lock(&core->lock);
+        core->shared.tap_at_once = false;
+        pthread_mutex_unlock(&core->lock);
+    }
     WebSixCoreThread::post([core, phase, x, document_y] {
         RefPtr frame = core->page->localMainFrame();
         if (!frame || !frame->view())
@@ -3562,6 +3593,7 @@ extern "C" void websix_core_touch(websix_core* core, int phase, int x, int y)
             return;
         if (phase == 0)
             find_touch_action(*core, *frame, IntPoint(x, document_y));
+        bool at_once = !phase && tap_at_once(*frame, IntPoint(x, document_y));
         if (phase < 2)
             core->touch_last = point;
         core->touch_open = phase < 2;
@@ -3591,6 +3623,8 @@ extern "C" void websix_core_touch(websix_core* core, int phase, int x, int y)
             core->shared.touch_claimed = core->shared.pinch_claimed = false;
         if (claimed && phase < 2)
             core->shared.touch_claimed = true;
+        if (at_once || prevented)
+            core->shared.tap_at_once = true;
         pthread_mutex_unlock(&core->lock);
         core->next_loading_pass = { };
         core->rendering = true;
@@ -3675,6 +3709,16 @@ extern "C" int websix_core_touch_claimed(websix_core* core)
     int claimed = core->shared.touch_claimed ? 1 : 0;
     pthread_mutex_unlock(&core->lock);
     return claimed;
+}
+
+extern "C" int websix_core_tap_at_once(websix_core* core)
+{
+    if (!core)
+        return 0;
+    pthread_mutex_lock(&core->lock);
+    int at_once = core->shared.tap_at_once ? 1 : 0;
+    pthread_mutex_unlock(&core->lock);
+    return at_once;
 }
 
 // the caret of a field is placed by a timer after focus, so the focused element is what tells whether the keyboard is wanted
