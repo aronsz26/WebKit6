@@ -73,7 +73,6 @@ All results: [docs/websites.md](docs/websites.md)
 
 ## Known limitations
 
-- Double tap to zoom is missing, use two fingers. Planned for 1.2
 - Large pages can use up the memory, then iOS closes Safari. This is rare but happens more on the 4S, mostly after a long time with many sites
 - On the 4S some menus and buttons do nothing because their script was too large and left out. **Allow Large Scripts** in the share menu brings them back
 - Some pages still stay blank or show placeholders. When the memory runs out while a page tries its large scripts, Safari goes back and asks you

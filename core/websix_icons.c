@@ -94,28 +94,44 @@ static int has_token(const char *list, const char *token)
     return 0;
 }
 
-/* the largest side of "16x16 32x32 180x180" */
-static unsigned largest_side(const char *sizes)
+static unsigned dimension(const char **cursor)
 {
-    unsigned best = 0;
-    const char *p = sizes;
-    while (*p) {
-        if (isdigit((unsigned char)*p)) {
-            unsigned long width = 0, height = 0;
-            while (isdigit((unsigned char)*p) && width < 100000)
-                width = width * 10 + (unsigned long)(*p++ - '0');
-            if (*p == 'x' || *p == 'X') {
-                ++p;
-                while (isdigit((unsigned char)*p) && height < 100000)
-                    height = height * 10 + (unsigned long)(*p++ - '0');
-            }
-            unsigned long side = width > height ? width : height;
-            if (side > best && side < 100000)
-                best = (unsigned)side;
-        } else {
-            ++p;
-        }
+    const char *p = *cursor;
+    unsigned value = 0;
+    while (*p >= '0' && *p <= '9') {
+        if (value < 100000)
+            value = value * 10 + (unsigned)(*p - '0');
+        ++p;
     }
+    *cursor = p;
+    return value < 100000 ? value : 0;
+}
+
+unsigned websix_icon_size(const char *sizes, unsigned *width, unsigned *height)
+{
+    const char *p = sizes ? sizes : "";
+    unsigned best = 0, w = 0, h = 0;
+    while (*p) {
+        while (isspace((unsigned char)*p))
+            ++p;
+        unsigned x = dimension(&p);
+        if (x && (*p == 'x' || *p == 'X')) {
+            ++p;
+            unsigned y = dimension(&p);
+            unsigned side = x > y ? x : y;
+            if (y && side > best && (!*p || isspace((unsigned char)*p))) {
+                w = x;
+                h = y;
+                best = side;
+            }
+        }
+        while (*p && !isspace((unsigned char)*p))
+            ++p;
+    }
+    if (width)
+        *width = w;
+    if (height)
+        *height = h;
     return best;
 }
 
@@ -225,7 +241,7 @@ size_t websix_icon_links(const char *html, size_t length, const char *base, webs
         websix_icon_link *link = &found[count++];
         memcpy(link->url, resolved, strlen(resolved) + 1);
         link->touch = touch;
-        link->size = attribute(html + start, end - start, "sizes", sizes, sizeof sizes) ? largest_side(sizes) : 0;
+        link->size = attribute(html + start, end - start, "sizes", sizes, sizeof sizes) ? websix_icon_size(sizes, NULL, NULL) : 0;
     }
     /* insertion sort: at most a few dozen entries, equal ranks keep the order of the page */
     for (size_t a = 1; a < count; ++a) {

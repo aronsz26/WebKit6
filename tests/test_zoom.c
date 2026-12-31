@@ -122,6 +122,14 @@ int main(void)
     websix_view_zoom_pan(&zoom, 5, 5, 320, 480, &rest_x, &rest_y);
     CHECK(near(rest_x, 5) && near(rest_y, 5));
 
+    websix_view_zoom_reset(&zoom);
+    websix_view_zoom_double_tap(&zoom, 90, 350, 320, 480);
+    CHECK(near(zoom.scale, 2) && near(zoom.x, 45) && near(zoom.y, 175));
+    websix_view_zoom_double_tap(&zoom, 20, 40, 320, 480);
+    CHECK(near(zoom.scale, 1) && near(zoom.x, 0) && near(zoom.y, 0));
+    websix_view_zoom_double_tap(&zoom, 480, 320, 480, 320);
+    CHECK(near(zoom.x, 240) && near(zoom.y, 160));
+
     /* tiles are painted again in steps of a half, up to the limit of the device */
     CHECK(near(websix_view_zoom_raster_factor(1.0f, 2.0f), 1.0f));
     CHECK(near(websix_view_zoom_raster_factor(1.01f, 2.0f), 1.5f));

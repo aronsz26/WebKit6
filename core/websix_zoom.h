@@ -58,6 +58,8 @@ float websix_view_zoom_clamp(float scale);
 void websix_view_zoom_pinch(const websix_view_zoom *start, float start_x, float start_y, float scale, float focal_x, float focal_y,
     float width, float height, websix_view_zoom *out, float *scroll_y);
 
+void websix_view_zoom_double_tap(websix_view_zoom *zoom, float x, float y, float width, float height);
+
 /* a drag by (dx, dy) screen points moves the view over the viewport. what the viewport has no room for goes
    to rest_x and rest_y in viewport points, the vertical rest is for the page to scroll. at scale 1 the rest
    is the drag itself */

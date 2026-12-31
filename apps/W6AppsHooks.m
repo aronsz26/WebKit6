@@ -27,7 +27,10 @@ static W6AppsPage *W6Active(UIWebView *web) {
 static void (*old_loadRequest)(id, SEL, NSURLRequest *);
 void W6AppsSystemLoad(UIWebView *web, NSURLRequest *request) { old_loadRequest(web, @selector(loadRequest:), request); }
 static BOOL W6Load(UIWebView *web, NSURLRequest *request) {
-    W6AppsPage *page = [W6AppsPage handlesURL:[request URL]] && ![request HTTPBodyStream] ? [W6AppsPage takeOver:web] : nil;
+    if (![W6AppsPage handlesURL:[request URL]] || [request HTTPBodyStream] || ![request HTTPShouldHandleCookies] ||
+        [request valueForHTTPHeaderField:@"Cookie"])
+        return NO;
+    W6AppsPage *page = [W6AppsPage takeOver:web];
     [page loadRequest:request];
     return page != nil;
 }
@@ -44,8 +47,11 @@ static void new_loadRequest(UIWebView *self, SEL _cmd, NSURLRequest *request) {
 // the window for the login of a hotspot loads past the calls of its web view
 static void (*old_sheetLoad)(id, SEL, NSURLRequest *, id);
 static void new_sheetLoad(id self, SEL _cmd, NSURLRequest *request, id frame) {
-    if (!W6Load([self webView], request))
-        old_sheetLoad(self, _cmd, request, frame);
+    UIWebView *web = [self webView];
+    if (W6Load(web, request))
+        return;
+    [W6Active(web) leave];
+    old_sheetLoad(self, _cmd, request, frame);
 }
 static void (*old_sheetInterface)(id, SEL, NSString *);
 static void new_sheetInterface(id self, SEL _cmd, NSString *name) {
@@ -67,9 +73,11 @@ static void new_loadHTML(UIWebView *self, SEL _cmd, NSString *html, NSURL *base)
 static void (*old_loadData)(id, SEL, NSData *, NSString *, NSString *, NSURL *);
 static void new_loadData(UIWebView *self, SEL _cmd, NSData *data, NSString *type, NSString *encoding, NSURL *base) {
     NSString *html = nil;
-    if ([type hasPrefix:@"text/html"] && [W6AppsPage handlesURL:base]) {
+    NSString *mime = [[[type componentsSeparatedByString:@";"] objectAtIndex:0] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if ([data length] && [mime length] && [mime caseInsensitiveCompare:@"text/html"] == NSOrderedSame && [W6AppsPage handlesURL:base]) {
         CFStringEncoding known = [encoding length] ? CFStringConvertIANACharSetNameToEncoding((CFStringRef)encoding) : kCFStringEncodingUTF8;
-        html = [[[NSString alloc] initWithData:data encoding:known == kCFStringEncodingInvalidId ? NSUTF8StringEncoding : CFStringConvertEncodingToNSStringEncoding(known)] autorelease];
+        if (known != kCFStringEncodingInvalidId)
+            html = [[[NSString alloc] initWithData:data encoding:CFStringConvertEncodingToNSStringEncoding(known)] autorelease];
     }
     W6AppsPage *page = [html length] ? [W6AppsPage takeOver:self] : nil;
     if (page) {
@@ -171,9 +179,9 @@ void W6AppsTakeUserAgent(void) {
 @interface W6AppsWatcher : NSObject
 @end
 @implementation W6AppsWatcher
-+ (void)memory { [W6AppsPage releaseMemory]; }
-+ (void)background { [W6AppsPage enterBackground]; }
-+ (void)foreground { [W6AppsPage leaveBackground]; }
++ (void)memory:(NSNotification *)notification { [W6AppsPage releaseMemory]; }
++ (void)background:(NSNotification *)notification { [W6AppsPage enterBackground]; }
++ (void)foreground:(NSNotification *)notification { [W6AppsPage leaveBackground]; }
 @end
 
 #define W6Take(name, message) old_##name = (__typeof__(old_##name))W6Hook(@"UIWebView", @message, (IMP)new_##name)
@@ -208,8 +216,8 @@ __attribute__((visibility("default"))) void webkit6_apps_start(const char *folde
     if (NSClassFromString(@"GMOSearchDomainManager"))
         old_cookiesCleared = (__typeof__(old_cookiesCleared))W6Hook(@"GMOSearchDomainManager", @"cookiesCleared", (IMP)new_cookiesCleared);
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
-    [center addObserver:[W6AppsWatcher class] selector:@selector(memory) name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
-    [center addObserver:[W6AppsWatcher class] selector:@selector(background) name:UIApplicationDidEnterBackgroundNotification object:nil];
-    [center addObserver:[W6AppsWatcher class] selector:@selector(foreground) name:UIApplicationWillEnterForegroundNotification object:nil];
+    [center addObserver:[W6AppsWatcher class] selector:@selector(memory:) name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+    [center addObserver:[W6AppsWatcher class] selector:@selector(background:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [center addObserver:[W6AppsWatcher class] selector:@selector(foreground:) name:UIApplicationWillEnterForegroundNotification object:nil];
     [pool drain];
 }

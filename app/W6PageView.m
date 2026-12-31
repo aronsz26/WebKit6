@@ -169,6 +169,11 @@ typedef struct {
     [self addGestureRecognizer:pinch];
     [pinch release];
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tap:)];
+    UITapGestureRecognizer *doubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(doubleTap:)];
+    doubleTap.numberOfTapsRequired = 2;
+    [self addGestureRecognizer:doubleTap];
+    [tap requireGestureRecognizerToFail:doubleTap];
+    [doubleTap release];
     [self addGestureRecognizer:tap];
     [tap release];
     UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)];
@@ -926,6 +931,23 @@ typedef struct {
         [self notifyRasterFactor];
         break;
     }
+}
+
+- (void)doubleTap:(UITapGestureRecognizer *)gesture {
+    if (!_core || _pinching || _panning)
+        return;
+    [self stopFling];
+    [self endTouchWithPhase:3];
+    if (_selectionActive) {
+        [self clearSelection];
+        return;
+    }
+    CGPoint point = [gesture locationInView:self];
+    CGSize size = self.bounds.size;
+    websix_view_zoom_double_tap(&_zoom, point.x, point.y, size.width, size.height);
+    _zoomScrollRemainder = 0;
+    [self applyZoom];
+    [self notifyRasterFactor];
 }
 
 - (void)tap:(UITapGestureRecognizer *)gesture {
