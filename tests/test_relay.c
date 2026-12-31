@@ -1,7 +1,32 @@
+#include <assert.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
+
+static int player_fd = -1;
+static size_t queued;
+
+/* resume the player only once the relay is waiting for room */
+static int relay_poll(struct pollfd *fds, nfds_t count, int timeout)
+{
+    if (count == 1 && fds[0].events == POLLOUT) {
+        char bytes[4096];
+        assert(timeout == -1);
+        assert(queued > 0);
+        while (queued) {
+            ssize_t n = read(player_fd, bytes, sizeof bytes);
+            assert(n > 0 && (size_t)n <= queued);
+            queued -= (size_t)n;
+        }
+    }
+    return poll(fds, count, timeout);
+}
+
+#define poll relay_poll
 #define main relay_main
 #include "../safari/relay/relay.c"
 #undef main
-#include <assert.h>
+#undef poll
 #include <sys/wait.h>
 
 static void test_response_after_shutdown(void)
@@ -49,11 +74,21 @@ int main(void)
     assert(read(target[1], bytes, sizeof bytes) == 3);
     assert(!memcmp(bytes, "abc", 3));
 
-    while (send(target[0], bytes, sizeof bytes, MSG_DONTWAIT) > 0)
-        continue;
+    int flags = fcntl(target[0], F_GETFL);
+    assert(flags >= 0);
+    assert(fcntl(target[0], F_SETFL, flags | O_NONBLOCK) == 0);
+    player_fd = target[1];
+    ssize_t n;
+    while ((n = write(target[0], bytes, sizeof bytes)) > 0)
+        queued += (size_t)n;
+    while ((n = write(target[0], bytes, 1)) > 0)
+        queued++;
+    assert(n < 0);
     assert(errno == EAGAIN || errno == EWOULDBLOCK);
     assert(write(source[0], "x", 1) == 1);
-    assert(pass(source[1], target[0]) < 0);
+    assert(pass(source[1], target[0]) == active);
+    assert(queued == 0);
+    assert(read(target[1], bytes, 1) == 1 && bytes[0] == 'x');
     close(target[1]);
     assert(write(source[0], "y", 1) == 1);
     assert(pass(source[1], target[0]) < 0);

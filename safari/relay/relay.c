@@ -10,10 +10,6 @@
 
 #define SOCKET "/private/var/lib/webkit6/data/stream"
 
-#ifndef W6_WRITE_TIMEOUT_MS
-#define W6_WRITE_TIMEOUT_MS 10000
-#endif
-
 enum { failed = -1, finished = 0, active = 1 };
 
 static int pass(int from, int to) {
@@ -25,14 +21,14 @@ static int pass(int from, int to) {
         return finished;
 
     for (ssize_t at = 0; at < n;) {
-        ssize_t sent = send(to, bytes + at, (size_t)(n - at), MSG_DONTWAIT);
+        ssize_t sent = write(to, bytes + at, (size_t)(n - at));
         if (sent < 0 && errno == EINTR)
             continue;
         if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
             struct pollfd room = { to, POLLOUT, 0 };
             int ready;
             do {
-                ready = poll(&room, 1, W6_WRITE_TIMEOUT_MS);
+                ready = poll(&room, 1, -1);
             } while (ready < 0 && errno == EINTR);
             if (ready <= 0 || !(room.revents & POLLOUT))
                 return failed;
