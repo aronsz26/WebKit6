@@ -1613,5 +1613,12 @@
       "before": "6581e05d8208e1573d4af795327100b4481688b9e08d69899a5dca036f457f75",
       "after": "c5d413b5fb8e3e9e52d881edbd941e90131c319c934569f55b3b37cc4674f84f"
     }
+  ],
+  "webkit-ios6-regexp": [
+    {
+      "path": "Source/JavaScriptCore/yarr/YarrJIT.cpp",
+      "before": "cdf40f08218c2031d70e1b2ad03831388785238be6818b2837ee62289d6155a3",
+      "after": "5cbea9e4c4b8aaa005c89ad2b411364488b6b9abad19ca51bd6b84e27f554763"
+    }
   ]
 }
